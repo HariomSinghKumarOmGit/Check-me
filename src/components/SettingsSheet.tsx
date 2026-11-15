@@ -28,6 +28,7 @@ import { SyllabusSection } from "@/components/SyllabusSection";
 import { SittingSection } from "@/components/SittingSection";
 import { SmallExtrasSection } from "@/components/SmallExtrasSection";
 import { NotionCalendarView } from "@/components/NotionCalendarView";
+import { PushPlanViewer } from "@/components/PushPlanViewer";
 
 interface SettingsSheetProps {
   isOpen: boolean;
@@ -57,9 +58,28 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onResetAllData
 }) => {
   const { settings, dailyRecords } = state;
-  const [activeTab, setActiveTab] = useState<"calendar" | "details" | "tweaks">("calendar");
+  const [activeTab, setActiveTab] = useState<"calendar" | "push" | "details" | "tweaks">("calendar");
   const [pushStatus, setPushStatus] = useState<string>("");
   const [pullCode, setPullCode] = useState(settings.syncPasscode || "");
+  const [isSendingTestPush, setIsSendingTestPush] = useState(false);
+
+  const handleSendTestPush = async () => {
+    setIsSendingTestPush(true);
+    setPushStatus("Sending live test notification...");
+    try {
+      const res = await fetch("/api/push/test", { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setPushStatus(`Test push delivered to ${data.sent} device(s)!`);
+      } else {
+        setPushStatus(`Push status: ${data.error || "No active subscriber yet. Click 'Enable Push' first!"}`);
+      }
+    } catch (err) {
+      setPushStatus("Failed to send test push: " + String(err));
+    } finally {
+      setIsSendingTestPush(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -134,44 +154,57 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         </div>
 
         {/* Tab Switcher */}
-        <div className="px-4 pt-3 pb-2 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center gap-1.5 sm:gap-2">
+        <div className="px-3 sm:px-4 pt-3 pb-2 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center gap-1 sm:gap-1.5 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab("calendar")}
-            className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+            className={`py-2 px-2 sm:px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 flex-shrink-0 ${
               activeTab === "calendar"
                 ? "bg-blue-600 text-white shadow-sm"
                 : "bg-zinc-100 dark:bg-zinc-800/70 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70"
             }`}
           >
             <span>🌕</span>
-            <span>Notion Calendar</span>
+            <span>Notion Cal</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("push")}
+            className={`py-2 px-2 sm:px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 flex-shrink-0 ${
+              activeTab === "push"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "bg-zinc-100 dark:bg-zinc-800/70 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70"
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span>Push Plan</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("details")}
-            className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+            className={`py-2 px-2 sm:px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 flex-shrink-0 ${
               activeTab === "details"
                 ? "bg-blue-600 text-white shadow-sm"
                 : "bg-zinc-100 dark:bg-zinc-800/70 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70"
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            <span>Progress &amp; Timers</span>
+            <span>Timers</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("tweaks")}
-            className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+            className={`py-2 px-2 sm:px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 flex-shrink-0 ${
               activeTab === "tweaks"
                 ? "bg-blue-600 text-white shadow-sm"
                 : "bg-zinc-100 dark:bg-zinc-800/70 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70"
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Settings &amp; Sync</span>
+            <span>Settings</span>
           </button>
         </div>
 
@@ -183,6 +216,18 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               onSelectDate={onSelectDate}
               dailyRecords={dailyRecords}
               onUpdateRecord={onUpdateRecord}
+              onNavigateToTrackerDate={(date) => {
+                onSelectDate(date);
+                onClose();
+              }}
+            />
+          ) : activeTab === "push" ? (
+            <PushPlanViewer
+              selectedDate={selectedDate}
+              onSelectDate={onSelectDate}
+              onSendTestNotification={handleSendTestPush}
+              isSendingTest={isSendingTestPush}
+              pushStatus={pushStatus}
               onNavigateToTrackerDate={(date) => {
                 onSelectDate(date);
                 onClose();

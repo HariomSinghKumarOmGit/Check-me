@@ -3,6 +3,8 @@ import { DailyTrackingRecord, PushSubscriptionItem } from "@/types/tracker";
 import { getMLPlanForDay, getRustPlanForDay } from "@/data/syllabus";
 import { isBeforeDec1 } from "./scoring";
 import { getExamEventOnDate, getNextUpcomingExam } from "@/data/examSchedule";
+import { getCollegePlanForDate } from "@/data/collegeStudyPlan";
+import { getLunarObservance } from "@/data/lunarCalendar";
 
 // Standard VAPID keys for Web Push. Override in production using env variables:
 // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
@@ -72,16 +74,15 @@ export function buildPendingReminderText(record: DailyTrackingRecord): { title: 
     pending.push(`${timeStr} sitting left`);
   }
 
-  // 4. College Study (1 hour/day)
-  const beforeDec1 = isBeforeDec1(record.date);
-  if (!beforeDec1 && !record.collegeCompleted && (record.collegeMinutes || 0) < 60) {
+  // 4. College Study (1 hour/day targeted subject & unit)
+  const collegePlan = getCollegePlanForDate(record.date);
+  if (!record.collegeCompleted && (record.collegeMinutes || 0) < 60) {
     const leftMins = 60 - (record.collegeMinutes || 0);
-    pending.push(`College ${leftMins}m pending`);
-  } else if (beforeDec1 && !record.collegeSkipped && !record.collegeCompleted && (record.collegeMinutes || 0) < 60) {
-    pending.push("College 1h pending");
+    pending.push(`College 1h (${collegePlan.subjectCode} Unit ${collegePlan.unitNumber}) ${leftMins}m left`);
   }
 
   // 5. Gym (from 1 Dec)
+  const beforeDec1 = isBeforeDec1(record.date);
   if (!beforeDec1 && !record.gymCompleted) {
     pending.push("Gym pending");
   }
