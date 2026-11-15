@@ -1,96 +1,78 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import {
-  StudyState,
-  DailyTrackingRecord,
-  DailyScoreBreakdown,
-  WeeklyScoreSummary
-} from "@/types/tracker";
+import { StudyState, DailyTrackingRecord, AppSettings } from "@/types/tracker";
 import {
   loadSavedState,
   saveStateLocally,
-  syncStateToCloud,
-  fetchStateFromCloud,
-  getTodayDateString
+  syncStateToBackend,
+  fetchStateFromBackend,
+  getTodayDateString,
+  createDefaultRecord
 } from "@/lib/storage";
-import {
-  calculateDailyScore,
-  calculateWeeklySummary,
-  isBeforeDec1
-} from "@/lib/scoring";
-import {
-  getPendingItemsDescription,
-  triggerBrowserNotification,
-  playReminderChime
-} from "@/lib/notifications";
 
 import { Header } from "@/components/Header";
-import { SidebarWeekly } from "@/components/SidebarWeekly";
-import { ExamCountdownBanner } from "@/components/ExamCountdownBanner";
-import { ScoreDashboard } from "@/components/ScoreDashboard";
-import { SittingFocusTracker } from "@/components/SittingFocusTracker";
-import { ParallelStudiesView } from "@/components/ParallelStudiesView";
-import { GymAndWaterTracker } from "@/components/GymAndWaterTracker";
-import { WeeklyScheduleBottom } from "@/components/WeeklyScheduleBottom";
-import { SyncModal } from "@/components/SyncModal";
-import { ReminderModal } from "@/components/ReminderModal";
+import { LeftSidebar } from "@/components/LeftSidebar";
+import { SettingsSheet } from "@/components/SettingsSheet";
+import { TopReminder } from "@/components/TopReminder";
+import { MilestonesCard } from "@/components/MilestonesCard";
+import { BottomBar } from "@/components/BottomBar";
 
 export default function Home() {
   const [state, setState] = useState<StudyState | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
-  const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
-  const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [slideAnim, setSlideAnim] = useState<"left" | "right" | "">("");
 
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // 1. Initialize state from LocalStorage & register Service Worker
+  // Swipe gesture tracking
+  const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
+
+  // 1. Initial State & Service Worker setup
   useEffect(() => {
     const loaded = loadSavedState();
     setState(loaded);
 
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const urlSyncCode = params.get("sync");
-      if (urlSyncCode && urlSyncCode.trim()) {
-        const cleanCode = urlSyncCode.trim().toUpperCase();
-        setIsSyncing(true);
-        fetchStateFromCloud(cleanCode).then((res) => {
-          setIsSyncing(false);
-          if (res.success && res.state) {
-            setState(res.state);
-            saveStateLocally(res.state);
-            window.history.replaceState({}, document.title, window.location.pathname);
-          } else {
-            const updated = { ...loaded, syncCode: cleanCode };
-            setState(updated);
-            saveStateLocally(updated);
-          }
-        });
+    // Apply theme
+    const theme = loaded.settings?.theme || "light";
+    const root = document.documentElement;
+    if (theme === "dark") {
+      root.classList.add("dark");
+    } else if (theme === "light") {
+      root.classList.remove("dark");
+    } else {
+      if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        root.classList.add("dark");
+      } else {
+        root.classList.remove("dark");
       }
+    }
 
-      if ("serviceWorker" in navigator) {
-        navigator.serviceWorker
-          .register("/sw.js")
-          .then(() => console.log("SW registered"))
-          .catch((err) => console.warn("SW error:", err));
-      }
+    // Register Service Worker for offline PWA & Web Push
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then(() => console.log("SW registered"))
+        .catch((err) => console.warn("SW registration error:", err));
     }
   }, []);
 
-  // 2. Debounced auto-sync to cloud
+  // 2. State persistence (Optimistic local-first + debounced cloud sync)
   const persistState = useCallback(
     (newState: StudyState, immediateCloudSync = false) => {
       setState(newState);
       saveStateLocally(newState);
 
-      if (newState.syncCode) {
+      if (newState.settings?.syncPasscode) {
         if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-        const delay = immediateCloudSync ? 0 : 1500;
+        const delay = immediateCloudSync ? 0 : 2000;
         syncTimeoutRef.current = setTimeout(async () => {
           setIsSyncing(true);
-          await syncStateToCloud(newState.syncCode!, newState);
+          await syncStateToBackend(newState, newState.settings.syncPasscode);
           setIsSyncing(false);
         }, delay);
       }
@@ -98,207 +80,214 @@ export default function Home() {
     []
   );
 
-  // 3. 4-Hour Recurring Reminder Ticker
-  useEffect(() => {
-    if (!state || !state.reminderEnabled) return;
+  const handleUpdateRecord = useCallback(
+    (updates: Partial<DailyTrackingRecord>) => {
+      if (!state) return;
 
-    const intervalMs = (state.reminderIntervalHours || 4) * 60 * 60 * 1000;
-
-    const reminderInterval = setInterval(() => {
-      const todayStr = getTodayDateString();
-      const todayRec = state.dailyRecords[todayStr] || {
-        date: todayStr,
-        sittingMinutes: 0,
-        mlCompleted: false,
-        mlDayNumber: state.currentDayML,
-        rustCompleted: false,
-        rustDayNumber: state.currentDayRust,
-        collegeStudyMinutes: 0,
-        collegeSkipped: isBeforeDec1(todayStr),
-        gymCompleted: false,
-        waterMl: 0
+      const existing = state.dailyRecords[selectedDate] || createDefaultRecord(selectedDate, state.settings?.startDate);
+      const updatedRec: DailyTrackingRecord = {
+        ...existing,
+        ...updates,
+        updatedAt: new Date().toISOString()
       };
 
-      const payload = getPendingItemsDescription(todayRec, state);
-      triggerBrowserNotification(payload.title, payload.body, state.soundEnabled);
-    }, intervalMs);
+      const nextState: StudyState = {
+        ...state,
+        dailyRecords: {
+          ...state.dailyRecords,
+          [selectedDate]: updatedRec
+        }
+      };
 
-    return () => clearInterval(reminderInterval);
-  }, [state]);
+      persistState(nextState);
+    },
+    [state, selectedDate, persistState]
+  );
+
+  const handleUpdateSettings = useCallback(
+    (updates: Partial<AppSettings>) => {
+      if (!state) return;
+      const nextState: StudyState = {
+        ...state,
+        settings: {
+          ...state.settings,
+          ...updates
+        }
+      };
+      persistState(nextState, true);
+    },
+    [state, persistState]
+  );
+
+  const handleManualSync = async () => {
+    if (!state) return;
+    setIsSyncing(true);
+    await syncStateToBackend(state, state.settings.syncPasscode);
+    setIsSyncing(false);
+  };
+
+  const handleResetAllToZero = () => {
+    if (!state) return;
+    const confirmReset = window.confirm("Reset all tracking data and milestone progress to zero?");
+    if (!confirmReset) return;
+
+    const today = getTodayDateString();
+    const freshRecord = createDefaultRecord(today, state.settings?.startDate);
+    const freshState: StudyState = {
+      ...state,
+      dailyRecords: {
+        [today]: freshRecord
+      }
+    };
+    persistState(freshState, true);
+    setSelectedDate(today);
+  };
+
+  // Date navigation helpers
+  const changeDateByDelta = (deltaDays: number) => {
+    setSlideAnim(deltaDays > 0 ? "right" : "left");
+    setTimeout(() => {
+      const current = new Date(selectedDate + "T00:00:00");
+      current.setDate(current.getDate() + deltaDays);
+      const nextDateStr = current.toISOString().split("T")[0];
+      setSelectedDate(nextDateStr);
+      setSlideAnim("");
+    }, 150);
+  };
+
+  const handleGoToNextDay = () => changeDateByDelta(1);
+  const handleGoToPrevDay = () => changeDateByDelta(-1);
+  const handleGoToToday = () => {
+    const todayStr = getTodayDateString();
+    setSelectedDate(todayStr);
+  };
+
+  // Touch Swipe Gesture ("slide towards right to show next day")
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+    touchStartY.current = e.touches[0].clientY;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null || touchStartY.current === null) return;
+    const deltaX = e.changedTouches[0].clientX - touchStartX.current;
+    const deltaY = e.changedTouches[0].clientY - touchStartY.current;
+
+    // Horizontal swipe threshold: at least 45px, and horizontal distance > vertical distance
+    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 45) {
+      if (deltaX > 0) {
+        // Slid towards right -> user requested "if I slide it towards the right, it show me the next day"
+        handleGoToNextDay();
+      } else {
+        // Slid towards left -> show previous day
+        handleGoToPrevDay();
+      }
+    }
+
+    touchStartX.current = null;
+    touchStartY.current = null;
+  };
 
   if (!state) {
     return (
-      <div className="min-h-screen flex items-center justify-center font-mono text-xs text-zinc-500">
-        Loading Study Command Matrix...
+      <div className="min-h-screen flex items-center justify-center font-mono text-xs text-zinc-400">
+        Loading...
       </div>
     );
   }
 
-  const currentRecord: DailyTrackingRecord = state.dailyRecords[selectedDate] || {
-    date: selectedDate,
-    sittingMinutes: 0,
-    sittingNotes: "",
-    mlCompleted: false,
-    mlDayNumber: state.currentDayML,
-    rustCompleted: false,
-    rustDayNumber: state.currentDayRust,
-    collegeStudyMinutes: 0,
-    collegeSkipped: isBeforeDec1(selectedDate),
-    gymCompleted: false,
-    waterMl: 0
-  };
-
-  const handleUpdateRecord = (updates: Partial<DailyTrackingRecord>) => {
-    const updatedRec: DailyTrackingRecord = {
-      ...currentRecord,
-      ...updates
-    };
-
-    const nextState: StudyState = {
-      ...state,
-      dailyRecords: {
-        ...state.dailyRecords,
-        [selectedDate]: updatedRec
-      }
-    };
-
-    persistState(nextState);
-  };
-
-  const handleUpdateState = (updates: Partial<StudyState>) => {
-    const nextState: StudyState = {
-      ...state,
-      ...updates
-    };
-    persistState(nextState);
-  };
-
-  const handlePushCloud = async () => {
-    if (!state.syncCode) return;
-    setIsSyncing(true);
-    await syncStateToCloud(state.syncCode, state);
-    setIsSyncing(false);
-  };
-
-  const handlePullCloud = async (code: string): Promise<boolean> => {
-    setIsSyncing(true);
-    const res = await fetchStateFromCloud(code);
-    setIsSyncing(false);
-    if (res.success && res.state) {
-      persistState(res.state, false);
-      return true;
-    }
-    return false;
-  };
-
-  const dailyScore: DailyScoreBreakdown = calculateDailyScore(currentRecord);
-  const weeklySummary: WeeklyScoreSummary = calculateWeeklySummary(
-    Object.values(state.dailyRecords),
-    selectedDate
-  );
+  const todayStr = getTodayDateString();
+  const currentRecord = state.dailyRecords[selectedDate] || createDefaultRecord(selectedDate, state.settings?.startDate);
+  const isSelectedToday = selectedDate === todayStr;
 
   return (
-    <div className="min-h-screen flex flex-col font-sans transition-colors">
-      {/* Minimal Header */}
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="min-h-screen flex flex-col bg-[#fbfbfd] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-50 font-sans selection:bg-blue-100 dark:selection:bg-blue-900 pb-24 transition-colors"
+    >
+      {/* 1. Header with horizontal bars at top left */}
       <Header
+        onOpenSidebar={() => setIsSidebarOpen(true)}
+      />
+
+      {/* 2. Left Sidebar Drawer (stacks weeks in ONE SINGLE COLUMN & holds Settings icon) */}
+      <LeftSidebar
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
+        dailyRecords={state.dailyRecords}
+        startDate={state.settings.startDate}
+        todayDateStr={todayStr}
+        appName={state.settings.appName || "Daily Pulse"}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        onResetAllData={handleResetAllToZero}
+      />
+
+      {/* 3. Settings Sheet (Full details, consistency calendar & tweaks) */}
+      <SettingsSheet
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
         state={state}
         selectedDate={selectedDate}
-        onDateChange={setSelectedDate}
-        onOpenSync={() => setIsSyncModalOpen(true)}
-        onOpenReminder={() => setIsReminderModalOpen(true)}
-        onToggleSound={() => handleUpdateState({ soundEnabled: !state.soundEnabled })}
+        onSelectDate={setSelectedDate}
+        onUpdateSettings={handleUpdateSettings}
+        onUpdateRecord={handleUpdateRecord}
+        onManualSync={handleManualSync}
+        onPullSync={async (passcode) => {
+          setIsSyncing(true);
+          const res = await fetchStateFromBackend(passcode);
+          setIsSyncing(false);
+          if (res.success && res.state) {
+            persistState(res.state, false);
+            return true;
+          }
+          return false;
+        }}
         isSyncing={isSyncing}
-        onTriggerSync={handlePushCloud}
       />
 
-      {/* Main Content Area: Left Sidebar (Mon-Sun) + In Front Daily Goals */}
-      <div className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 lg:p-6 space-y-6">
-        <div className="flex flex-col lg:flex-row items-start gap-5">
-          {/* Left Sidebar: Monday to Sunday Days & Discipline Index */}
-          <SidebarWeekly
-            selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
-            dailyRecords={state.dailyRecords}
-            weeklySummary={weeklySummary}
-          />
-
-          {/* Right Main Panel: In Front of Left Sidebar, Daily Goals */}
-          <main className="flex-1 w-full space-y-4">
-            {/* 1. Exam Countdown (16 Dec) & 1h College Allotment */}
-            <ExamCountdownBanner
-              record={currentRecord}
-              selectedDate={selectedDate}
-              onUpdateRecord={handleUpdateRecord}
-            />
-
-            {/* 2. Daily Goal Completion & 40/40/20 Breakdown */}
-            <ScoreDashboard
-              dailyScore={dailyScore}
-              weeklySummary={weeklySummary}
-            />
-
-            {/* 3. Deep Focus / Sitting Tracker (40% Weight) */}
-            <SittingFocusTracker
-              record={currentRecord}
-              onUpdateRecord={handleUpdateRecord}
-              onPlaySound={state.soundEnabled ? playReminderChime : undefined}
-            />
-
-            {/* 4. Dual 20-Day Parallel Tracks (CampusX ML & Rust) */}
-            <ParallelStudiesView
-              state={state}
-              record={currentRecord}
-              selectedDate={selectedDate}
-              onUpdateState={handleUpdateState}
-              onUpdateRecord={handleUpdateRecord}
-              onPlaySound={state.soundEnabled ? playReminderChime : undefined}
-            />
-
-            {/* 5. Hydration & Gym (20% Secondary Bucket) */}
-            <GymAndWaterTracker
-              record={currentRecord}
-              selectedDate={selectedDate}
-              onUpdateRecord={handleUpdateRecord}
-              onPlaySound={state.soundEnabled ? playReminderChime : undefined}
-            />
-          </main>
-        </div>
-
-        {/* Bottom Section: Weekly Schedule Matrix & Checks */}
-        <WeeklyScheduleBottom
-          selectedDate={selectedDate}
-          onSelectDate={setSelectedDate}
-          dailyRecords={state.dailyRecords}
-          weeklySummary={weeklySummary}
+      {/* 4. Main Content Area: Clean & Minimal */}
+      <main className="flex-1 w-full max-w-xl mx-auto px-4 py-4 sm:py-5 space-y-4">
+        {/* Topmost Daily Reminder (Cuttable, reminds every day) */}
+        <TopReminder
+          examDate={state.settings.examDate}
+          reminderTitle={state.settings.examReminderTitle || "Prepare for DSA midterm"}
+          isDismissed={Boolean(currentRecord.dismissedExamReminder)}
+          onDismiss={() => handleUpdateRecord({ dismissedExamReminder: true })}
+          dateStr={selectedDate}
         />
-      </div>
 
-      {/* Modals */}
-      <SyncModal
-        isOpen={isSyncModalOpen}
-        onClose={() => setIsSyncModalOpen(false)}
-        state={state}
-        onUpdateState={(s) => persistState(s, true)}
-        onPushCloud={handlePushCloud}
-        onPullCloud={handlePullCloud}
-        isSyncing={isSyncing}
-      />
-
-      <ReminderModal
-        isOpen={isReminderModalOpen}
-        onClose={() => setIsReminderModalOpen(false)}
-        state={state}
-        record={currentRecord}
-        onUpdateState={handleUpdateState}
-      />
-
-      {/* Minimal Footer */}
-      <footer className="border-t clean-border py-4 px-4 text-center text-xs text-zinc-400 font-mono">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>STUDY COMMAND &bull; SCIENTIFIC TRACKER</span>
-          <span>SYNC ROOM: {state.syncCode}</span>
+        {/* Swipe animation wrapper */}
+        <div
+          className={`transition-all duration-200 transform ${
+            slideAnim === "right"
+              ? "opacity-60 translate-x-3"
+              : slideAnim === "left"
+              ? "opacity-60 -translate-x-3"
+              : "opacity-100 translate-x-0"
+          }`}
+        >
+          {/* Today's Milestones Card (Exact styling from reference image) */}
+          <MilestonesCard
+            record={currentRecord}
+            onUpdateRecord={handleUpdateRecord}
+            examDate={state.settings.examDate}
+            examReminderTitle={state.settings.examReminderTitle || "Prepare for DSA midterm"}
+            isSaving={isSyncing}
+          />
         </div>
-      </footer>
+      </main>
+
+      {/* 5. Bottom Navigation Bar with Day switcher (Settings removed from bottom) */}
+      <BottomBar
+        selectedDate={selectedDate}
+        isToday={isSelectedToday}
+        onGoToPrevDay={handleGoToPrevDay}
+        onGoToNextDay={handleGoToNextDay}
+        onGoToToday={handleGoToToday}
+      />
     </div>
   );
 }

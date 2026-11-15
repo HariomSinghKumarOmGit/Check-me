@@ -1,107 +1,17 @@
-import { DailyTrackingRecord, StudyState } from "@/types/tracker";
-import { ML_20_DAY_PLAN } from "@/data/mlPlan";
-import { RUST_20_DAY_PLAN } from "@/data/rustPlan";
-import { isBeforeDec1 } from "./scoring";
+export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding)
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
 
-export function getPendingItemsDescription(record: DailyTrackingRecord, state: StudyState): { title: string; body: string; items: string[] } {
-  const pending: string[] = [];
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
 
-  // ML check
-  if (!record.mlCompleted) {
-    const mlPlan = ML_20_DAY_PLAN.find(p => p.day === state.currentDayML);
-    const vids = mlPlan ? `(Videos ${mlPlan.startVid}-${mlPlan.endVid})` : "";
-    pending.push(`ML Day ${state.currentDayML} ${vids}`);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
   }
-
-  // Rust check
-  if (!record.rustCompleted) {
-    const rustPlan = RUST_20_DAY_PLAN.find(p => p.day === state.currentDayRust);
-    const summary = rustPlan ? `(${rustPlan.summary.slice(0, 30)}...)` : "";
-    pending.push(`Rust Day ${state.currentDayRust} ${summary}`);
-  }
-
-  // Sitting check
-  const sittingMins = record.sittingMinutes || 0;
-  if (sittingMins < 240) {
-    const leftMins = 240 - sittingMins;
-    const h = Math.floor(leftMins / 60);
-    const m = leftMins % 60;
-    const timeStr = h > 0 ? `${h}h ${m}m` : `${m}m`;
-    pending.push(`Sitting Focus: ${timeStr} left to reach 4h baseline`);
-  } else if (sittingMins < 360) {
-    const leftMins = 360 - sittingMins;
-    pending.push(`Sitting Focus: ${leftMins}m left for full 6h goal`);
-  }
-
-  // Water check
-  const water = record.waterMl || 0;
-  if (water < 2000) {
-    pending.push(`Water: ${2000 - water}ml left for 2L goal`);
-  }
-
-  // College check
-  const beforeDec1 = isBeforeDec1(record.date);
-  if (!beforeDec1 && (record.collegeStudyMinutes || 0) < 60) {
-    pending.push(`College Study: ${60 - (record.collegeStudyMinutes || 0)}m remaining`);
-  } else if (beforeDec1 && !record.collegeSkipped && (record.collegeStudyMinutes || 0) < 60) {
-    pending.push(`College Study: Optional 1h (skippable before Dec 1)`);
-  }
-
-  // Gym check (if Dec 1 onwards)
-  if (!beforeDec1 && !record.gymCompleted) {
-    pending.push("Gym Workout: not completed yet");
-  }
-
-  if (pending.length === 0) {
-    return {
-      title: "🎉 100% Crushed! Everything Complete Today!",
-      body: "You have completed all parallel studies, sitting focus, and health goals. Outstanding discipline!",
-      items: ["All goals achieved for today!"]
-    };
-  }
-
-  return {
-    title: `🚨 4-Hour Study Reminder: ${pending.length} Items Left!`,
-    body: `Remaining today:\n• ${pending.slice(0, 3).join("\n• ")}${pending.length > 3 ? `\n...and ${pending.length - 3} more` : ""}`,
-    items: pending
-  };
-}
-
-export function playReminderChime() {
-  if (typeof window === "undefined") return;
-  try {
-    const AudioContext = window.AudioContext || (window as unknown as { webkitAudioContext: typeof window.AudioContext }).webkitAudioContext;
-    if (!AudioContext) return;
-    const ctx = new AudioContext();
-    
-    // Play a gentle two-tone chime
-    const now = ctx.currentTime;
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc1.type = "sine";
-    osc1.frequency.setValueAtTime(587.33, now); // D5
-    osc1.frequency.exponentialRampToValueAtTime(880, now + 0.25); // A5
-
-    osc2.type = "sine";
-    osc2.frequency.setValueAtTime(440, now); // A4
-    osc2.frequency.exponentialRampToValueAtTime(659.25, now + 0.3); // E5
-
-    gain.gain.setValueAtTime(0.3, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
-
-    osc1.connect(gain);
-    osc2.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc1.start(now);
-    osc2.start(now);
-    osc1.stop(now + 1.2);
-    osc2.stop(now + 1.2);
-  } catch (e) {
-    console.warn("Audio play prevented:", e);
-  }
+  return outputArray;
 }
 
 export async function requestNotificationPermission(): Promise<boolean> {
@@ -116,31 +26,85 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return false;
 }
 
-export function triggerBrowserNotification(title: string, body: string, sound: boolean = true) {
-  if (sound) {
-    playReminderChime();
+export async function registerPushSubscription(passcode: string): Promise<{ success: boolean; error?: string }> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return { success: false, error: "Push notifications are not supported by this browser. (On iOS, add this app to Home Screen first)." };
   }
 
-  if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-    try {
-      if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.ready.then(reg => {
-          reg.showNotification(title, {
-            body,
-            icon: "/favicon.ico",
-            badge: "/favicon.ico",
-            tag: "study-4hr-reminder",
-            data: { url: "/" }
-          } as NotificationOptions);
-        });
-      } else {
-        new Notification(title, {
-          body,
-          icon: "/favicon.ico",
-        });
-      }
-    } catch (e) {
-      console.warn("Notification display failed:", e);
+  try {
+    const permissionGranted = await requestNotificationPermission();
+    if (!permissionGranted) {
+      return { success: false, error: "Notification permission was not granted." };
     }
+
+    const reg = await navigator.serviceWorker.ready;
+    let subscription = await reg.pushManager.getSubscription();
+
+    if (!subscription) {
+      // Fetch public VAPID key from backend
+      const res = await fetch("/api/push/subscribe");
+      const data = await res.json();
+      const vapidKey = data.publicKey;
+
+      if (!vapidKey) {
+        return { success: false, error: "Missing public VAPID key from server." };
+      }
+
+      subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidKey)
+      });
+    }
+
+    // Send subscription to server
+    const saveRes = await fetch("/api/push/subscribe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-sync-passcode": passcode
+      },
+      body: JSON.stringify({ subscription })
+    });
+
+    const saveData = await saveRes.json();
+    if (saveRes.ok && saveData.success) {
+      return { success: true };
+    }
+    return { success: false, error: saveData.error || "Failed to save push subscription on server" };
+  } catch (err) {
+    return { success: false, error: String(err) };
+  }
+}
+
+export function playAppleHapticChime() {
+  if (typeof window === "undefined") return;
+  try {
+    // Vibration if supported
+    if ("vibrate" in navigator) {
+      navigator.vibrate([15, 30, 20]);
+    }
+
+    const AudioContext = window.AudioContext || (window as unknown as { webkitAudioContext: typeof window.AudioContext }).webkitAudioContext;
+    if (!AudioContext) return;
+    const ctx = new AudioContext();
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, now); // A5
+    osc.frequency.exponentialRampToValueAtTime(1320, now + 0.12); // E6
+
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.5);
+  } catch {
+    // Ignore audio permission or autoplay restriction
   }
 }

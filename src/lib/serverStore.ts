@@ -1,0 +1,171 @@
+import fs from "fs";
+import path from "path";
+import { StudyState } from "@/types/tracker";
+import { list, put } from "@vercel/blob";
+
+const DATA_DIR = path.join(process.cwd(), "data");
+const LOCAL_STORE_FILE = path.join(DATA_DIR, "sync-store.json");
+
+// In-memory cache across serverless warm invocations
+let memoryDoc: { state: StudyState; updatedAt: string } | null = null;
+
+// Environment credentials
+const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
+const GITHUB_REPO = process.env.GITHUB_REPO; // e.g. "owner/study-tracker-sync"
+const GITHUB_FILE_PATH = process.env.GITHUB_FILE_PATH || "study-data.json";
+const BLOB_READ_WRITE_TOKEN = process.env.BLOB_READ_WRITE_TOKEN;
+
+// 1. GitHub Repo File Storage Helper
+async function readFromGitHub(): Promise<{ state: StudyState; updatedAt: string; sha?: string } | null> {
+  if (!GITHUB_TOKEN || !GITHUB_REPO) return null;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${GITHUB_FILE_PATH}`, {
+      headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: "application/vnd.github.v3+json",
+        "User-Agent": "Personal-Study-Tracker"
+      },
+      cache: "no-store"
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const content = Buffer.from(data.content, "base64").toString("utf-8");
+    const parsed = JSON.parse(content);
+    return {
+      state: parsed.state || parsed,
+      updatedAt: parsed.updatedAt || new Date().toISOString(),
+      sha: data.sha
+    };
+  } catch (err) {
+    console.error("Error reading from GitHub:", err);
+    return null;
+  }
+}
+
+async function writeToGitHub(state: StudyState, updatedAt: string): Promise<boolean> {
+  if (!GITHUB_TOKEN || !GITHUB_REPO) return false;
+  try {
+    let sha: string | undefined;
+    const existing = await readFromGitHub();
+    if (existing?.sha) {
+      sha = existing.sha;
+    }
+
+    const payload = JSON.stringify({ state, updatedAt }, null, 2);
+    const contentBase64 = Buffer.from(payload).toString("base64");
+
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${GITHUB_FILE_PATH}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: "application/vnd.github.v3+json",
+        "Content-Type": "application/json",
+        "User-Agent": "Personal-Study-Tracker"
+      },
+      body: JSON.stringify({
+        message: `Sync study tracker [${updatedAt}]`,
+        content: contentBase64,
+        sha
+      })
+    });
+    return res.ok;
+  } catch (err) {
+    console.error("Error writing to GitHub:", err);
+    return false;
+  }
+}
+
+// 2. Vercel Blob Storage Helper
+async function readFromBlob(): Promise<{ state: StudyState; updatedAt: string } | null> {
+  if (!BLOB_READ_WRITE_TOKEN) return null;
+  try {
+    const { blobs } = await list({ prefix: "study-data.json", token: BLOB_READ_WRITE_TOKEN });
+    if (blobs.length === 0) return null;
+    const latestBlob = blobs[0];
+    const res = await fetch(latestBlob.url, { cache: "no-store" });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return {
+      state: json.state || json,
+      updatedAt: json.updatedAt || new Date().toISOString()
+    };
+  } catch (err) {
+    console.error("Error reading from Blob:", err);
+    return null;
+  }
+}
+
+async function writeToBlob(state: StudyState, updatedAt: string): Promise<boolean> {
+  if (!BLOB_READ_WRITE_TOKEN) return false;
+  try {
+    const payload = JSON.stringify({ state, updatedAt });
+    await put("study-data.json", payload, {
+      access: "public",
+      addRandomSuffix: false,
+      token: BLOB_READ_WRITE_TOKEN
+    });
+    return true;
+  } catch (err) {
+    console.error("Error writing to Blob:", err);
+    return false;
+  }
+}
+
+// 3. Local Filesystem Helper
+function readFromLocal(): { state: StudyState; updatedAt: string } | null {
+  try {
+    if (fs.existsSync(LOCAL_STORE_FILE)) {
+      const content = fs.readFileSync(LOCAL_STORE_FILE, "utf-8");
+      const parsed = JSON.parse(content || "{}");
+      if (parsed.state) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Non-fatal, read-only filesystem or fresh file
+  }
+  return memoryDoc;
+}
+
+function writeToLocal(state: StudyState, updatedAt: string) {
+  memoryDoc = { state, updatedAt };
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(LOCAL_STORE_FILE, JSON.stringify({ state, updatedAt }, null, 2), "utf-8");
+  } catch {
+    // Serverless sandbox filesystem
+  }
+}
+
+// Master read function
+export async function getStoredDocument(): Promise<{ state: StudyState; updatedAt: string } | null> {
+  if (GITHUB_TOKEN && GITHUB_REPO) {
+    const gh = await readFromGitHub();
+    if (gh) return { state: gh.state, updatedAt: gh.updatedAt };
+  }
+
+  if (BLOB_READ_WRITE_TOKEN) {
+    const blob = await readFromBlob();
+    if (blob) return blob;
+  }
+
+  return readFromLocal();
+}
+
+// Master write function
+export async function saveStoredDocument(state: StudyState, updatedAt: string): Promise<boolean> {
+  memoryDoc = { state, updatedAt };
+
+  if (GITHUB_TOKEN && GITHUB_REPO) {
+    await writeToGitHub(state, updatedAt);
+  }
+
+  if (BLOB_READ_WRITE_TOKEN) {
+    await writeToBlob(state, updatedAt);
+  }
+
+  writeToLocal(state, updatedAt);
+  return true;
+}

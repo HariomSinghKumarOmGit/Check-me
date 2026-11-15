@@ -2,21 +2,26 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Study Command — 20-Day Parallel Sprint & Daily Tracker",
-  description: "Next-gen daily study tracker for CampusX ML & Rust parallel 20-day sprints, 4-hour reminders, deep work focus, exam countdown, and zero-database device sync.",
+  title: "Daily Pulse | Check me",
+  description: "Daily tracker, milestones and study consistency",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "StudyCommand"
+    title: "Daily Pulse"
   }
 };
 
 export const viewport: Viewport = {
-  themeColor: "#090d16",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fbfbfd" },
+    { media: "(prefers-color-scheme: dark)", color: "#09090b" }
+  ],
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: "cover"
 };
 
 export default function RootLayout({
@@ -25,8 +30,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="antialiased selection:bg-sky-500 selection:text-slate-950">
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <body className="antialiased min-h-screen">
         {children}
       </body>
     </html>

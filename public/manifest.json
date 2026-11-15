@@ -1,12 +1,19 @@
 {
-  "name": "Study Command — 20-Day Parallel Tracker",
-  "short_name": "StudyCommand",
-  "description": "Daily parallel study tracker, 4-hour reminder system, exam countdown, sitting focus & gym tracker.",
+  "name": "Check me",
+  "short_name": "Check me",
+  "description": "Tracks me daily every 4 hours",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0d1117",
-  "theme_color": "#0f172a",
+  "orientation": "portrait",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
   "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
     {
       "src": "/favicon.ico",
       "sizes": "64x64 32x32 24x24 16x16",

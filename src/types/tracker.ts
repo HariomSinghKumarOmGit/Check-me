@@ -3,7 +3,7 @@ export interface MLDayPlan {
   startVid: number;
   endVid: number;
   minutes: number;
-  topics?: string;
+  topics: string;
 }
 
 export interface RustLesson {
@@ -19,93 +19,123 @@ export interface RustDayPlan {
   summary: string;
 }
 
+export interface GymLogEntry {
+  exercise: string;
+  sets: string;
+  reps: string;
+  weight: string;
+  notes: string;
+}
+
+export interface CustomMilestoneItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  completed: boolean;
+}
+
 export interface DailyTrackingRecord {
   date: string; // YYYY-MM-DD
   
-  // Sitting / Focus Time (40% weight)
-  // Target: 4-6h baseline, 6-8h incredible
-  sittingMinutes: number; 
-  sittingNotes?: string;
-
-  // Main Studies: 2 Parallel 20-Day Plans (40% weight total: 20% ML + 20% Rust)
+  // Track A: CampusX ML (Day 1-20)
   mlCompleted: boolean;
-  mlDayNumber: number; // which day completed
-  mlNotes?: string;
-
-  rustCompleted: boolean;
-  rustDayNumber: number; // which day completed
-  rustNotes?: string;
-
-  // Gym & College (20% weight total)
-  // College studies: 1 hour allotted (skippable/flexible before Dec 1)
-  collegeStudyMinutes: number; // target 60 min
-  collegeSkipped?: boolean; // if skipped before Dec 1 without penalty
-  collegeNotes?: string;
-
-  // Gym Tracker (starts Dec 1) & 2L Water Goal
-  gymCompleted: boolean;
-  gymWorkoutType?: string; // e.g. "Push", "Pull", "Legs", "Cardio", "Full Body", "Rest"
-  gymNotes?: string;
+  mlDayNumber: number;
   
-  waterMl: number; // target 2000 ml (2L)
+  // Track B: Rust (Day 1-20)
+  rustCompleted: boolean;
+  rustDayNumber: number;
+  
+  // First Half Notes: What was done vs what didn't get done
+  syllabusNotes: string;
+
+  // Second Half: Sitting Hours (deep-work time)
+  sittingMinutes: number; // in minutes
+  // Second Half Notes: What was done vs what didn't get done
+  sittingNotes: string;
+
+  // Small Extra: College study (1 hour/day, skippable before 1 Dec, required from 1 Dec)
+  collegeMinutes: number;
+  collegeCompleted: boolean;
+  collegeSkipped?: boolean;
+
+  // Small Extra: Gym (active from 1 Dec only, hidden before 1 Dec)
+  gymCompleted: boolean;
+  gymLog?: GymLogEntry;
+
+  // Water tracking (e.g. 1/4 bottles)
+  waterBottles?: number;
+
+  // Dismissed top exam reminder for this specific date
+  dismissedExamReminder?: boolean;
+
+  // Additional custom milestones
+  customMilestones?: CustomMilestoneItem[];
+
+  updatedAt?: string;
+}
+
+export interface AppSettings {
+  theme: "system" | "light" | "dark";
+  appName?: string;
+  userAvatarLetter?: string;
+  reminderIntervalHours: number; // default 4
+  examDate: string; // default "2026-12-16"
+  examReminderTitle?: string; // e.g. "Prepare for DSA midterm"
+  startDate: string; // default "2026-11-16"
+  incomeGoal: string; // "₹2L" (only in Settings)
+  syncPasscode: string;
+  weights: {
+    sitting: number;   // 40
+    syllabus: number;  // 40
+    college: number;   // 10
+    gym: number;       // 10
+  };
+  integrations: {
+    googleCalendar: boolean;
+    googleAuth: boolean;
+  };
+}
+
+export interface PushSubscriptionItem {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  createdAt: string;
 }
 
 export interface StudyState {
   version: number;
   lastSyncedAt?: string;
-  syncCode?: string;
-  
-  // Selected active day for the 20-day sprint (1 to 20)
-  currentDayML: number;
-  currentDayRust: number;
-
-  // Progress tracking per day for ML (Day 1-20)
-  mlDays: Record<number, { completed: boolean; completedAt?: string; notes: string }>;
-
-  // Progress tracking per day for Rust (Day 1-20)
-  rustDays: Record<number, { completed: boolean; completedAt?: string; notes: string }>;
-
-  // Progress tracking per individual Rust lesson (1-29)
-  rustLessons: Record<number, { completed: boolean; completedAt?: string }>;
-
-  // History per date (YYYY-MM-DD)
+  settings: AppSettings;
   dailyRecords: Record<string, DailyTrackingRecord>;
-
-  // Notification settings
-  reminderEnabled: boolean;
-  reminderIntervalHours: number; // default 4
-  lastReminderSent?: string;
-  soundEnabled: boolean;
+  pushSubscriptions?: PushSubscriptionItem[];
 }
 
-export interface DailyScoreBreakdown {
+export interface DailyScoreResult {
   date: string;
-  sittingScore: number;    // out of 40
-  sittingHours: number;
-  mainStudyScore: number;  // out of 40 (20 ML + 20 Rust)
-  mlDone: boolean;
-  rustDone: boolean;
-  secondaryScore: number;  // out of 20 (College + Gym + Water)
-  collegeScore: number;
-  gymScore: number;
-  waterScore: number;
-  totalScore: number;      // out of 100
-  tier: "needs-push" | "good" | "fabulous" | "extreme";
-  tierLabel: string;
-  feedback: string;
+  sittingScore: number;     // calculated points
+  syllabusScore: number;    // calculated points
+  collegeScore: number;     // calculated points
+  gymScore: number;         // calculated points
+  totalScore: number;       // 0 to 100 percentage
+  label: "Needs work" | "Good" | "Fabulous" | "Peak - your absolute best";
 }
 
-export interface WeeklyScoreSummary {
+export interface WeekScoreSummary {
+  weekNumber: number;
+  label: string;
   startDate: string;
   endDate: string;
+  days: {
+    date: string;
+    dayName: string; // Mon, Tue, ...
+    dayOfMonth: number;
+    score: number;
+    record: DailyTrackingRecord;
+    isToday: boolean;
+  }[];
   averageScore: number;
-  tier: "needs-push" | "good" | "fabulous" | "extreme";
-  tierLabel: string;
-  message: string;
-  daysLogged: number;
-  totalSittingHours: number;
-  mlDaysCompleted: number;
-  rustDaysCompleted: number;
-  waterLitresDrank: number;
-  gymSessionsDone: number;
+  tierLabel: "Needs work" | "Good" | "Fabulous" | "Peak - your absolute best";
 }

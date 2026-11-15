@@ -1,9 +1,7 @@
 import { StudyState, DailyTrackingRecord } from "@/types/tracker";
-import { ML_20_DAY_PLAN } from "@/data/mlPlan";
-import { RUST_20_DAY_PLAN, RUST_RAW_LESSONS } from "@/data/rustPlan";
 import { isBeforeDec1 } from "./scoring";
 
-export const STORAGE_KEY = "check_me_study_tracker_v2";
+export const LOCAL_STORAGE_KEY = "check_me_study_data_doc_v1";
 
 export function getTodayDateString(): string {
   const d = new Date();
@@ -13,60 +11,70 @@ export function getTodayDateString(): string {
   return `${year}-${month}-${day}`;
 }
 
-export function createInitialState(): StudyState {
-  const today = getTodayDateString();
-  const defaultCode = "TRACK-" + Math.floor(1000 + Math.random() * 9000);
-
-  const mlDays: StudyState["mlDays"] = {};
-  ML_20_DAY_PLAN.forEach(p => {
-    mlDays[p.day] = {
-      completed: p.day === 1, // Day 1 completed baseline per original syllabus
-      completedAt: p.day === 1 ? new Date().toISOString() : undefined,
-      notes: ""
-    };
-  });
-
-  const rustDays: StudyState["rustDays"] = {};
-  RUST_20_DAY_PLAN.forEach(p => {
-    rustDays[p.day] = {
-      completed: false,
-      notes: ""
-    };
-  });
-
-  const rustLessons: StudyState["rustLessons"] = {};
-  RUST_RAW_LESSONS.forEach(l => {
-    rustLessons[l.id] = { completed: false };
-  });
-
-  const initialRecord: DailyTrackingRecord = {
-    date: today,
-    sittingMinutes: 0,
-    sittingNotes: "",
-    mlCompleted: true, // initial day 1 baseline
-    mlDayNumber: 1,
-    rustCompleted: false,
-    rustDayNumber: 1,
-    collegeStudyMinutes: 0,
-    collegeSkipped: isBeforeDec1(today),
-    gymCompleted: false,
-    waterMl: 0
-  };
+export function createDefaultRecord(date: string, startDateStr: string = "2026-11-16"): DailyTrackingRecord {
+  // Calculate relative day number (1 to 20) based on date diff from startDate
+  let dayNum = 1;
+  try {
+    const start = new Date(startDateStr + "T00:00:00").getTime();
+    const cur = new Date(date + "T00:00:00").getTime();
+    const diffDays = Math.round((cur - start) / (1000 * 60 * 60 * 24));
+    dayNum = Math.min(20, Math.max(1, diffDays + 1));
+  } catch {
+    dayNum = 1;
+  }
 
   return {
-    version: 2,
-    syncCode: defaultCode,
-    currentDayML: 1,
-    currentDayRust: 1,
-    mlDays,
-    rustDays,
-    rustLessons,
-    dailyRecords: {
-      [today]: initialRecord
+    date,
+    mlCompleted: false,
+    mlDayNumber: dayNum,
+    rustCompleted: false,
+    rustDayNumber: dayNum,
+    syllabusNotes: "",
+    sittingMinutes: 0,
+    sittingNotes: "",
+    collegeMinutes: 0,
+    collegeCompleted: false,
+    collegeSkipped: isBeforeDec1(date),
+    gymCompleted: false,
+    waterBottles: 0,
+    dismissedExamReminder: false,
+    customMilestones: [],
+    updatedAt: new Date().toISOString()
+  };
+}
+
+export function createInitialState(): StudyState {
+  const today = getTodayDateString();
+  const initialRec = createDefaultRecord(today);
+
+  return {
+    version: 1,
+    lastSyncedAt: undefined,
+    settings: {
+      theme: "light",
+      appName: "Daily Pulse",
+      userAvatarLetter: "A",
+      reminderIntervalHours: 4,
+      examDate: "2026-12-16",
+      examReminderTitle: "Prepare for DSA midterm",
+      startDate: "2026-11-16",
+      incomeGoal: "₹2L",
+      syncPasscode: "TRACKER-2026",
+      weights: {
+        sitting: 40,
+        syllabus: 40,
+        college: 10,
+        gym: 10
+      },
+      integrations: {
+        googleCalendar: false,
+        googleAuth: false
+      }
     },
-    reminderEnabled: true,
-    reminderIntervalHours: 4,
-    soundEnabled: true
+    dailyRecords: {
+      [today]: initialRec
+    },
+    pushSubscriptions: []
   };
 }
 
@@ -76,44 +84,37 @@ export function loadSavedState(): StudyState {
   }
 
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (!raw) {
       const initial = createInitialState();
       saveStateLocally(initial);
       return initial;
     }
+
     const parsed = JSON.parse(raw);
     const initial = createInitialState();
 
-    // Ensure all days and today record exist
     const merged: StudyState = {
-      ...initial,
-      ...parsed,
-      mlDays: { ...initial.mlDays, ...(parsed.mlDays || {}) },
-      rustDays: { ...initial.rustDays, ...(parsed.rustDays || {}) },
-      rustLessons: { ...initial.rustLessons, ...(parsed.rustLessons || {}) },
-      dailyRecords: { ...initial.dailyRecords, ...(parsed.dailyRecords || {}) }
+      version: 1,
+      lastSyncedAt: parsed.lastSyncedAt || undefined,
+      settings: {
+        ...initial.settings,
+        ...(parsed.settings || {})
+      },
+      dailyRecords: {
+        ...(parsed.dailyRecords || {})
+      },
+      pushSubscriptions: parsed.pushSubscriptions || []
     };
 
     const today = getTodayDateString();
     if (!merged.dailyRecords[today]) {
-      merged.dailyRecords[today] = {
-        date: today,
-        sittingMinutes: 0,
-        mlCompleted: false,
-        mlDayNumber: merged.currentDayML,
-        rustCompleted: false,
-        rustDayNumber: merged.currentDayRust,
-        collegeStudyMinutes: 0,
-        collegeSkipped: isBeforeDec1(today),
-        gymCompleted: false,
-        waterMl: 0
-      };
+      merged.dailyRecords[today] = createDefaultRecord(today);
     }
 
     return merged;
   } catch (err) {
-    console.error("Error loading state from localStorage:", err);
+    console.error("Error reading localStorage:", err);
     return createInitialState();
   }
 }
@@ -121,51 +122,52 @@ export function loadSavedState(): StudyState {
 export function saveStateLocally(state: StudyState): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
   } catch (err) {
-    console.error("Error saving to localStorage:", err);
+    console.error("Failed to save state to localStorage:", err);
   }
 }
 
-export async function syncStateToCloud(code: string, state: StudyState): Promise<{ success: boolean; updatedAt?: string; error?: string }> {
+export async function syncStateToBackend(
+  state: StudyState,
+  passcode: string
+): Promise<{ success: boolean; updatedAt?: string; error?: string }> {
   try {
     const res = await fetch("/api/sync", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: code.toUpperCase(), state })
+      headers: {
+        "Content-Type": "application/json",
+        "x-sync-passcode": passcode || state.settings.syncPasscode
+      },
+      body: JSON.stringify({ state })
     });
+
     const data = await res.json();
     if (res.ok && data.success) {
       return { success: true, updatedAt: data.updatedAt };
     }
-    return { success: false, error: data.error || "Failed to push to sync cloud" };
+    return { success: false, error: data.error || "Sync failed" };
   } catch (err) {
     return { success: false, error: String(err) };
   }
 }
 
-export async function fetchStateFromCloud(code: string): Promise<{ success: boolean; state?: StudyState; updatedAt?: string; notFound?: boolean; error?: string }> {
+export async function fetchStateFromBackend(
+  passcode: string
+): Promise<{ success: boolean; state?: StudyState; updatedAt?: string; error?: string }> {
   try {
-    const res = await fetch(`/api/sync?code=${encodeURIComponent(code.toUpperCase())}`);
+    const res = await fetch("/api/sync", {
+      headers: {
+        "x-sync-passcode": passcode
+      }
+    });
+
     const data = await res.json();
     if (res.ok && data.success) {
-      return { success: true, state: data.data as StudyState, updatedAt: data.updatedAt };
+      return { success: true, state: data.data, updatedAt: data.updatedAt };
     }
-    if (data.notFound) {
-      return { success: false, notFound: true, error: "No cloud backup found for this code yet." };
-    }
-    return { success: false, error: data.error || "Failed to fetch from cloud" };
+    return { success: false, error: data.error || "Fetch failed" };
   } catch (err) {
     return { success: false, error: String(err) };
   }
-}
-
-export function exportStateToFile(state: StudyState) {
-  const jsonString = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify(state, null, 2))}`;
-  const downloadAnchor = document.createElement("a");
-  downloadAnchor.setAttribute("href", jsonString);
-  downloadAnchor.setAttribute("download", `study-tracker-backup-${getTodayDateString()}.json`);
-  document.body.appendChild(downloadAnchor);
-  downloadAnchor.click();
-  downloadAnchor.remove();
 }

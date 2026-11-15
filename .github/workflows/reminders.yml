@@ -1,0 +1,29 @@
+name: 4-Hour Study Tracker Reminders
+
+on:
+  schedule:
+    # Run every 4 hours around the clock (00:00, 04:00, 08:00, 12:00, 16:00, 20:00 UTC)
+    - cron: '0 */4 * * *'
+  workflow_dispatch: # Allows manual trigger from GitHub Actions tab
+
+jobs:
+  trigger-study-reminder:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Web Push Reminder
+        run: |
+          echo "Triggering 4-hour study reminder endpoint..."
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "${{ secrets.APP_URL }}/api/reminders/trigger" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json")
+          
+          HTTP_BODY=$(echo "$RESPONSE" | sed '$d')
+          HTTP_STATUS=$(echo "$RESPONSE" | tail -n 1)
+          
+          echo "Status: $HTTP_STATUS"
+          echo "Response: $HTTP_BODY"
+          
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "Failed to trigger reminder endpoint! HTTP status: $HTTP_STATUS"
+            exit 1
+          fi
