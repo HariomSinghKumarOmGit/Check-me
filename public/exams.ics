@@ -1,0 +1,196 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Check-me//Study Tracker Exam Datesheet//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Semester Exam Datesheet & Schedule
+X-WR-TIMEZONE:Asia/Kolkata
+BEGIN:VEVENT
+UID:nov-cm-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261116T093000
+DTEND:20261116T123000
+SUMMARY:EXAM: CM (Computational Methods)
+DESCRIPTION:Numerical analysis, root-finding algorithms, linear systems, interpolation. Study tips: Revise Newton-Raphson & Bisection methods, Simpson & Trapezoidal rules.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is CM (Computational Methods) Exam!
+END:VALARM
+BEGIN:VALARM
+TRIGGER:-PT4H
+ACTION:DISPLAY
+DESCRIPTION:4 hours left before CM Exam! Quick formula review.
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:nov-dm-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261117T093000
+DTEND:20261117T123000
+SUMMARY:EXAM: DM (Discrete Mathematics)
+DESCRIPTION:Logic & proofs, set theory, relations, combinatorics, graph theory & trees.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is DM (Discrete Mathematics) Exam!
+END:VALARM
+BEGIN:VALARM
+TRIGGER:-PT4H
+ACTION:DISPLAY
+DESCRIPTION:4 hours left before DM Exam! Review graph & truth tables.
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:nov-oops-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261118T093000
+DTEND:20261118T123000
+SUMMARY:EXAM: OOPs (Object-Oriented Programming)
+DESCRIPTION:Encapsulation, inheritance, polymorphism, abstraction, exception handling & design patterns.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is OOPs Exam!
+END:VALARM
+BEGIN:VALARM
+TRIGGER:-PT4H
+ACTION:DISPLAY
+DESCRIPTION:4 hours left before OOPs Exam! Review inheritance & polymorphism.
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:nov-ds-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261119T093000
+DTEND:20261119T123000
+SUMMARY:EXAM: DS (Data Structures)
+DESCRIPTION:Arrays, linked lists, stacks, queues, trees, BSTs, heaps, hashing and sorting.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is DS (Data Structures) Exam!
+END:VALARM
+BEGIN:VALARM
+TRIGGER:-PT4H
+ACTION:DISPLAY
+DESCRIPTION:4 hours left before DS Exam! Review tree traversals & BST.
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:nov-dlcd-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261120T093000
+DTEND:20261120T123000
+SUMMARY:EXAM: DLCD (Digital Logic & Circuit Design)
+DESCRIPTION:Boolean algebra, K-maps, multiplexers, decoders, flip-flops, registers & counters.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is DLCD Exam!
+END:VALARM
+BEGIN:VALARM
+TRIGGER:-PT4H
+ACTION:DISPLAY
+DESCRIPTION:4 hours left before DLCD Exam! Review K-maps & flip-flops.
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:nov-labs-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART;VALUE=DATE:20261126
+DTEND;VALUE=DATE:20261203
+SUMMARY:Lab Practical Exams Week (Nov 26 - Dec 2)
+DESCRIPTION:Practical lab examinations running for the entire week covering programming & hardware labs.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Lab practical exams start tomorrow!
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:dec-holidays-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261216
+SUMMARY:College Holidays & Final Prep Leave
+DESCRIPTION:College holidays start on 5th December. Full study prep for final semester exams.
+STATUS:CONFIRMED
+END:VEVENT
+BEGIN:VEVENT
+UID:dec-cm-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261216T093000
+DTEND:20261216T123000
+SUMMARY:FINAL EXAM: CM (Computational Methods)
+DESCRIPTION:Final semester exam on Computational Methods.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is Final Exam for CM!
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:dec-dm-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261218T093000
+DTEND:20261218T123000
+SUMMARY:FINAL EXAM: DM (Discrete Mathematics)
+DESCRIPTION:Final semester exam on Discrete Mathematics.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is Final Exam for DM!
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:dec-dlcd-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261221T093000
+DTEND:20261221T123000
+SUMMARY:FINAL EXAM: DLCD (Digital Logic & Circuit Design)
+DESCRIPTION:Final semester exam on Digital Logic & Circuit Design.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is Final Exam for DLCD!
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:dec-ds-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261223T093000
+DTEND:20261223T123000
+SUMMARY:FINAL EXAM: DS (Data Structures)
+DESCRIPTION:Final semester exam on Data Structures.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is Final Exam for DS!
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:dec-oops-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261226T093000
+DTEND:20261226T123000
+SUMMARY:FINAL EXAM: OOPs (Object-Oriented Programming)
+DESCRIPTION:Final semester exam on Object-Oriented Programming.
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is Final Exam for OOPs!
+END:VALARM
+END:VEVENT
+END:VCALENDAR

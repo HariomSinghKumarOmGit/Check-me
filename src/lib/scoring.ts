@@ -1,4 +1,11 @@
 import { DailyTrackingRecord, DailyScoreResult, WeekScoreSummary } from "@/types/tracker";
+import {
+  parseDateKey,
+  formatDateKey,
+  addDaysToDateStr,
+  getDaysDiff,
+  getTodayDateString
+} from "./dateUtils";
 
 export const EXAM_TARGET_DATE = "2026-12-16";
 export const GYM_START_DATE = "2026-12-01";
@@ -7,13 +14,58 @@ export function isBeforeDec1(dateStr: string): boolean {
   return dateStr < GYM_START_DATE;
 }
 
-export function getDaysUntilExam(targetDateStr: string = EXAM_TARGET_DATE): number {
-  const target = new Date(targetDateStr + "T00:00:00");
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const diffMs = target.getTime() - today.getTime();
-  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+export function getDaysUntilExam(
+  targetDateStr: string = EXAM_TARGET_DATE,
+  fromDateStr?: string
+): number {
+  const fromStr = fromDateStr || getTodayDateString();
+  const diffDays = getDaysDiff(fromStr, targetDateStr);
   return Math.max(0, diffDays);
+}
+
+export interface MoonWolfTier {
+  symbol: string;
+  name: string;
+  description: string;
+  colorClass: string;
+  bgClass: string;
+}
+
+export function getMoonWolfTier(score: number): MoonWolfTier {
+  if (score >= 99.5) {
+    return {
+      symbol: "🐺",
+      name: "Wolf Face",
+      description: "Apex / Peak (100% Complete)",
+      colorClass: "text-amber-500",
+      bgClass: "bg-amber-500/10 border-amber-500/30"
+    };
+  }
+  if (score >= 70) {
+    return {
+      symbol: "🌕",
+      name: "Full Moon",
+      description: "High Focus (70–99%)",
+      colorClass: "text-yellow-500",
+      bgClass: "bg-yellow-500/10 border-yellow-500/30"
+    };
+  }
+  if (score >= 35) {
+    return {
+      symbol: "🌓",
+      name: "Half Moon",
+      description: "In Progress (35–69%)",
+      colorClass: "text-blue-500",
+      bgClass: "bg-blue-500/10 border-blue-500/30"
+    };
+  }
+  return {
+    symbol: "🌑",
+    name: "New Moon",
+    description: "Starting / Rest (<35%)",
+    colorClass: "text-zinc-400",
+    bgClass: "bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700"
+  };
 }
 
 export function getScoreLabel(score: number): "Needs work" | "Good" | "Fabulous" | "Peak - your absolute best" {
@@ -97,50 +149,68 @@ export function formatMinutesToHours(minutes: number): string {
 
 export function calculateStreak(
   records: Record<string, DailyTrackingRecord>,
-  todayDateStr: string = new Date().toISOString().split("T")[0]
+  todayDateStr: string = getTodayDateString()
 ): number {
-  let streak = 0;
-  const current = new Date(todayDateStr + "T00:00:00");
-
-  // Check if today has any activity
-  const todayRec = records[todayDateStr];
-  const todayScore = todayRec ? calculateDailyScore(todayRec).totalScore : 0;
-  const todayHasActivity =
-    todayScore > 0 ||
-    Boolean(todayRec?.mlCompleted) ||
-    Boolean(todayRec?.rustCompleted) ||
-    (todayRec?.sittingMinutes || 0) > 0 ||
-    Boolean(todayRec?.collegeCompleted);
-
-  // If today has activity, include today; otherwise check starting from yesterday
-  if (todayHasActivity) {
-    streak++;
-  }
-
-  // Count backwards day by day
-  let checkDate = new Date(current);
-  checkDate.setDate(checkDate.getDate() - 1);
-
-  for (let i = 0; i < 60; i++) {
-    const dateStr = checkDate.toISOString().split("T")[0];
+  const isDayActive = (dateStr: string) => {
     const rec = records[dateStr];
-    if (!rec) {
-      // If we don't have recorded data, allow a default fallback if it's the start date
-      break;
-    }
+    if (!rec) return false;
     const score = calculateDailyScore(rec).totalScore;
-    const hasActivity =
+    return (
       score > 0 ||
-      rec.mlCompleted ||
-      rec.rustCompleted ||
-      rec.sittingMinutes > 0 ||
-      rec.collegeCompleted;
+      Boolean(rec.mlCompleted) ||
+      Boolean(rec.rustCompleted) ||
+      (rec.sittingMinutes || 0) > 0 ||
+      Boolean(rec.collegeCompleted) ||
+      Boolean(rec.gymCompleted) ||
+      (rec.waterBottles || 0) > 0
+    );
+  };
 
-    if (hasActivity) {
-      streak++;
-      checkDate.setDate(checkDate.getDate() - 1);
-    } else {
-      break;
+  let streak = 0;
+  const todayActive = isDayActive(todayDateStr);
+
+  if (todayActive) {
+    streak = 1;
+    // Count past consecutive days
+    let past = addDaysToDateStr(todayDateStr, -1);
+    for (let i = 0; i < 90; i++) {
+      if (isDayActive(past)) {
+        streak++;
+        past = addDaysToDateStr(past, -1);
+      } else {
+        break;
+      }
+    }
+    // Count future consecutive days completed ahead of schedule
+    let future = addDaysToDateStr(todayDateStr, 1);
+    for (let i = 0; i < 90; i++) {
+      if (isDayActive(future)) {
+        streak++;
+        future = addDaysToDateStr(future, 1);
+      } else {
+        break;
+      }
+    }
+  } else {
+    // If today is not yet active, check yesterday
+    let past = addDaysToDateStr(todayDateStr, -1);
+    for (let i = 0; i < 90; i++) {
+      if (isDayActive(past)) {
+        streak++;
+        past = addDaysToDateStr(past, -1);
+      } else {
+        break;
+      }
+    }
+    // And count any upcoming consecutive days marked active
+    let future = addDaysToDateStr(todayDateStr, 1);
+    for (let i = 0; i < 90; i++) {
+      if (isDayActive(future)) {
+        streak++;
+        future = addDaysToDateStr(future, 1);
+      } else {
+        break;
+      }
     }
   }
 
@@ -149,43 +219,46 @@ export function calculateStreak(
 
 /**
  * Generate week-by-week calendar structure from a given startDate (default 2026-11-16)
- * covering at least 5 weeks (35 days) up to and including exam week.
+ * covering at least 6 weeks (42 days) up to and including exam week.
  */
 export function buildWeeklyHistory(
   records: Record<string, DailyTrackingRecord>,
   startDateStr: string = "2026-11-16",
-  todayDateStr: string = new Date().toISOString().split("T")[0],
-  numWeeks: number = 5
+  todayDateStr: string = getTodayDateString(),
+  numWeeks: number = 6
 ): WeekScoreSummary[] {
   const result: WeekScoreSummary[] = [];
 
   // Parse start date, align to Monday
-  const startDate = new Date(startDateStr + "T00:00:00");
+  const startDate = parseDateKey(startDateStr);
   const dayOfWeek = startDate.getDay(); // 0 is Sun, 1 is Mon
   const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   const monday = new Date(startDate);
   monday.setDate(monday.getDate() + diffToMonday);
+  const mondayStr = formatDateKey(monday);
 
   const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
   for (let w = 0; w < numWeeks; w++) {
-    const weekStart = new Date(monday);
-    weekStart.setDate(weekStart.getDate() + w * 7);
+    const weekStartStr = addDaysToDateStr(mondayStr, w * 7);
+    const weekEndStr = addDaysToDateStr(weekStartStr, 6);
 
     const weekDays = [];
     let weekScoreSum = 0;
 
     for (let d = 0; d < 7; d++) {
-      const currentDay = new Date(weekStart);
-      currentDay.setDate(currentDay.getDate() + d);
-      const dateStr = currentDay.toISOString().split("T")[0];
+      const dateStr = addDaysToDateStr(weekStartStr, d);
+      const dayDate = parseDateKey(dateStr);
+
+      const diffDays = getDaysDiff(startDateStr, dateStr);
+      const calculatedDayNum = Math.min(20, Math.max(1, diffDays + 1));
 
       const record = records[dateStr] || {
         date: dateStr,
         mlCompleted: false,
-        mlDayNumber: 1,
+        mlDayNumber: calculatedDayNum,
         rustCompleted: false,
-        rustDayNumber: 1,
+        rustDayNumber: calculatedDayNum,
         syllabusNotes: "",
         sittingMinutes: 0,
         sittingNotes: "",
@@ -201,25 +274,20 @@ export function buildWeeklyHistory(
       weekDays.push({
         date: dateStr,
         dayName: dayNames[d],
-        dayOfMonth: currentDay.getDate(),
+        dayOfMonth: dayDate.getDate(),
         score: daily.totalScore,
         record,
         isToday: dateStr === todayDateStr
       });
     }
 
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekEnd.getDate() + 6);
-
     const averageScore = Math.round((weekScoreSum / 7) * 10) / 10;
-    const startStr = weekStart.toISOString().split("T")[0];
-    const endStr = weekEnd.toISOString().split("T")[0];
 
     result.push({
       weekNumber: w + 1,
       label: `Week ${w + 1}`,
-      startDate: startStr,
-      endDate: endStr,
+      startDate: weekStartStr,
+      endDate: weekEndStr,
       days: weekDays,
       averageScore,
       tierLabel: getScoreLabel(averageScore)

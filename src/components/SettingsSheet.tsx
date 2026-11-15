@@ -22,6 +22,7 @@ import {
 import { AppSettings, StudyState, DailyTrackingRecord } from "@/types/tracker";
 import { registerPushSubscription } from "@/lib/notifications";
 import { buildWeeklyHistory, calculateStreak, getDaysUntilExam } from "@/lib/scoring";
+import { getTodayDateString, createDefaultRecord } from "@/lib/storage";
 import { CircularRing } from "@/components/CircularRing";
 import { SyllabusSection } from "@/components/SyllabusSection";
 import { SittingSection } from "@/components/SittingSection";
@@ -59,24 +60,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
   if (!isOpen) return null;
 
-  const todayStr = new Date().toISOString().split("T")[0];
-  const currentRecord = dailyRecords[selectedDate] || {
-    date: selectedDate,
-    mlCompleted: false,
-    mlDayNumber: 1,
-    rustCompleted: false,
-    rustDayNumber: 1,
-    syllabusNotes: "",
-    sittingMinutes: 0,
-    sittingNotes: "",
-    collegeMinutes: 0,
-    collegeCompleted: false,
-    gymCompleted: false
-  };
+  const todayStr = getTodayDateString();
+  const currentRecord = dailyRecords[selectedDate] || createDefaultRecord(selectedDate, settings.startDate);
 
-  const weeks = buildWeeklyHistory(dailyRecords, settings.startDate, todayStr, 5);
+  const weeks = buildWeeklyHistory(dailyRecords, settings.startDate, todayStr, 6);
   const overallStreak = calculateStreak(dailyRecords, todayStr);
-  const daysUntilExam = getDaysUntilExam(settings.examDate);
+  const daysUntilExam = getDaysUntilExam(settings.examDate, selectedDate);
 
   const handleThemeChange = (theme: "system" | "light" | "dark") => {
     onUpdateSettings({ theme });
@@ -286,11 +275,30 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               {/* TWEAKS & SETTINGS TAB */}
               {/* Exam & Daily Reminder Settings */}
               <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Bell className="w-4 h-4 text-blue-600" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
-                    Exam &amp; Daily Reminder
-                  </h3>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-blue-600" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
+                      Exam Datesheet &amp; Reminders
+                    </h3>
+                  </div>
+                  <a
+                    href="/api/calendar/ics"
+                    download="semester-exam-datesheet.ics"
+                    className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1 hover:underline"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Download .ics</span>
+                  </a>
+                </div>
+
+                <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/40 text-xs">
+                  <p className="font-semibold text-blue-900 dark:text-blue-200">
+                    Official Semester Datesheet Active
+                  </p>
+                  <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80 mt-0.5">
+                    Nov Midterms (16–20 Nov) • Practical Labs (26 Nov – 02 Dec) • Holidays (5 Dec) • Finals (16–26 Dec)
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -314,9 +322,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </label>
                   <input
                     type="text"
-                    value={settings.examReminderTitle || "Prepare for DSA midterm"}
+                    value={settings.examReminderTitle || "Prepare for CM Exam Today"}
                     onChange={(e) => onUpdateSettings({ examReminderTitle: e.target.value })}
-                    placeholder="e.g. Prepare for DSA midterm"
+                    placeholder="e.g. Prepare for CM Exam Today"
                     className="w-full text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:ring-1 focus:ring-blue-500"
                   />
                 </div>

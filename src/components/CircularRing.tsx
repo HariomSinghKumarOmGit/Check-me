@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { getMoonWolfTier } from "@/lib/scoring";
 
 interface CircularRingProps {
   dayName: string; // "Mon", "Tue"
@@ -8,12 +9,14 @@ interface CircularRingProps {
   score: number; // 0 to 100
   isSelected?: boolean;
   isToday?: boolean;
-  size?: number; // default 60
-  strokeWidth?: number; // default 4.5
+  size?: number; // default 56
+  strokeWidth?: number; // default 4
   onClick?: () => void;
-  showLabels?: boolean; // show dayName above & percentage below
-  horizontalRow?: boolean; // if true, shows in a horizontal row layout for single column list
+  showLabels?: boolean;
+  horizontalRow?: boolean;
   dateString?: string;
+  examBadge?: string;
+  examType?: "midterm" | "lab" | "holiday" | "final";
 }
 
 export const CircularRing: React.FC<CircularRingProps> = ({
@@ -27,28 +30,29 @@ export const CircularRing: React.FC<CircularRingProps> = ({
   onClick,
   showLabels = true,
   horizontalRow = false,
-  dateString
+  dateString,
+  examBadge,
+  examType
 }) => {
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clampedScore = Math.max(0, Math.min(100, score));
   const offset = circumference - (clampedScore / 100) * circumference;
 
-  // Determine arc & label color based on score (matching the user's uploaded reference image)
   let arcColor = "#1e3a8a"; // default deep navy
   let textColor = "text-blue-900 dark:text-blue-300";
 
   if (clampedScore >= 80) {
-    arcColor = "#1e3a8a"; // deep navy blue
+    arcColor = "#1e3a8a";
     textColor = "text-slate-800 dark:text-slate-200";
   } else if (clampedScore >= 60) {
-    arcColor = "#10b981"; // teal / emerald
+    arcColor = "#10b981";
     textColor = "text-emerald-600 dark:text-emerald-400";
   } else if (clampedScore >= 40) {
-    arcColor = "#6366f1"; // purple / indigo
+    arcColor = "#6366f1";
     textColor = "text-indigo-600 dark:text-indigo-400";
   } else if (clampedScore > 0) {
-    arcColor = "#f97316"; // warm orange
+    arcColor = "#f97316";
     textColor = "text-orange-600 dark:text-orange-400";
   } else {
     arcColor = "transparent";
@@ -57,10 +61,20 @@ export const CircularRing: React.FC<CircularRingProps> = ({
 
   const paddedDay = typeof dayOfMonth === "number" ? String(dayOfMonth).padStart(2, "0") : dayOfMonth;
 
+  let examBadgeClass = "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300";
+  if (examType === "midterm") {
+    examBadgeClass = "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300";
+  } else if (examType === "final") {
+    examBadgeClass = "bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300";
+  } else if (examType === "lab") {
+    examBadgeClass = "bg-purple-100 text-purple-700 dark:bg-purple-900/60 dark:text-purple-300";
+  } else if (examType === "holiday") {
+    examBadgeClass = "bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300";
+  }
+
   const ringGraphic = (
     <div className="relative flex items-center justify-center flex-shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="transform -rotate-90">
-        {/* Background Track */}
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -69,7 +83,6 @@ export const CircularRing: React.FC<CircularRingProps> = ({
           strokeWidth={strokeWidth}
           className="text-zinc-200 dark:text-zinc-800 fill-none"
         />
-        {/* Progress Arc */}
         {clampedScore > 0 && (
           <circle
             cx={size / 2}
@@ -84,14 +97,13 @@ export const CircularRing: React.FC<CircularRingProps> = ({
           />
         )}
       </svg>
-      {/* Day Number inside the circle */}
       <span className="absolute inset-0 flex items-center justify-center font-semibold text-sm tracking-tight text-zinc-800 dark:text-zinc-100">
         {paddedDay}
       </span>
     </div>
   );
 
-  // If horizontalRow is requested (for single-column list with full details):
+  // If horizontalRow is requested:
   if (horizontalRow) {
     return (
       <button
@@ -106,13 +118,18 @@ export const CircularRing: React.FC<CircularRingProps> = ({
         <div className="flex items-center gap-3 min-w-0">
           {ringGraphic}
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                 {dayName}, {paddedDay}
               </span>
               {isToday && (
                 <span className="text-[10px] font-medium px-1.5 py-0.2 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">
                   Today
+                </span>
+              )}
+              {examBadge && (
+                <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-md ${examBadgeClass}`}>
+                  {examBadge}
                 </span>
               )}
             </div>
@@ -123,7 +140,10 @@ export const CircularRing: React.FC<CircularRingProps> = ({
             )}
           </div>
         </div>
-        <div className="text-right flex-shrink-0">
+        <div className="text-right flex-shrink-0 flex items-center gap-1.5">
+          <span className="text-sm" title={getMoonWolfTier(clampedScore).name}>
+            {getMoonWolfTier(clampedScore).symbol}
+          </span>
           <span className={`text-xs font-bold font-mono ${textColor}`}>
             {clampedScore > 0 ? `${clampedScore}%` : "—"}
           </span>
@@ -132,7 +152,7 @@ export const CircularRing: React.FC<CircularRingProps> = ({
     );
   }
 
-  // Vertical card style (Day label above, ring in center, percentage below)
+  // Vertical card style
   return (
     <button
       type="button"
@@ -149,6 +169,11 @@ export const CircularRing: React.FC<CircularRingProps> = ({
         </span>
       )}
       {ringGraphic}
+      {examBadge && (
+        <span className={`text-[9px] font-bold px-1 rounded mt-0.5 ${examBadgeClass}`}>
+          {examBadge}
+        </span>
+      )}
       {showLabels && (
         <span className={`text-xs font-semibold font-mono mt-1 ${textColor}`}>
           {clampedScore > 0 ? `${clampedScore}%` : "0%"}

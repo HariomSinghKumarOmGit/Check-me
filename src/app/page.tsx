@@ -8,7 +8,8 @@ import {
   syncStateToBackend,
   fetchStateFromBackend,
   getTodayDateString,
-  createDefaultRecord
+  createDefaultRecord,
+  addDaysToDateStr
 } from "@/lib/storage";
 
 import { Header } from "@/components/Header";
@@ -17,12 +18,14 @@ import { SettingsSheet } from "@/components/SettingsSheet";
 import { TopReminder } from "@/components/TopReminder";
 import { MilestonesCard } from "@/components/MilestonesCard";
 import { BottomBar } from "@/components/BottomBar";
+import { ExamCalendarModal } from "@/components/ExamCalendarModal";
 
 export default function Home() {
   const [state, setState] = useState<StudyState | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isDatesheetOpen, setIsDatesheetOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [slideAnim, setSlideAnim] = useState<"left" | "right" | "">("");
 
@@ -143,13 +146,11 @@ export default function Home() {
     setSelectedDate(today);
   };
 
-  // Date navigation helpers
+  // Date navigation helpers (timezone-safe)
   const changeDateByDelta = (deltaDays: number) => {
     setSlideAnim(deltaDays > 0 ? "right" : "left");
     setTimeout(() => {
-      const current = new Date(selectedDate + "T00:00:00");
-      current.setDate(current.getDate() + deltaDays);
-      const nextDateStr = current.toISOString().split("T")[0];
+      const nextDateStr = addDaysToDateStr(selectedDate, deltaDays);
       setSelectedDate(nextDateStr);
       setSlideAnim("");
     }, 150);
@@ -162,7 +163,24 @@ export default function Home() {
     setSelectedDate(todayStr);
   };
 
-  // Touch Swipe Gesture ("slide towards right to show next day")
+  // Keyboard navigation: Left Arrow = back day, Right Arrow = upcoming day
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        handleGoToPrevDay();
+      } else if (e.key === "ArrowRight") {
+        handleGoToNextDay();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedDate]);
+
+  // Touch Swipe Gesture:
+  // "swiping left is like going in back day, clicking right arrow/swiping right is upcoming day"
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
@@ -175,12 +193,12 @@ export default function Home() {
 
     // Horizontal swipe threshold: at least 45px, and horizontal distance > vertical distance
     if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 45) {
-      if (deltaX > 0) {
-        // Slid towards right -> user requested "if I slide it towards the right, it show me the next day"
-        handleGoToNextDay();
-      } else {
-        // Slid towards left -> show previous day
+      if (deltaX < 0) {
+        // Swiping left -> Back day
         handleGoToPrevDay();
+      } else {
+        // Swiping right -> Upcoming day
+        handleGoToNextDay();
       }
     }
 
@@ -206,9 +224,10 @@ export default function Home() {
       onTouchEnd={handleTouchEnd}
       className="min-h-screen flex flex-col bg-[#fbfbfd] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-50 font-sans selection:bg-blue-100 dark:selection:bg-blue-900 pb-24 transition-colors"
     >
-      {/* 1. Header with horizontal bars at top left */}
+      {/* 1. Header with horizontal bars at top left & Datesheet shortcut */}
       <Header
         onOpenSidebar={() => setIsSidebarOpen(true)}
+        onOpenDatesheet={() => setIsDatesheetOpen(true)}
       />
 
       {/* 2. Left Sidebar Drawer (stacks weeks in ONE SINGLE COLUMN & holds Settings icon) */}
@@ -223,6 +242,7 @@ export default function Home() {
         appName={state.settings.appName || "Daily Pulse"}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onResetAllData={handleResetAllToZero}
+        onOpenDatesheet={() => setIsDatesheetOpen(true)}
       />
 
       {/* 3. Settings Sheet (Full details, consistency calendar & tweaks) */}
@@ -248,7 +268,14 @@ export default function Home() {
         isSyncing={isSyncing}
       />
 
-      {/* 4. Main Content Area: Clean & Minimal */}
+      {/* 4. Full Exam Datesheet & Calendar Modal */}
+      <ExamCalendarModal
+        isOpen={isDatesheetOpen}
+        onClose={() => setIsDatesheetOpen(false)}
+        currentDateStr={selectedDate}
+      />
+
+      {/* 5. Main Content Area: Clean & Minimal */}
       <main className="flex-1 w-full max-w-xl mx-auto px-4 py-4 sm:py-5 space-y-4">
         {/* Topmost Daily Reminder (Cuttable, reminds every day) */}
         <TopReminder
@@ -257,6 +284,7 @@ export default function Home() {
           isDismissed={Boolean(currentRecord.dismissedExamReminder)}
           onDismiss={() => handleUpdateRecord({ dismissedExamReminder: true })}
           dateStr={selectedDate}
+          onOpenDatesheet={() => setIsDatesheetOpen(true)}
         />
 
         {/* Swipe animation wrapper */}
@@ -269,13 +297,18 @@ export default function Home() {
               : "opacity-100 translate-x-0"
           }`}
         >
-          {/* Today's Milestones Card (Exact styling from reference image) */}
+          {/* Today's / Upcoming Milestones Card */}
           <MilestonesCard
             record={currentRecord}
             onUpdateRecord={handleUpdateRecord}
             examDate={state.settings.examDate}
             examReminderTitle={state.settings.examReminderTitle || "Prepare for DSA midterm"}
             isSaving={isSyncing}
+            todayDateStr={todayStr}
+            onGoToPrevDay={handleGoToPrevDay}
+            onGoToNextDay={handleGoToNextDay}
+            onGoToToday={handleGoToToday}
+            onOpenDatesheet={() => setIsDatesheetOpen(true)}
           />
         </div>
       </main>

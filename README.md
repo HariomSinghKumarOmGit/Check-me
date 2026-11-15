@@ -75,11 +75,37 @@ Designed with a premium, sleek Apple aesthetic: generous whitespace, SF-style sy
 
 ---
 
+## 📅 Semester Exam Datesheet & Calendar (.ics)
+
+Built directly into the app with one-click export for **Google Calendar**, **Apple Calendar**, and **Outlook** via `/api/calendar/ics` (or `public/exams.ics`).
+
+### 📝 November Midterms
+- **16 Nov**: CM (Computational Methods)
+- **17 Nov**: DM (Discrete Mathematics)
+- **18 Nov**: OOPs (Object-Oriented Programming)
+- **19 Nov**: DS (Data Structures)
+- **20 Nov**: DLCD (Digital Logic & Circuit Design)
+
+### 🔬 Practical & Lab Examinations
+- **26 Nov – 02 Dec**: Full week of practical and laboratory examinations.
+
+### 🏖️ College Holidays
+- **05 Dec onwards**: College holidays and final preparation leave.
+
+### 🎓 December Final Semester Exams
+- **16 Dec**: CM (Computational Methods)
+- **18 Dec**: DM (Discrete Mathematics)
+- **21 Dec**: DLCD (Digital Logic & Circuit Design)
+- **23 Dec**: DS (Data Structures)
+- **26 Dec**: OOPs (Object-Oriented Programming)
+
+---
+
 ## ⏰ Reminders & Web Push (Works Even When App is Closed)
 
 - Web Push notifications (service worker + VAPID) deliver alerts every 4 hours around the clock.
-- Notifications dynamically list unfinished items for today:
-  > *"Track A Day 7 pending • 2h 10m sitting left • College 1h pending"*
+- Notifications dynamically check both **upcoming exams** and **lagging daily study tasks**:
+  > *"🚨 TODAY'S EXAM: CM (Computational Methods)! • Track A Day 1 pending • 4h sitting left"*
 - Triggered by a scheduled **GitHub Actions cron** calling the protected `/api/reminders/trigger` route.
 
 ### Enabling Push on iPhone (iOS 16.4+)

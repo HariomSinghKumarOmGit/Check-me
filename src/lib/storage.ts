@@ -1,23 +1,30 @@
 import { StudyState, DailyTrackingRecord } from "@/types/tracker";
 import { isBeforeDec1 } from "./scoring";
+import {
+  formatDateKey,
+  parseDateKey,
+  getTodayDateString,
+  addDaysToDateStr,
+  getDaysDiff,
+  formatNiceDate
+} from "./dateUtils";
+
+export {
+  formatDateKey,
+  parseDateKey,
+  getTodayDateString,
+  addDaysToDateStr,
+  getDaysDiff,
+  formatNiceDate
+};
 
 export const LOCAL_STORAGE_KEY = "check_me_study_data_doc_v1";
-
-export function getTodayDateString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 export function createDefaultRecord(date: string, startDateStr: string = "2026-11-16"): DailyTrackingRecord {
   // Calculate relative day number (1 to 20) based on date diff from startDate
   let dayNum = 1;
   try {
-    const start = new Date(startDateStr + "T00:00:00").getTime();
-    const cur = new Date(date + "T00:00:00").getTime();
-    const diffDays = Math.round((cur - start) / (1000 * 60 * 60 * 24));
+    const diffDays = getDaysDiff(startDateStr, date);
     dayNum = Math.min(20, Math.max(1, diffDays + 1));
   } catch {
     dayNum = 1;
@@ -56,7 +63,7 @@ export function createInitialState(): StudyState {
       userAvatarLetter: "A",
       reminderIntervalHours: 4,
       examDate: "2026-12-16",
-      examReminderTitle: "Prepare for DSA midterm",
+      examReminderTitle: "Today's Exam: CM (Computational Methods)",
       startDate: "2026-11-16",
       incomeGoal: "₹2L",
       syncPasscode: "TRACKER-2026",

@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, ChevronDown, ChevronRight, Flame, Settings as SettingsIcon, RotateCcw } from "lucide-react";
+import { X, ChevronDown, ChevronRight, Settings as SettingsIcon, RotateCcw, Calendar, Sparkles } from "lucide-react";
 import { DailyTrackingRecord } from "@/types/tracker";
 import { buildWeeklyHistory, calculateStreak } from "@/lib/scoring";
 import { CircularRing } from "@/components/CircularRing";
+import { getExamEventOnDate } from "@/data/examSchedule";
 
 interface LeftSidebarProps {
   isOpen: boolean;
@@ -17,6 +18,7 @@ interface LeftSidebarProps {
   appName?: string;
   onOpenSettings: () => void;
   onResetAllData?: () => void;
+  onOpenDatesheet?: () => void;
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -29,7 +31,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   todayDateStr,
   appName = "Daily Pulse",
   onOpenSettings,
-  onResetAllData
+  onResetAllData,
+  onOpenDatesheet
 }) => {
   // Generate 6 weeks (42 days) covering past & upcoming future weeks
   const weeks = buildWeeklyHistory(dailyRecords, startDate, todayDateStr, 6);
@@ -101,10 +104,38 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </div>
         </div>
 
+        {/* Quick Link: Exam Datesheet & Calendar Modal */}
+        <div className="p-3 border-b border-zinc-100 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              if (onOpenDatesheet) onOpenDatesheet();
+            }}
+            className="w-full flex items-center justify-between p-3 rounded-2xl bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-blue-500/10 hover:from-blue-500/15 hover:to-indigo-500/15 border border-blue-200/60 dark:border-blue-900/40 text-left transition-all active:scale-[0.99] group shadow-sm"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+                <Calendar className="w-4 h-4 stroke-[2.2]" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1">
+                  <span>Exam Datesheet &amp; Cal</span>
+                  <Sparkles className="w-3 h-3 text-amber-500" />
+                </p>
+                <p className="text-[10px] text-blue-600 dark:text-blue-400 font-medium">
+                  Nov &amp; Dec • Labs • Holidays
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors" />
+          </button>
+        </div>
+
         {/* Subtitle / Instruction */}
-        <div className="px-4 py-2.5 bg-zinc-50/60 dark:bg-zinc-900/40 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
+        <div className="px-4 py-2 bg-zinc-50/60 dark:bg-zinc-900/40 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
           <span>Weekly Consistency</span>
-          <span className="font-medium text-zinc-600 dark:text-zinc-400">Past &amp; Future Goals</span>
+          <span className="font-medium text-zinc-600 dark:text-zinc-400">Streak: {overallStreak}d</span>
         </div>
 
         {/* Stacked Weeks in ONE SINGLE COLUMN */}
@@ -144,22 +175,27 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 {/* Days stacked in ONE SINGLE COLUMN */}
                 {isExpanded && (
                   <div className="border-t border-zinc-100 dark:border-zinc-800/80 p-2 space-y-1.5 flex flex-col">
-                    {week.days.map((day) => (
-                      <CircularRing
-                        key={day.date}
-                        dayName={day.dayName}
-                        dayOfMonth={day.dayOfMonth}
-                        score={day.score}
-                        isSelected={day.date === selectedDate}
-                        isToday={day.isToday}
-                        horizontalRow={true}
-                        dateString={day.date}
-                        onClick={() => {
-                          onSelectDate(day.date);
-                          onClose();
-                        }}
-                      />
-                    ))}
+                    {week.days.map((day) => {
+                      const examEvent = getExamEventOnDate(day.date);
+                      return (
+                        <CircularRing
+                          key={day.date}
+                          dayName={day.dayName}
+                          dayOfMonth={day.dayOfMonth}
+                          score={day.score}
+                          isSelected={selectedDate === day.date}
+                          isToday={day.isToday}
+                          dateString={day.date}
+                          horizontalRow={true}
+                          examBadge={examEvent ? examEvent.code : undefined}
+                          examType={examEvent ? examEvent.type : undefined}
+                          onClick={() => {
+                            onSelectDate(day.date);
+                            onClose();
+                          }}
+                        />
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -167,21 +203,29 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           })}
         </div>
 
-        {/* Bottom Drawer Footer: Overall Streak & Reset Option */}
-        <div className="p-3.5 border-t border-zinc-100 dark:border-zinc-800 bg-white dark:bg-[#121214] space-y-2">
-          <div className="w-full py-2 px-3 rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/40 flex items-center justify-center gap-2 text-xs font-semibold text-blue-900 dark:text-blue-200 shadow-sm">
-            <Flame className="w-4 h-4 text-orange-500 fill-orange-500" />
-            <span>Overall Streak: {overallStreak} Days</span>
-          </div>
+        {/* Sidebar Footer */}
+        <div className="p-3 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/30 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              if (onOpenDatesheet) onOpenDatesheet();
+            }}
+            className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1 hover:underline"
+          >
+            <Calendar className="w-3 h-3" />
+            <span>Open Datesheet</span>
+          </button>
 
           {onResetAllData && (
             <button
               type="button"
               onClick={onResetAllData}
-              className="w-full py-1.5 text-[11px] text-zinc-400 hover:text-red-500 transition-colors flex items-center justify-center gap-1"
+              title="Reset progress to zero"
+              className="text-[11px] text-zinc-400 hover:text-red-500 dark:hover:text-red-400 flex items-center gap-1 transition-colors px-2 py-1 rounded-lg"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>Reset all tracking to zero</span>
+              <span>Reset</span>
             </button>
           )}
         </div>

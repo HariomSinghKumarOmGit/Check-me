@@ -2,6 +2,7 @@ import * as webpush from "web-push";
 import { DailyTrackingRecord, PushSubscriptionItem } from "@/types/tracker";
 import { getMLPlanForDay, getRustPlanForDay } from "@/data/syllabus";
 import { isBeforeDec1 } from "./scoring";
+import { getExamEventOnDate, getNextUpcomingExam } from "@/data/examSchedule";
 
 // Standard VAPID keys for Web Push. Override in production using env variables:
 // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
@@ -31,6 +32,17 @@ export function getPublicVapidKey(): string {
  */
 export function buildPendingReminderText(record: DailyTrackingRecord): { title: string; body: string; pendingList: string[] } {
   const pending: string[] = [];
+
+  // Check today's exam and upcoming exams
+  const examToday = getExamEventOnDate(record.date);
+  const nextExam = getNextUpcomingExam(record.date);
+
+  let examUrgentPrefix = "";
+  if (examToday && examToday.type !== "holiday") {
+    examUrgentPrefix = `🚨 TODAY'S EXAM: ${examToday.code} (${examToday.subject})!`;
+  } else if (nextExam.event && nextExam.daysRemaining <= 2) {
+    examUrgentPrefix = `⏳ Exam ${nextExam.daysRemaining === 1 ? "Tomorrow" : "in 2 days"}: ${nextExam.event.code} (${nextExam.event.subject})`;
+  }
 
   // 1. Track A (ML)
   if (!record.mlCompleted) {
@@ -69,6 +81,13 @@ export function buildPendingReminderText(record: DailyTrackingRecord): { title: 
   }
 
   if (pending.length === 0) {
+    if (examToday && examToday.type !== "holiday") {
+      return {
+        title: `Exam Today: ${examToday.code} 🎯`,
+        body: `All daily targets done! Focus on ${examToday.subject} revision and ace the exam!`,
+        pendingList: []
+      };
+    }
     return {
       title: "All Goals Finished Today 🏆",
       body: "You've finished your syllabus tasks, sitting hours, and daily goals. Peak discipline!",
@@ -76,9 +95,17 @@ export function buildPendingReminderText(record: DailyTrackingRecord): { title: 
     };
   }
 
+  const reminderTitle = examToday && examToday.type !== "holiday"
+    ? `Exam Today: ${examToday.code} • 4h Lagging Check`
+    : nextExam.event && nextExam.daysRemaining <= 2
+    ? `Exam in ${nextExam.daysRemaining}d (${nextExam.event.code}) • 4h Check`
+    : "4-Hour Study Lagging Check";
+
+  const allItems = examUrgentPrefix ? [examUrgentPrefix, ...pending] : pending;
+
   return {
-    title: "Check me Reminder",
-    body: pending.join(" • "),
+    title: reminderTitle,
+    body: allItems.join(" • "),
     pendingList: pending
   };
 }
