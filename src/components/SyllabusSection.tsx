@@ -60,7 +60,7 @@ export const SyllabusSection: React.FC<SyllabusSectionProps> = ({
           </p>
         </div>
         <span className="text-[11px] font-mono text-zinc-400">
-          Weight 40%
+          ML 30 pts • Rust 10 pts
         </span>
       </div>
 
@@ -85,6 +85,9 @@ export const SyllabusSection: React.FC<SyllabusSectionProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                   Track A: Machine Learning
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                  30 pts
                 </span>
                 <span className="text-[11px] font-mono text-zinc-500">
                   Day {currentMLDay} of 20
@@ -145,6 +148,9 @@ export const SyllabusSection: React.FC<SyllabusSectionProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                   Track B: Rust Programming
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                  10 pts
                 </span>
                 <span className="text-[11px] font-mono text-zinc-500">
                   Day {currentRustDay} of 20

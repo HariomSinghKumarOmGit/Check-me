@@ -1,9 +1,11 @@
-name: 4-Hour Study Tracker Reminders
+name: Study Tracker 7 AM Allotment & Reminders
 
 on:
   schedule:
-    # Run every 4 hours around the clock (00:00, 04:00, 08:00, 12:00, 16:00, 20:00 UTC)
-    - cron: '0 */4 * * *'
+    # 7:00 AM IST (01:30 UTC) - Daily Points Allotment & Morning Brief
+    - cron: '30 1 * * *'
+    # Regular daytime & evening progress checks (08:00, 15:00 UTC)
+    - cron: '0 8,15 * * *'
   workflow_dispatch: # Allows manual trigger from GitHub Actions tab
 
 jobs:

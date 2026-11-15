@@ -200,7 +200,7 @@ export const PushPlanViewer: React.FC<PushPlanViewerProps> = ({
             <div className="flex items-center justify-between text-[11px] font-bold text-zinc-500">
               <span className="flex items-center gap-1 text-blue-600 dark:text-blue-400">
                 <Clock className="w-3.5 h-3.5" />
-                <span>Morning Trigger (7:30 AM)</span>
+                <span>Morning Points Allotment (7:00 AM)</span>
               </span>
               <span className="text-[10px] text-zinc-400">Apple Push Alert</span>
             </div>

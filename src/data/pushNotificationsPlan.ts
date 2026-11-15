@@ -39,19 +39,22 @@ export function generateDailyNotification(
   // Observance symbol prefix
   const lunarPrefix = lunarObs ? `${lunarObs.symbols.join(" ")} ${lunarObs.observance}: ` : "";
 
-  // Morning Title
-  let morningTitle = "🌅 Daily Study Target Activated";
+  // Morning Title (7:00 AM Allotment Routine)
+  let morningTitle = "🌅 7:00 AM Points Allotment & Daily Pulse (100 Pts)";
   if (examToday && examToday.type !== "holiday") {
-    morningTitle = `🚨 TODAY'S EXAM: ${examToday.code} (${examToday.subject})`;
+    morningTitle = `🚨 TODAY'S EXAM: ${examToday.code} (${examToday.subject}) • 7:00 AM Allotment`;
   } else if (lunarObs) {
-    morningTitle = `${lunarObs.symbols.join(" ")} ${lunarObs.observance} • Study Target`;
+    morningTitle = `${lunarObs.symbols.join(" ")} ${lunarObs.observance} • 7:00 AM Points Allotment`;
   }
 
-  // Morning Body
+  // Morning Body (Allotted Points Breakdown)
   const morningParts = [
-    `📚 1h College: ${collegePlan.subjectCode} Unit ${collegePlan.unitNumber} (${collegePlan.unitTitle})`,
-    `Track A ML Day ${mlDayNumber} (Vids ${mlPlan?.startVid}-${mlPlan?.endVid})`,
-    `Track B Rust Day ${rustDayNumber}`
+    `ML Learning (30 pts)`,
+    `Sit Empty 4-6h (40 pts)`,
+    `Rust Learning (10 pts)`,
+    `College 1h: ${collegePlan.subjectCode} Unit ${collegePlan.unitNumber} (10 pts)`,
+    `Gym (6 pts)`,
+    `Water 4 bottles (4 pts)`
   ];
   if (examToday && examToday.type !== "holiday") {
     morningParts.unshift(`Exam Focus: ${examToday.studyTips.slice(0, 2).join("; ")}`);

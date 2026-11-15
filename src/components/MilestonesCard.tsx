@@ -19,7 +19,7 @@ import {
 import confetti from "canvas-confetti";
 import { DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
 import { getMLPlanForDay, getRustPlanForDay } from "@/data/syllabus";
-import { formatMinutesToHours, getDaysUntilExam } from "@/lib/scoring";
+import { formatMinutesToHours, getDaysUntilExam, calculateDailyScore } from "@/lib/scoring";
 import { playAppleHapticChime } from "@/lib/notifications";
 import {
   formatNiceDate,
@@ -131,6 +131,31 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
     onUpdateRecord({ waterBottles: next });
   };
 
+  // Sitting state & handlers (4-6 hr target, 40 points)
+  const sittingMinutes = record.sittingMinutes || 0;
+  const isSittingDone = Boolean(record.sittingCompleted || sittingMinutes >= 240);
+
+  const toggleSitting = () => {
+    playAppleHapticChime();
+    const next = !isSittingDone;
+    if (next) triggerConfetti();
+    onUpdateRecord({
+      sittingCompleted: next,
+      sittingMinutes: next ? Math.max(240, sittingMinutes) : 0
+    });
+  };
+
+  const addSittingMinutes = (mins: number) => {
+    playAppleHapticChime();
+    const next = Math.max(0, sittingMinutes + mins);
+    const nextDone = next >= 240;
+    if (nextDone && !isSittingDone) triggerConfetti();
+    onUpdateRecord({
+      sittingMinutes: next,
+      sittingCompleted: nextDone
+    });
+  };
+
   const toggleExamCheck = () => {
     playAppleHapticChime();
     const currentNotes = record.sittingNotes || "";
@@ -175,18 +200,22 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
     setShowAddForm(false);
   };
 
-  // Completion calculation for this record
+  // Daily Score calculation (Allotted points out of 100)
+  const dailyScore = calculateDailyScore(record);
+
+  // Completion calculation for this record (6 core scoring tasks + custom)
   const completedCount = [
     record.mlCompleted,
     record.rustCompleted,
+    isSittingDone,
+    record.collegeCompleted,
     record.gymCompleted,
     waterBottles >= 4,
-    record.collegeCompleted,
-    isExamTaskChecked,
     ...(record.customMilestones || []).map((m) => m.completed)
   ].filter(Boolean).length;
-  const totalCount = 6 + (record.customMilestones?.length || 0);
-  const progressPercent = Math.round((completedCount / totalCount) * 100);
+  const coreTasksTotal = 6;
+  const totalCount = coreTasksTotal + (record.customMilestones?.length || 0);
+  const progressPercent = Math.round((dailyScore.totalScore / 100) * 100);
 
   // Formatted labels
   const mlDurationText = mlPlan ? formatMinutesToHours(mlPlan.minutes) : "2h 45m";
@@ -210,42 +239,59 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
   return (
     <div className="bg-white dark:bg-[#121214] rounded-3xl p-5 sm:p-6 shadow-sm border border-zinc-200/80 dark:border-zinc-800/80 space-y-5 transition-colors">
       {/* Title Header: Day in bold and Date in small grey */}
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-          {getDayOfWeekName(record.date) || "Today"}
-        </h2>
-        <p className="text-xs sm:text-sm text-zinc-400 dark:text-zinc-500 font-normal mt-0.5">
-          {formattedDate}
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+            {getDayOfWeekName(record.date) || "Today"}
+          </h2>
+          <p className="text-xs sm:text-sm text-zinc-400 dark:text-zinc-500 font-normal mt-0.5">
+            {formattedDate}
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-[11px] font-semibold">
+          <Clock className="w-3 h-3" />
+          <span>7:00 AM Allotment</span>
+        </div>
       </div>
 
       {/* Progress Bar & Completion Indicator */}
-      <div className="bg-zinc-50/80 dark:bg-zinc-900/40 rounded-2xl p-3 border border-zinc-200/60 dark:border-zinc-800/60 space-y-1.5">
+      <div className="bg-zinc-50/80 dark:bg-zinc-900/40 rounded-2xl p-3.5 border border-zinc-200/60 dark:border-zinc-800/60 space-y-2">
         <div className="flex items-center justify-between text-xs">
           <span className="font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
-            {completedCount === totalCount ? (
+            {dailyScore.totalScore >= 100 ? (
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
             ) : (
               <Clock className="w-3.5 h-3.5 text-blue-500" />
             )}
-            <span>{completedCount} of {totalCount} completed</span>
+            <span>{dailyScore.totalScore} / 100 Points Allotted</span>
+            <span className="text-[11px] font-normal text-zinc-400">({completedCount} of {totalCount} done)</span>
           </span>
-          <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100">
-            {progressPercent}%
+          <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
+              {dailyScore.label}
+            </span>
+            <span>{dailyScore.totalScore}%</span>
           </span>
         </div>
 
-        <div className="w-full h-2 bg-zinc-200/80 dark:bg-zinc-800 rounded-full overflow-hidden">
+        <div className="w-full h-2.5 bg-zinc-200/80 dark:bg-zinc-800 rounded-full overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-300 ${
-              progressPercent >= 100
+              dailyScore.totalScore >= 100
                 ? "bg-emerald-500"
-                : progressPercent > 0
+                : dailyScore.totalScore >= 70
                 ? "bg-blue-600"
+                : dailyScore.totalScore > 0
+                ? "bg-amber-500"
                 : "bg-transparent"
             }`}
-            style={{ width: `${progressPercent}%` }}
+            style={{ width: `${Math.min(100, dailyScore.totalScore)}%` }}
           />
+        </div>
+
+        <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-0.5">
+          <span>ML (30) • Rust (10) • Sit 4-6h (40) • Col (10) • Gym (6) • Water (4)</span>
+          <span className="font-medium text-zinc-500">Allotted 7 AM</span>
         </div>
 
         {isUpcoming && completedCount > 0 && (
@@ -285,13 +331,18 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               </div>
 
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                  Machine Learning ({mlVideosText})
-                </h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                    Machine Learning ({mlVideosText})
+                  </h3>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                    30 pts
+                  </span>
+                </div>
                 <p className={`text-xs mt-0.5 font-medium break-words ${
                   record.mlCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
                 }`}>
-                  {record.mlCompleted ? `Done: ${mlDurationText}` : `Target: ${mlDurationText}`}
+                  {record.mlCompleted ? `Done (+30 pts): ${mlDurationText}` : `Target: ${mlDurationText}`}
                 </p>
               </div>
             </div>
@@ -324,7 +375,7 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
           )}
         </div>
 
-        {/* 2. Secondary Track / Rust Systems */}
+        {/* 2. Secondary Track / Rust Learning (10 pts) */}
         <div
           className={`w-full rounded-2xl transition-all border ${
             record.rustCompleted
@@ -351,13 +402,18 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               </div>
 
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                  {rustTitleText}
-                </h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                    {rustTitleText}
+                  </h3>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                    10 pts
+                  </span>
+                </div>
                 <p className={`text-xs mt-0.5 font-medium break-words ${
                   record.rustCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
                 }`}>
-                  {record.rustCompleted ? "Completed" : rustSubtitleText}
+                  {record.rustCompleted ? "Completed (+10 pts)" : rustSubtitleText}
                 </p>
               </div>
             </div>
@@ -396,83 +452,71 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
           )}
         </div>
 
-        {/* 3. Go to Gym */}
+        {/* 3. Sit Empty 4-6 Hours (40 pts) */}
         <div
-          onClick={toggleGym}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleGym(); }}
-          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
-            record.gymCompleted
-              ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
+          className={`w-full rounded-2xl transition-all border ${
+            isSittingDone
+              ? "bg-[#eff6ff] dark:bg-blue-950/30 border-blue-200/90 dark:border-blue-900/60 shadow-sm"
               : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
           }`}
         >
-          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div
-              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
-                record.gymCompleted
-                  ? "bg-[#1e3a8a] text-white shadow-sm"
-                  : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
-              }`}
-            >
-              {record.gymCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
+          <div
+            onClick={toggleSitting}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleSitting(); }}
+            className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer gap-2"
+          >
+            <div className="flex items-start gap-3.5 min-w-0 flex-1">
+              <div
+                className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+                  isSittingDone
+                    ? "bg-[#1e3a8a] text-white shadow-sm"
+                    : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
+                }`}
+              >
+                {isSittingDone && <Check className="w-4 h-4 stroke-[2.5]" />}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                    Sit Empty 4-6 Hours (Deep Work)
+                  </h3>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                    40 pts
+                  </span>
+                </div>
+                <p className={`text-xs mt-0.5 font-medium break-words ${
+                  isSittingDone ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
+                }`}>
+                  {formatMinutesToHours(sittingMinutes)} logged • {sittingMinutes >= 240 ? "Target 4-6h achieved (+40 pts)" : "Target 4-6h deep focus (240m baseline)"}
+                </p>
+              </div>
             </div>
 
-            <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                Go to Gym
-              </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
-                {record.date < "2026-12-01"
-                  ? "Upper Body & Cardio • Prep workout (Active from 1 Dec)"
-                  : "Upper Body & Cardio • Active track (10% Weight)"}
-              </p>
+            <div className="flex items-center gap-1.5 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => addSittingMinutes(30)}
+                className="px-2 py-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-lg hairline-border bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
+                title="Add 30 minutes sitting"
+              >
+                +30m
+              </button>
+              <button
+                type="button"
+                onClick={() => addSittingMinutes(60)}
+                className="px-2 py-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-lg hairline-border bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
+                title="Add 1 hour sitting"
+              >
+                +1h
+              </button>
             </div>
           </div>
         </div>
 
-        {/* 4. Drink 2 Liters Water */}
-        <div
-          onClick={cycleWaterBottles}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") cycleWaterBottles(); }}
-          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
-            waterBottles >= 4
-              ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
-              : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
-          }`}
-        >
-          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div
-              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
-                waterBottles >= 4
-                  ? "bg-[#1e3a8a] text-white shadow-sm"
-                  : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
-              }`}
-            >
-              {waterBottles >= 4 && <Check className="w-4 h-4 stroke-[2.5]" />}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                Drink 2 Liters Water
-              </h3>
-              <p className={`text-xs mt-0.5 font-medium break-words ${
-                waterBottles >= 4 ? "text-emerald-600 dark:text-emerald-400" : "text-blue-600 dark:text-blue-400"
-              }`}>
-                {waterBottles}/4 Bottles logged
-              </p>
-            </div>
-          </div>
-
-          <span className="text-[11px] font-medium text-zinc-400 px-2 py-0.5 rounded-full bg-black/[0.03] dark:bg-white/[0.04] flex-shrink-0">
-            Tap to log +1
-          </span>
-        </div>
-
-        {/* 5. Study for College */}
+        {/* 4. Study for College (10 pts) */}
         <div
           onClick={toggleCollege}
           role="button"
@@ -496,14 +540,103 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             </div>
 
             <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                Study for College
-              </h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                  College Studies
+                </h3>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                  10 pts
+                </span>
+              </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
-                OS Notes Revision (1 Hour Target)
+                OS Notes Revision (1 Hour Target daily)
               </p>
             </div>
           </div>
+        </div>
+
+        {/* 5. Go to Gym (6 pts) */}
+        <div
+          onClick={toggleGym}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleGym(); }}
+          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
+            record.gymCompleted
+              ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
+              : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
+          }`}
+        >
+          <div className="flex items-start gap-3.5 min-w-0 flex-1">
+            <div
+              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+                record.gymCompleted
+                  ? "bg-[#1e3a8a] text-white shadow-sm"
+                  : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
+              }`}
+            >
+              {record.gymCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                  Gym Workout
+                </h3>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                  6 pts
+                </span>
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
+                Upper Body &amp; Cardio Training
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* 6. Drink Water (4 pts) */}
+        <div
+          onClick={cycleWaterBottles}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") cycleWaterBottles(); }}
+          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
+            waterBottles >= 4
+              ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
+              : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
+          }`}
+        >
+          <div className="flex items-start gap-3.5 min-w-0 flex-1">
+            <div
+              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+                waterBottles >= 4
+                  ? "bg-[#1e3a8a] text-white shadow-sm"
+                  : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
+              }`}
+            >
+              {waterBottles >= 4 && <Check className="w-4 h-4 stroke-[2.5]" />}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                  Drink Water (2 Liters)
+                </h3>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                  4 pts
+                </span>
+              </div>
+              <p className={`text-xs mt-0.5 font-medium break-words ${
+                waterBottles >= 4 ? "text-emerald-600 dark:text-emerald-400" : "text-blue-600 dark:text-blue-400"
+              }`}>
+                {waterBottles}/4 Bottles logged (1 pt per bottle)
+              </p>
+            </div>
+          </div>
+
+          <span className="text-[11px] font-medium text-zinc-400 px-2 py-0.5 rounded-full bg-black/[0.03] dark:bg-white/[0.04] flex-shrink-0">
+            Tap to log +1
+          </span>
         </div>
 
         {/* 6. Reminder: Exam Schedule & Upcoming Milestones */}

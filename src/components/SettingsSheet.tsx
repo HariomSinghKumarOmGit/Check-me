@@ -415,6 +415,48 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 )}
               </div>
 
+              {/* Daily Points Allotment Breakdown (100 Points) */}
+              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Daily Points Allotment (100 Pts Total)</span>
+                  </h3>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400">
+                    7:00 AM Routine
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-500">
+                  Points are evaluated and allotted every morning at 7:00 AM based on completed items:
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Sit Empty 4-6 hr</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">40 pts</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">ML Learning</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">30 pts</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Rust Learning</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">10 pts</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">College Studies</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">10 pts</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Gym</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">6 pts</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Drink Water</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">4 pts</span>
+                  </div>
+                </div>
+              </div>
+
               {/* Theme Settings */}
               <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">

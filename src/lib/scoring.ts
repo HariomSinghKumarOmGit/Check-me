@@ -31,61 +31,49 @@ export function getScoreLabel(score: number): "Needs work" | "Good" | "Fabulous"
 }
 
 export function calculateDailyScore(record: DailyTrackingRecord): DailyScoreResult {
-  const beforeDec1 = isBeforeDec1(record.date);
+  // Point allotment system:
+  // 1. ML learning: 30 points
+  const mlScore = record.mlCompleted ? 30 : 0;
 
-  // 1. Sitting score: min(hours / 6, 1)
-  const sittingMinutes = Math.max(0, record.sittingMinutes || 0);
-  const sittingRatio = Math.min(sittingMinutes / 360, 1);
+  // 2. Rust learning: 10 points
+  const rustScore = record.rustCompleted ? 10 : 0;
 
-  // 2. Syllabus score: both tracks (ml 50%, rust 50%)
-  const mlRatio = record.mlCompleted ? 0.5 : 0;
-  const rustRatio = record.rustCompleted ? 0.5 : 0;
-  const syllabusRatio = mlRatio + rustRatio;
+  // 3. Gym: 6 points
+  const gymScore = record.gymCompleted ? 6 : 0;
 
-  // 3. College study: 1 hour/day target (60 min)
-  let collegeRatio = 0;
-  if (record.collegeCompleted || (record.collegeMinutes || 0) >= 60) {
-    collegeRatio = 1.0;
-  } else {
-    collegeRatio = Math.min((record.collegeMinutes || 0) / 60, 1);
-  }
+  // 4. Drink water (4 bottles = 2L): 4 points (1 pt per bottle)
+  const waterBottles = Math.max(0, record.waterBottles || 0);
+  const waterScore = Math.min(4, Math.round((Math.min(waterBottles, 4) / 4) * 4 * 10) / 10);
 
-  // 4. Gym: active from 1 Dec only
-  let gymRatio = 0;
-  if (!beforeDec1) {
-    gymRatio = record.gymCompleted ? 1.0 : 0;
-  }
-
-  let sittingScore = 0;
-  let syllabusScore = 0;
+  // 5. College studies: 10 points (60m target)
   let collegeScore = 0;
-  let gymScore = 0;
-
-  if (beforeDec1) {
-    // Gym has no weight (0%). Its share (10%) moves to College and Syllabus proportionally.
-    // Original weights without gym: Sitting 40, Syllabus 40, College 10 -> Sum = 90
-    // Proportional share: Sitting = 40/90 (44.44%), Syllabus = 40/90 (44.44%), College = 10/90 (11.11%)
-    sittingScore = sittingRatio * (40 / 90) * 100;
-    syllabusScore = syllabusRatio * (40 / 90) * 100;
-    collegeScore = collegeRatio * (10 / 90) * 100;
-    gymScore = 0;
+  if (record.collegeCompleted || (record.collegeMinutes || 0) >= 60) {
+    collegeScore = 10;
   } else {
-    // From 1 Dec onwards: Sitting 40%, Syllabus 40%, College 10%, Gym 10%
-    sittingScore = sittingRatio * 40;
-    syllabusScore = syllabusRatio * 40;
-    collegeScore = collegeRatio * 10;
-    gymScore = gymRatio * 10;
+    collegeScore = Math.min(10, Math.round(((record.collegeMinutes || 0) / 60) * 10 * 10) / 10);
   }
 
-  const rawTotal = sittingScore + syllabusScore + collegeScore + gymScore;
+  // 6. Sit empty 4-6 hr: 40 points (4h/240m baseline achieves full 40 pts)
+  let sittingScore = 0;
+  const sittingMinutes = Math.max(0, record.sittingMinutes || 0);
+  if (record.sittingCompleted || sittingMinutes >= 240) {
+    sittingScore = 40;
+  } else if (sittingMinutes > 0) {
+    sittingScore = Math.min(40, Math.round((sittingMinutes / 240) * 40 * 10) / 10);
+  }
+
+  const rawTotal = mlScore + rustScore + gymScore + waterScore + collegeScore + sittingScore;
   const totalScore = Math.min(100, Math.max(0, Math.round(rawTotal * 10) / 10));
 
   return {
     date: record.date,
-    sittingScore: Math.round(sittingScore * 10) / 10,
-    syllabusScore: Math.round(syllabusScore * 10) / 10,
-    collegeScore: Math.round(collegeScore * 10) / 10,
-    gymScore: Math.round(gymScore * 10) / 10,
+    mlScore,
+    rustScore,
+    sittingScore,
+    collegeScore,
+    gymScore,
+    waterScore,
+    syllabusScore: mlScore + rustScore, // 40 pts max
     totalScore,
     label: getScoreLabel(totalScore)
   };
@@ -111,6 +99,7 @@ export function calculateStreak(
       score > 0 ||
       Boolean(rec.mlCompleted) ||
       Boolean(rec.rustCompleted) ||
+      Boolean(rec.sittingCompleted) ||
       (rec.sittingMinutes || 0) > 0 ||
       Boolean(rec.collegeCompleted) ||
       Boolean(rec.gymCompleted) ||

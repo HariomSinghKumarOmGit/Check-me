@@ -48,8 +48,9 @@ export interface DailyTrackingRecord {
   // First Half Notes: What was done vs what didn't get done
   syllabusNotes: string;
 
-  // Second Half: Sitting Hours (deep-work time)
+  // Second Half: Sitting Hours (deep-work time: 4-6 hr target, 40 points)
   sittingMinutes: number; // in minutes
+  sittingCompleted?: boolean;
   // Second Half Notes: What was done vs what didn't get done
   sittingNotes: string;
 
@@ -85,10 +86,13 @@ export interface AppSettings {
   incomeGoal: string; // "₹2L" (only in Settings)
   syncPasscode: string;
   weights: {
-    sitting: number;   // 40
-    syllabus: number;  // 40
+    ml: number;        // 30
+    rust: number;      // 10
+    sitting: number;   // 40 (sit empty 4-6 hr)
     college: number;   // 10
-    gym: number;       // 10
+    gym: number;       // 6
+    water: number;     // 4
+    syllabus?: number; // legacy 40
   };
   integrations: {
     googleCalendar: boolean;
@@ -115,10 +119,13 @@ export interface StudyState {
 
 export interface DailyScoreResult {
   date: string;
-  sittingScore: number;     // calculated points
-  syllabusScore: number;    // calculated points
-  collegeScore: number;     // calculated points
-  gymScore: number;         // calculated points
+  mlScore: number;          // 30 pts (ML learning)
+  rustScore: number;        // 10 pts (Rust learning)
+  sittingScore: number;     // 40 pts (Sit empty 4-6 hr)
+  collegeScore: number;     // 10 pts (College studies)
+  gymScore: number;         // 6 pts (Gym)
+  waterScore: number;       // 4 pts (Drink water)
+  syllabusScore: number;    // mlScore + rustScore (40 pts)
   totalScore: number;       // 0 to 100 percentage
   label: "Needs work" | "Good" | "Fabulous" | "Peak - your absolute best";
 }

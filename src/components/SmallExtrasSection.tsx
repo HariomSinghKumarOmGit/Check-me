@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, ChevronDown, ChevronUp, Dumbbell, GraduationCap } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Dumbbell, GraduationCap, Droplets } from "lucide-react";
 import { DailyTrackingRecord, GymLogEntry } from "@/types/tracker";
 import { isBeforeDec1 } from "@/lib/scoring";
 import { playAppleHapticChime } from "@/lib/notifications";
@@ -81,6 +81,9 @@ export const SmallExtrasSection: React.FC<SmallExtrasSectionProps> = ({
                 <GraduationCap className="w-3.5 h-3.5 text-zinc-400" />
                 College Study (1h/day)
               </span>
+              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                10 pts
+              </span>
               <span className="text-[10px] font-mono text-zinc-400">
                 {collegeMinutes}m / 60m
               </span>
@@ -126,87 +129,142 @@ export const SmallExtrasSection: React.FC<SmallExtrasSectionProps> = ({
         </div>
       </div>
 
-      {/* Gym: Active from 1 Dec only, hidden before */}
-      {!beforeDec1 && (
-        <div className="apple-card overflow-hidden transition-all">
-          <div className="px-4 py-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={toggleGym}
-                aria-label="Toggle gym completion"
-                className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all ${
-                  record.gymCompleted
-                    ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm"
-                    : "hairline-border bg-white dark:bg-zinc-800 text-transparent hover:border-zinc-400"
-                }`}
-              >
-                <Check className={`w-3.5 h-3.5 stroke-[2.5] ${record.gymCompleted ? "opacity-100" : "opacity-0"}`} />
-              </button>
+      {/* Gym Workout (6 pts) */}
+      <div className="apple-card overflow-hidden transition-all">
+        <div className="px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={toggleGym}
+              aria-label="Toggle gym completion"
+              className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all ${
+                record.gymCompleted
+                  ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm"
+                  : "hairline-border bg-white dark:bg-zinc-800 text-transparent hover:border-zinc-400"
+              }`}
+            >
+              <Check className={`w-3.5 h-3.5 stroke-[2.5] ${record.gymCompleted ? "opacity-100" : "opacity-0"}`} />
+            </button>
 
-              <div>
+            <div>
+              <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
                   <Dumbbell className="w-3.5 h-3.5 text-zinc-400" />
                   Gym Workout
                 </span>
-                <p className="text-[11px] text-zinc-500">
-                  {record.gymLog?.exercise ? `${record.gymLog.exercise} logged` : "Active from 1 Dec • Log exercise & sets"}
-                </p>
+                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                  6 pts
+                </span>
               </div>
+              <p className="text-[11px] text-zinc-500">
+                {record.gymLog?.exercise ? `${record.gymLog.exercise} logged` : "Upper body & cardio workout"}
+              </p>
             </div>
-
-            <button
-              onClick={() => setIsGymExpanded(!isGymExpanded)}
-              className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
-            >
-              <span className="text-[11px]">{isGymExpanded ? "Close" : "Log Form"}</span>
-              {isGymExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
           </div>
 
-          {/* Simple Gym Log Form */}
-          {isGymExpanded && (
-            <div className="hairline-top p-4 bg-zinc-50/50 dark:bg-zinc-900/30 space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  placeholder="Exercise (e.g. Chest / Push)"
-                  value={record.gymLog?.exercise || ""}
-                  onChange={(e) => updateGymField("exercise", e.target.value)}
-                  className="rounded-xl hairline-border bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  placeholder="Sets (e.g. 4 sets)"
-                  value={record.gymLog?.sets || ""}
-                  onChange={(e) => updateGymField("sets", e.target.value)}
-                  className="rounded-xl hairline-border bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  placeholder="Reps (e.g. 10-12 reps)"
-                  value={record.gymLog?.reps || ""}
-                  onChange={(e) => updateGymField("reps", e.target.value)}
-                  className="rounded-xl hairline-border bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  placeholder="Weight (e.g. 60 kg)"
-                  value={record.gymLog?.weight || ""}
-                  onChange={(e) => updateGymField("weight", e.target.value)}
-                  className="rounded-xl hairline-border bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
-                />
-              </div>
-              <textarea
-                rows={2}
-                placeholder="Workout notes & recovery..."
-                value={record.gymLog?.notes || ""}
-                onChange={(e) => updateGymField("notes", e.target.value)}
-                className="w-full rounded-xl hairline-border bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none resize-none"
+          <button
+            onClick={() => setIsGymExpanded(!isGymExpanded)}
+            className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
+          >
+            <span className="text-[11px]">{isGymExpanded ? "Close" : "Log Form"}</span>
+            {isGymExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+
+        {/* Simple Gym Log Form */}
+        {isGymExpanded && (
+          <div className="hairline-top p-4 bg-zinc-50/50 dark:bg-zinc-900/30 space-y-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Exercise (e.g. Chest / Push)"
+                value={record.gymLog?.exercise || ""}
+                onChange={(e) => updateGymField("exercise", e.target.value)}
+                className="rounded-xl hairline-border bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
+              />
+              <input
+                type="text"
+                placeholder="Sets (e.g. 4 sets)"
+                value={record.gymLog?.sets || ""}
+                onChange={(e) => updateGymField("sets", e.target.value)}
+                className="rounded-xl hairline-border bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
+              />
+              <input
+                type="text"
+                placeholder="Reps (e.g. 10-12 reps)"
+                value={record.gymLog?.reps || ""}
+                onChange={(e) => updateGymField("reps", e.target.value)}
+                className="rounded-xl hairline-border bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
+              />
+              <input
+                type="text"
+                placeholder="Weight (e.g. 60 kg)"
+                value={record.gymLog?.weight || ""}
+                onChange={(e) => updateGymField("weight", e.target.value)}
+                className="rounded-xl hairline-border bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
               />
             </div>
-          )}
+            <textarea
+              rows={2}
+              placeholder="Workout notes & recovery..."
+              value={record.gymLog?.notes || ""}
+              onChange={(e) => updateGymField("notes", e.target.value)}
+              className="w-full rounded-xl hairline-border bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none resize-none"
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Drink Water (4 pts) */}
+      <div className="apple-card px-4 py-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => {
+              playAppleHapticChime();
+              const cur = record.waterBottles || 0;
+              const next = cur >= 4 ? 0 : cur + 1;
+              onUpdateRecord({ waterBottles: next });
+            }}
+            aria-label="Toggle water logging"
+            className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all ${
+              (record.waterBottles || 0) >= 4
+                ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm"
+                : "hairline-border bg-white dark:bg-zinc-800 text-transparent hover:border-zinc-400"
+            }`}
+          >
+            <Check className={`w-3.5 h-3.5 stroke-[2.5] ${(record.waterBottles || 0) >= 4 ? "opacity-100" : "opacity-0"}`} />
+          </button>
+
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                <Droplets className="w-3.5 h-3.5 text-blue-500" />
+                Drink Water (2 Liters)
+              </span>
+              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                4 pts
+              </span>
+              <span className="text-[10px] font-mono text-zinc-400">
+                {record.waterBottles || 0}/4 bottles
+              </span>
+            </div>
+            <p className="text-[11px] text-zinc-500">
+              1 point per 500ml bottle logged
+            </p>
+          </div>
         </div>
-      )}
+
+        <button
+          onClick={() => {
+            playAppleHapticChime();
+            const cur = record.waterBottles || 0;
+            const next = cur >= 4 ? 0 : cur + 1;
+            onUpdateRecord({ waterBottles: next });
+          }}
+          className="text-[10px] font-medium px-2 py-1 rounded-lg hairline-border bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+        >
+          +1 Bottle
+        </button>
+      </div>
     </div>
   );
 };

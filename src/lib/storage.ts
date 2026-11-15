@@ -68,10 +68,13 @@ export function createInitialState(): StudyState {
       incomeGoal: "₹2L",
       syncPasscode: "TRACKER-2026",
       weights: {
+        ml: 30,
+        rust: 10,
         sitting: 40,
-        syllabus: 40,
         college: 10,
-        gym: 10
+        gym: 6,
+        water: 4,
+        syllabus: 40
       },
       integrations: {
         googleCalendar: false,

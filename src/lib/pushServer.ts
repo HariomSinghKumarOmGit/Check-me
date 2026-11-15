@@ -1,7 +1,7 @@
 import * as webpush from "web-push";
 import { DailyTrackingRecord, PushSubscriptionItem } from "@/types/tracker";
 import { getMLPlanForDay, getRustPlanForDay } from "@/data/syllabus";
-import { isBeforeDec1 } from "./scoring";
+import { isBeforeDec1, calculateDailyScore } from "./scoring";
 import { getExamEventOnDate, getNextUpcomingExam } from "@/data/examSchedule";
 import { getCollegePlanForDate } from "@/data/collegeStudyPlan";
 import { getLunarObservance } from "@/data/lunarCalendar";
@@ -52,61 +52,68 @@ export function buildPendingReminderText(record: DailyTrackingRecord): { title: 
     examUrgentPrefix = `⏳ Exam ${nextExam.daysRemaining === 1 ? "Tomorrow" : "in 2 days"}: ${nextExam.event.code} (${nextExam.event.subject})${tipPreview}`;
   }
 
-  // 1. Track A (ML)
+  // 1. ML Learning (30 pts)
   if (!record.mlCompleted) {
     const plan = getMLPlanForDay(record.mlDayNumber);
     const detail = plan ? ` (Vids ${plan.startVid}-${plan.endVid})` : "";
-    pending.push(`Track A Day ${record.mlDayNumber} pending${detail}`);
+    pending.push(`ML Learning pending${detail} [30 pts]`);
   }
 
-  // 2. Track B (Rust)
+  // 2. Rust Learning (10 pts)
   if (!record.rustCompleted) {
-    pending.push(`Track B Day ${record.rustDayNumber} pending`);
+    pending.push(`Rust Learning pending [10 pts]`);
   }
 
-  // 3. Sitting Hours (Target 6h = 360m, Baseline 4h = 240m)
+  // 3. Sit Empty 4-6 hr (40 pts: 240m baseline)
   const sitting = record.sittingMinutes || 0;
-  if (sitting < 360) {
-    const remMins = 360 - sitting;
+  if (!record.sittingCompleted && sitting < 240) {
+    const remMins = 240 - sitting;
     const h = Math.floor(remMins / 60);
     const m = remMins % 60;
     const timeStr = h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
-    pending.push(`${timeStr} sitting left`);
+    pending.push(`Sit empty 4-6h: ${timeStr} left [40 pts]`);
   }
 
-  // 4. College Study (1 hour/day targeted subject & unit)
+  // 4. College Study (10 pts: 60m target)
   const collegePlan = getCollegePlanForDate(record.date);
   if (!record.collegeCompleted && (record.collegeMinutes || 0) < 60) {
     const leftMins = 60 - (record.collegeMinutes || 0);
-    pending.push(`College 1h (${collegePlan.subjectCode} Unit ${collegePlan.unitNumber}) ${leftMins}m left`);
+    pending.push(`College (${collegePlan.subjectCode}) ${leftMins}m left [10 pts]`);
   }
 
-  // 5. Gym (from 1 Dec)
-  const beforeDec1 = isBeforeDec1(record.date);
-  if (!beforeDec1 && !record.gymCompleted) {
-    pending.push("Gym pending");
+  // 5. Gym (6 pts)
+  if (!record.gymCompleted) {
+    pending.push("Gym pending [6 pts]");
   }
+
+  // 6. Drink Water (4 pts: 4 bottles)
+  const water = record.waterBottles || 0;
+  if (water < 4) {
+    pending.push(`Water: ${4 - water} bottles left [4 pts]`);
+  }
+
+  const scoreResult = calculateDailyScore(record);
 
   if (pending.length === 0) {
     if (examToday && examToday.type !== "holiday") {
       return {
-        title: `Exam Today: ${examToday.code} 🎯`,
-        body: `All daily targets done! Focus on ${examToday.subject} revision and ace the exam!`,
+        title: `Exam Today: ${examToday.code} 🎯 • 100/100 Pts!`,
+        body: `All daily targets done! 100/100 points allotted. Focus on ${examToday.subject} revision!`,
         pendingList: []
       };
     }
     return {
-      title: "All Goals Finished Today 🏆",
-      body: "You've finished your syllabus tasks, sitting hours, and daily goals. Peak discipline!",
+      title: "100/100 Points Allotted Today 🏆",
+      body: "You've completed ML, Rust, Sitting 4-6h, College, Gym, and Water. Peak discipline!",
       pendingList: []
     };
   }
 
   const reminderTitle = examToday && examToday.type !== "holiday"
-    ? `Exam Today: ${examToday.code} • 4h Lagging Check`
+    ? `Exam Today: ${examToday.code} • ${scoreResult.totalScore}/100 Pts`
     : nextExam.event && nextExam.daysRemaining <= 2
-    ? `Exam in ${nextExam.daysRemaining}d (${nextExam.event.code}) • 4h Check`
-    : "4-Hour Study Lagging Check";
+    ? `Exam in ${nextExam.daysRemaining}d • ${scoreResult.totalScore}/100 Pts`
+    : `Daily Tracker • ${scoreResult.totalScore}/100 Pts Allotted`;
 
   const allItems = examUrgentPrefix ? [examUrgentPrefix, ...pending] : pending;
 

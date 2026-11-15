@@ -19,7 +19,7 @@ export const SittingSection: React.FC<SittingSectionProps> = ({
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   const sittingMinutes = record.sittingMinutes || 0;
-  const targetMinutes = 360; // 6 hours
+  const targetMinutes = 240; // 4 hours baseline for 40 pts (4-6h target)
 
   // Timer tick
   useEffect(() => {
@@ -91,11 +91,11 @@ export const SittingSection: React.FC<SittingSectionProps> = ({
             Second Half
           </h2>
           <p className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Sitting Hours • Deep-Work Focus
+            Sit Empty 4-6 Hours • Deep-Work Focus
           </p>
         </div>
         <span className="text-[11px] font-mono text-zinc-400">
-          Weight 40%
+          Weight 40% (40 pts)
         </span>
       </div>
 
@@ -129,7 +129,7 @@ export const SittingSection: React.FC<SittingSectionProps> = ({
               <span className="text-xs font-semibold font-mono text-zinc-900 dark:text-zinc-100">
                 {hours}h {mins}m
               </span>
-              <span className="text-[9px] text-zinc-400">of 6h</span>
+              <span className="text-[9px] text-zinc-400">of 4-6h</span>
             </div>
           </div>
 
