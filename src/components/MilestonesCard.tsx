@@ -21,7 +21,7 @@ import {
 import confetti from "canvas-confetti";
 import { DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
 import { getMLPlanForDay, getRustPlanForDay } from "@/data/syllabus";
-import { formatMinutesToHours, getDaysUntilExam, getMoonWolfTier, calculateDailyScore } from "@/lib/scoring";
+import { formatMinutesToHours, getDaysUntilExam } from "@/lib/scoring";
 import { playAppleHapticChime } from "@/lib/notifications";
 import {
   formatNiceDate,
@@ -195,9 +195,6 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
   const rustTitleText = rustPlan ? `Rust Systems (Day ${currentRustDay})` : "Rust Systems Practice";
   const rustSubtitleText = rustPlan ? rustPlan.summary : "Ownership, borrowing & systems programming";
 
-  const dailyScore = calculateDailyScore(record).totalScore;
-  const moonWolfTier = getMoonWolfTier(dailyScore);
-
   const getHeaderTitle = () => {
     if (isToday) return "Today's Milestones";
     if (isTomorrow) return "Tomorrow's Milestones";
@@ -236,14 +233,6 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
 
             <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
               {formatNiceDate(record.date)} • Day {currentMLDay} of 20
-            </span>
-
-            <span
-              className={`text-xs font-semibold px-2 py-0.5 rounded-full border flex items-center gap-1 ${moonWolfTier.bgClass}`}
-              title={`${moonWolfTier.name} — ${moonWolfTier.description}`}
-            >
-              <span>{moonWolfTier.symbol}</span>
-              <span className="text-[11px] font-mono font-bold">{dailyScore}%</span>
             </span>
           </div>
 

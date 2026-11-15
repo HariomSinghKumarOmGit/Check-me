@@ -39,9 +39,15 @@ export function buildPendingReminderText(record: DailyTrackingRecord): { title: 
 
   let examUrgentPrefix = "";
   if (examToday && examToday.type !== "holiday") {
-    examUrgentPrefix = `🚨 TODAY'S EXAM: ${examToday.code} (${examToday.subject})!`;
+    const tipPreview = examToday.studyTips && examToday.studyTips.length > 0
+      ? ` — Revise: ${examToday.studyTips.slice(0, 2).join(", ")}`
+      : "";
+    examUrgentPrefix = `🚨 TODAY'S EXAM: ${examToday.code} (${examToday.subject})!${tipPreview}`;
   } else if (nextExam.event && nextExam.daysRemaining <= 2) {
-    examUrgentPrefix = `⏳ Exam ${nextExam.daysRemaining === 1 ? "Tomorrow" : "in 2 days"}: ${nextExam.event.code} (${nextExam.event.subject})`;
+    const tipPreview = nextExam.event.studyTips && nextExam.event.studyTips.length > 0
+      ? ` — Revise: ${nextExam.event.studyTips.slice(0, 2).join(", ")}`
+      : "";
+    examUrgentPrefix = `⏳ Exam ${nextExam.daysRemaining === 1 ? "Tomorrow" : "in 2 days"}: ${nextExam.event.code} (${nextExam.event.subject})${tipPreview}`;
   }
 
   // 1. Track A (ML)

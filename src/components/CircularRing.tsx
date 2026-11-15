@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { getMoonWolfTier } from "@/lib/scoring";
 
 interface CircularRingProps {
   dayName: string; // "Mon", "Tue"
@@ -140,10 +139,7 @@ export const CircularRing: React.FC<CircularRingProps> = ({
             )}
           </div>
         </div>
-        <div className="text-right flex-shrink-0 flex items-center gap-1.5">
-          <span className="text-sm" title={getMoonWolfTier(clampedScore).name}>
-            {getMoonWolfTier(clampedScore).symbol}
-          </span>
+        <div className="text-right flex-shrink-0">
           <span className={`text-xs font-bold font-mono ${textColor}`}>
             {clampedScore > 0 ? `${clampedScore}%` : "—"}
           </span>

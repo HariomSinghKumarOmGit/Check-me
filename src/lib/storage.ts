@@ -119,6 +119,11 @@ export function loadSavedState(): StudyState {
       merged.dailyRecords[today] = createDefaultRecord(today);
     }
 
+    // Ensure dismissal status is strictly honored across page reloads
+    if (localStorage.getItem(`check_me_dismissed_reminder_${today}`) === "true") {
+      merged.dailyRecords[today].dismissedExamReminder = true;
+    }
+
     return merged;
   } catch (err) {
     console.error("Error reading localStorage:", err);
@@ -130,6 +135,16 @@ export function saveStateLocally(state: StudyState): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+    // Sync fast date-based dismissal keys
+    if (state.dailyRecords) {
+      Object.keys(state.dailyRecords).forEach((dateKey) => {
+        if (state.dailyRecords[dateKey]?.dismissedExamReminder) {
+          localStorage.setItem(`check_me_dismissed_reminder_${dateKey}`, "true");
+        } else {
+          localStorage.removeItem(`check_me_dismissed_reminder_${dateKey}`);
+        }
+      });
+    }
   } catch (err) {
     console.error("Failed to save state to localStorage:", err);
   }

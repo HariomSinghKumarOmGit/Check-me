@@ -23,51 +23,6 @@ export function getDaysUntilExam(
   return Math.max(0, diffDays);
 }
 
-export interface MoonWolfTier {
-  symbol: string;
-  name: string;
-  description: string;
-  colorClass: string;
-  bgClass: string;
-}
-
-export function getMoonWolfTier(score: number): MoonWolfTier {
-  if (score >= 99.5) {
-    return {
-      symbol: "🐺",
-      name: "Wolf Face",
-      description: "Apex / Peak (100% Complete)",
-      colorClass: "text-amber-500",
-      bgClass: "bg-amber-500/10 border-amber-500/30"
-    };
-  }
-  if (score >= 70) {
-    return {
-      symbol: "🌕",
-      name: "Full Moon",
-      description: "High Focus (70–99%)",
-      colorClass: "text-yellow-500",
-      bgClass: "bg-yellow-500/10 border-yellow-500/30"
-    };
-  }
-  if (score >= 35) {
-    return {
-      symbol: "🌓",
-      name: "Half Moon",
-      description: "In Progress (35–69%)",
-      colorClass: "text-blue-500",
-      bgClass: "bg-blue-500/10 border-blue-500/30"
-    };
-  }
-  return {
-    symbol: "🌑",
-    name: "New Moon",
-    description: "Starting / Rest (<35%)",
-    colorClass: "text-zinc-400",
-    bgClass: "bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700"
-  };
-}
-
 export function getScoreLabel(score: number): "Needs work" | "Good" | "Fabulous" | "Peak - your absolute best" {
   if (score >= 99.5) return "Peak - your absolute best";
   if (score >= 70) return "Fabulous";
