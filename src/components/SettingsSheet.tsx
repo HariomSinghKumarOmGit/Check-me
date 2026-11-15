@@ -24,6 +24,7 @@ import { registerPushSubscription } from "@/lib/notifications";
 import { buildWeeklyHistory, calculateStreak, getDaysUntilExam } from "@/lib/scoring";
 import { getTodayDateString, createDefaultRecord } from "@/lib/storage";
 import { CircularRing } from "@/components/CircularRing";
+import { InteractiveNotionCalendar } from "@/components/InteractiveNotionCalendar";
 import { SyllabusSection } from "@/components/SyllabusSection";
 import { SittingSection } from "@/components/SittingSection";
 import { SmallExtrasSection } from "@/components/SmallExtrasSection";
@@ -55,6 +56,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 }) => {
   const { settings, dailyRecords } = state;
   const [activeTab, setActiveTab] = useState<"details" | "tweaks">("details");
+  const [calendarView, setCalendarView] = useState<"notion" | "weekly">("notion");
   const [pushStatus, setPushStatus] = useState<string>("");
   const [pullCode, setPullCode] = useState(settings.syncPasscode || "");
 
@@ -184,57 +186,93 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </span>
               </div>
 
-              {/* 1. STACKED WEEKS IN ONE SINGLE COLUMN */}
+              {/* 1. INTERACTIVE NOTION / GOOGLE CALENDAR & WEEKLY LIST */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-                    Weekly Progress (Single Column)
+                    Interactive Consistency Calendar
                   </h3>
-                  <span className="text-[11px] text-zinc-400">Tap any day to switch</span>
+
+                  {/* View Switcher: Notion Calendar vs Weekly Column */}
+                  <div className="flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setCalendarView("notion")}
+                      className={`px-2.5 py-1 rounded-lg transition-all ${
+                        calendarView === "notion"
+                          ? "bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100 shadow-sm"
+                          : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                      }`}
+                    >
+                      Notion / Google Grid
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCalendarView("weekly")}
+                      className={`px-2.5 py-1 rounded-lg transition-all ${
+                        calendarView === "weekly"
+                          ? "bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100 shadow-sm"
+                          : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                      }`}
+                    >
+                      Weekly List
+                    </button>
+                  </div>
                 </div>
 
-                <div className="space-y-4">
-                  {weeks.map((week) => (
-                    <div
-                      key={week.weekNumber}
-                      className="p-3.5 rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                            {week.label}
-                          </span>
-                          <span className="text-[10px] text-zinc-400 ml-2">
-                            {week.startDate} to {week.endDate}
+                {calendarView === "notion" ? (
+                  <InteractiveNotionCalendar
+                    selectedDate={selectedDate}
+                    onSelectDate={onSelectDate}
+                    dailyRecords={dailyRecords}
+                    onUpdateRecord={onUpdateRecord}
+                    startDate={settings.startDate}
+                    onCloseSettings={onClose}
+                  />
+                ) : (
+                  <div className="space-y-4">
+                    {weeks.map((week) => (
+                      <div
+                        key={week.weekNumber}
+                        className="p-3.5 rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                              {week.label}
+                            </span>
+                            <span className="text-[10px] text-zinc-400 ml-2">
+                              {week.startDate} to {week.endDate}
+                            </span>
+                          </div>
+                          <span className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400">
+                            Avg: {week.averageScore}%
                           </span>
                         </div>
-                        <span className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400">
-                          Avg: {week.averageScore}%
-                        </span>
-                      </div>
 
-                      {/* Stack of days in one single column */}
-                      <div className="space-y-1.5 flex flex-col">
-                        {week.days.map((day) => (
-                          <CircularRing
-                            key={day.date}
-                            dayName={day.dayName}
-                            dayOfMonth={day.dayOfMonth}
-                            score={day.score}
-                            isSelected={day.date === selectedDate}
-                            isToday={day.isToday}
-                            horizontalRow={true}
-                            dateString={day.date}
-                            onClick={() => {
-                              onSelectDate(day.date);
-                              onClose();
-                            }}
-                          />
-                        ))}
+                        {/* Stack of days in one single column */}
+                        <div className="space-y-1.5 flex flex-col">
+                          {week.days.map((day) => (
+                            <CircularRing
+                              key={day.date}
+                              dayName={day.dayName}
+                              dayOfMonth={day.dayOfMonth}
+                              score={day.score}
+                              isSelected={day.date === selectedDate}
+                              isToday={day.isToday}
+                              horizontalRow={true}
+                              dateString={day.date}
+                              onClick={() => {
+                                onSelectDate(day.date);
+                                onClose();
+                              }}
+                            />
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* 2. Deep-Work Sitting Hours Timer */}

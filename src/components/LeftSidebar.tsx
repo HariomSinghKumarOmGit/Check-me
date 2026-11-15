@@ -132,10 +132,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </button>
         </div>
 
-        {/* Subtitle / Instruction */}
+        {/* Subtitle / Instruction with Moon & Wolf symbols */}
         <div className="px-4 py-2 bg-zinc-50/60 dark:bg-zinc-900/40 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
-          <span>Weekly Consistency</span>
-          <span className="font-medium text-zinc-600 dark:text-zinc-400">Streak: {overallStreak}d</span>
+          <span className="flex items-center gap-1.5 font-medium">
+            <span title="100% Apex Wolf">🐺 100%</span>
+            <span title="70%+ Full Moon">🌕 70%</span>
+            <span title="35%+ Half Moon">🌓 35%</span>
+          </span>
+          <span className="font-semibold text-blue-600 dark:text-blue-400">Streak: {overallStreak}d</span>
         </div>
 
         {/* Stacked Weeks in ONE SINGLE COLUMN */}
