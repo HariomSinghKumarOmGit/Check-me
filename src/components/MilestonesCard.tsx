@@ -11,8 +11,6 @@ import {
   Clock,
   Bell,
   Sparkles,
-  ChevronLeft,
-  ChevronRight,
   Info,
   Calendar,
   Flame,
@@ -27,7 +25,8 @@ import {
   formatNiceDate,
   getDayOfWeekName,
   getTodayDateString,
-  addDaysToDateStr
+  addDaysToDateStr,
+  parseDateKey
 } from "@/lib/dateUtils";
 import { getNextUpcomingExam, getExamEventOnDate } from "@/data/examSchedule";
 
@@ -195,90 +194,29 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
   const rustTitleText = rustPlan ? `Rust Systems (Day ${currentRustDay})` : "Rust Systems Practice";
   const rustSubtitleText = rustPlan ? rustPlan.summary : "Ownership, borrowing & systems programming";
 
-  const getHeaderTitle = () => {
-    if (isToday) return "Today's Milestones";
-    if (isTomorrow) return "Tomorrow's Milestones";
-    if (isUpcoming) return `${getDayOfWeekName(record.date)}'s Milestones`;
-    return "Past Milestones";
-  };
-
-  const getHeaderSubtitle = () => {
-    if (isToday) return "Stay focused, keep the streak alive!";
-    if (isUpcoming) return "Plan ahead & mark completed to add to your consistency score!";
-    return "Past achievements and learning logs";
-  };
+  const formattedDate = (() => {
+    try {
+      const d = parseDateKey(record.date);
+      return d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric"
+      });
+    } catch {
+      return formatNiceDate(record.date);
+    }
+  })();
 
   return (
     <div className="bg-white dark:bg-[#121214] rounded-3xl p-5 sm:p-6 shadow-sm border border-zinc-200/80 dark:border-zinc-800/80 space-y-5 transition-colors">
-      {/* Top Header Row with Day Badge & Quick Switchers */}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap mb-1">
-            <span
-              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${
-                isToday
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : isTomorrow
-                  ? "bg-emerald-600 text-white shadow-sm"
-                  : isUpcoming
-                  ? "bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-300/60"
-                  : "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
-              }`}
-            >
-              {isToday && "● Today"}
-              {isTomorrow && "★ Tomorrow"}
-              {isUpcoming && !isTomorrow && `Upcoming • ${getDayOfWeekName(record.date)}`}
-              {isPast && "Historical"}
-            </span>
-
-            <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-              {formatNiceDate(record.date)} • Day {currentMLDay} of 20
-            </span>
-          </div>
-
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-            {getHeaderTitle()}
-          </h2>
-          <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
-            {getHeaderSubtitle()}
-          </p>
-        </div>
-
-        {/* Quick Day Navigation Chevrons */}
-        {(onGoToPrevDay || onGoToNextDay) && (
-          <div className="flex items-center gap-1 bg-zinc-100/80 dark:bg-zinc-800/80 rounded-2xl p-1 border border-zinc-200/50 dark:border-zinc-700/50 flex-shrink-0">
-            {onGoToPrevDay && (
-              <button
-                type="button"
-                onClick={onGoToPrevDay}
-                title="Back day (Previous day)"
-                className="w-7 h-7 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-700 transition-colors"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-            )}
-            {onGoToToday && !isToday && (
-              <button
-                type="button"
-                onClick={onGoToToday}
-                title="Return to Today"
-                className="px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-              >
-                Today
-              </button>
-            )}
-            {onGoToNextDay && (
-              <button
-                type="button"
-                onClick={onGoToNextDay}
-                title="Upcoming day (Next day)"
-                className="w-7 h-7 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-700 transition-colors"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        )}
+      {/* Title Header: Day in bold and Date in small grey */}
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+          {getDayOfWeekName(record.date) || "Today"}
+        </h2>
+        <p className="text-xs sm:text-sm text-zinc-400 dark:text-zinc-500 font-normal mt-0.5">
+          {formattedDate}
+        </p>
       </div>
 
       {/* Progress Bar & Completion Indicator */}
@@ -333,11 +271,11 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             role="button"
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleML(); }}
-            className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer"
+            className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer gap-2"
           >
-            <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex items-start gap-3.5 min-w-0 flex-1">
               <div
-                className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+                className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
                   record.mlCompleted
                     ? "bg-[#1e3a8a] text-white shadow-sm"
                     : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
@@ -346,11 +284,11 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
                 {record.mlCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
               </div>
 
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
                   Machine Learning ({mlVideosText})
                 </h3>
-                <p className={`text-xs mt-0.5 font-medium ${
+                <p className={`text-xs mt-0.5 font-medium break-words ${
                   record.mlCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
                 }`}>
                   {record.mlCompleted ? `Done: ${mlDurationText}` : `Target: ${mlDurationText}`}
@@ -378,7 +316,7 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             }`}>
               <div className="pt-2 text-zinc-600 dark:text-zinc-300 flex items-start gap-1.5">
                 <BookOpen className="w-3.5 h-3.5 text-blue-500 mt-0.5 flex-shrink-0" />
-                <span className="line-clamp-2">
+                <span className="break-words">
                   <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Topics to prepare:</strong> {mlPlan.topics}
                 </span>
               </div>
@@ -399,11 +337,11 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             role="button"
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleRust(); }}
-            className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer"
+            className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer gap-2"
           >
-            <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex items-start gap-3.5 min-w-0 flex-1">
               <div
-                className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+                className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
                   record.rustCompleted
                     ? "bg-[#1e3a8a] text-white shadow-sm"
                     : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
@@ -412,11 +350,11 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
                 {record.rustCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
               </div>
 
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
                   {rustTitleText}
                 </h3>
-                <p className={`text-xs mt-0.5 font-medium truncate ${
+                <p className={`text-xs mt-0.5 font-medium break-words ${
                   record.rustCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
                 }`}>
                   {record.rustCompleted ? "Completed" : rustSubtitleText}
@@ -445,10 +383,10 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               <div className="pt-2 text-zinc-600 dark:text-zinc-300 space-y-1">
                 {rustPlan.lessons.map((lesson) => (
                   <div key={lesson.id} className="flex items-start gap-1.5">
-                    <span className="font-mono text-[11px] text-zinc-400 flex-shrink-0">
+                    <span className="font-mono text-[11px] text-zinc-400 flex-shrink-0 mt-0.5">
                       [{lesson.timeRange}]
                     </span>
-                    <span className="line-clamp-1">
+                    <span className="break-words">
                       <strong className="font-semibold text-zinc-800 dark:text-zinc-200">{lesson.title}:</strong> {lesson.description}
                     </span>
                   </div>
@@ -464,15 +402,15 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
           role="button"
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleGym(); }}
-          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer ${
+          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
             record.gymCompleted
               ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
               : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
           }`}
         >
-          <div className="flex items-center gap-3.5 min-w-0">
+          <div className="flex items-start gap-3.5 min-w-0 flex-1">
             <div
-              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
                 record.gymCompleted
                   ? "bg-[#1e3a8a] text-white shadow-sm"
                   : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
@@ -481,11 +419,11 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               {record.gymCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
             </div>
 
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
                 Go to Gym
               </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
                 {record.date < "2026-12-01"
                   ? "Upper Body & Cardio • Prep workout (Active from 1 Dec)"
                   : "Upper Body & Cardio • Active track (10% Weight)"}
@@ -500,15 +438,15 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
           role="button"
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") cycleWaterBottles(); }}
-          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer ${
+          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
             waterBottles >= 4
               ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
               : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
           }`}
         >
-          <div className="flex items-center gap-3.5 min-w-0">
+          <div className="flex items-start gap-3.5 min-w-0 flex-1">
             <div
-              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
                 waterBottles >= 4
                   ? "bg-[#1e3a8a] text-white shadow-sm"
                   : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
@@ -517,11 +455,11 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               {waterBottles >= 4 && <Check className="w-4 h-4 stroke-[2.5]" />}
             </div>
 
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
                 Drink 2 Liters Water
               </h3>
-              <p className={`text-xs mt-0.5 font-medium ${
+              <p className={`text-xs mt-0.5 font-medium break-words ${
                 waterBottles >= 4 ? "text-emerald-600 dark:text-emerald-400" : "text-blue-600 dark:text-blue-400"
               }`}>
                 {waterBottles}/4 Bottles logged
@@ -529,7 +467,7 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             </div>
           </div>
 
-          <span className="text-[11px] font-medium text-zinc-400 px-2 py-0.5 rounded-full bg-black/[0.03] dark:bg-white/[0.04]">
+          <span className="text-[11px] font-medium text-zinc-400 px-2 py-0.5 rounded-full bg-black/[0.03] dark:bg-white/[0.04] flex-shrink-0">
             Tap to log +1
           </span>
         </div>
@@ -540,15 +478,15 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
           role="button"
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleCollege(); }}
-          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer ${
+          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
             record.collegeCompleted
               ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
               : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
           }`}
         >
-          <div className="flex items-center gap-3.5 min-w-0">
+          <div className="flex items-start gap-3.5 min-w-0 flex-1">
             <div
-              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
                 record.collegeCompleted
                   ? "bg-[#1e3a8a] text-white shadow-sm"
                   : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
@@ -557,11 +495,11 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               {record.collegeCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
             </div>
 
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
                 Study for College
               </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
                 OS Notes Revision (1 Hour Target)
               </p>
             </div>
@@ -570,7 +508,7 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
 
         {/* 6. Reminder: Exam Schedule & Upcoming Milestones */}
         <div
-          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all ${
+          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all gap-2 ${
             isExamTaskChecked
               ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
               : examToday
@@ -583,10 +521,10 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             role="button"
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleExamCheck(); }}
-            className="flex items-center gap-3.5 min-w-0 flex-1 cursor-pointer"
+            className="flex items-start gap-3.5 min-w-0 flex-1 cursor-pointer"
           >
             <div
-              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
                 isExamTaskChecked
                   ? "bg-[#1e3a8a] text-white shadow-sm"
                   : examToday
@@ -597,8 +535,8 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               {isExamTaskChecked && <Check className="w-4 h-4 stroke-[2.5]" />}
             </div>
 
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words flex items-center gap-2 flex-wrap">
                 <span>
                   {examToday
                     ? `Today's Exam: ${examToday.code} (${examToday.subject})`
@@ -607,12 +545,12 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
                     : `Reminder: Exam in ${daysUntilExam} Days`}
                 </span>
                 {examToday && (
-                  <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-red-600 text-white uppercase">
+                  <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-red-600 text-white uppercase flex-shrink-0">
                     Today
                   </span>
                 )}
               </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium truncate">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
                 {examToday
                   ? `${examToday.description} (Tap to mark revision done)`
                   : nextExam.event
@@ -646,15 +584,15 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             role="button"
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") handleToggleCustom(item.id); }}
-            className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
+            className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group gap-2 ${
               item.completed
                 ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
                 : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
             }`}
           >
-            <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex items-start gap-3.5 min-w-0 flex-1">
               <div
-                className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+                className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
                   item.completed
                     ? "bg-[#1e3a8a] text-white shadow-sm"
                     : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
@@ -663,12 +601,12 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
                 {item.completed && <Check className="w-4 h-4 stroke-[2.5]" />}
               </div>
 
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
                   {item.title}
                 </h3>
                 {item.subtitle && (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
                     {item.subtitle}
                   </p>
                 )}
@@ -678,7 +616,7 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             <button
               type="button"
               onClick={(e) => handleDeleteCustom(item.id, e)}
-              className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-zinc-400 hover:text-red-500 transition-opacity"
+              className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-zinc-400 hover:text-red-500 transition-opacity flex-shrink-0"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>

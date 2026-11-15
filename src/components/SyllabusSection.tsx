@@ -67,12 +67,12 @@ export const SyllabusSection: React.FC<SyllabusSectionProps> = ({
       {/* Track A: Machine Learning */}
       <div className="rounded-2xl hairline-border bg-zinc-50/60 dark:bg-zinc-900/30 p-3.5 space-y-2.5">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
             {/* Custom Apple Checkbox */}
             <button
               onClick={toggleML}
               aria-label="Toggle Track A completion"
-              className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all ${
+              className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all mt-0.5 flex-shrink-0 ${
                 record.mlCompleted
                   ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm"
                   : "hairline-border bg-white dark:bg-zinc-800 text-transparent hover:border-zinc-400"
@@ -81,8 +81,8 @@ export const SyllabusSection: React.FC<SyllabusSectionProps> = ({
               <Check className={`w-3.5 h-3.5 stroke-[2.5] ${record.mlCompleted ? "opacity-100" : "opacity-0"}`} />
             </button>
 
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                   Track A: Machine Learning
                 </span>
@@ -90,7 +90,7 @@ export const SyllabusSection: React.FC<SyllabusSectionProps> = ({
                   Day {currentMLDay} of 20
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500 line-clamp-1 mt-0.5">
+              <p className="text-[11px] text-zinc-500 break-words mt-0.5">
                 Vids {mlPlan?.startVid}-{mlPlan?.endVid} ({mlPlan?.minutes}m) • {mlPlan?.topics}
               </p>
             </div>
@@ -127,12 +127,12 @@ export const SyllabusSection: React.FC<SyllabusSectionProps> = ({
       {/* Track B: Rust */}
       <div className="rounded-2xl hairline-border bg-zinc-50/60 dark:bg-zinc-900/30 p-3.5 space-y-2.5">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
             {/* Custom Apple Checkbox */}
             <button
               onClick={toggleRust}
               aria-label="Toggle Track B completion"
-              className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all ${
+              className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all mt-0.5 flex-shrink-0 ${
                 record.rustCompleted
                   ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm"
                   : "hairline-border bg-white dark:bg-zinc-800 text-transparent hover:border-zinc-400"
@@ -141,8 +141,8 @@ export const SyllabusSection: React.FC<SyllabusSectionProps> = ({
               <Check className={`w-3.5 h-3.5 stroke-[2.5] ${record.rustCompleted ? "opacity-100" : "opacity-0"}`} />
             </button>
 
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                   Track B: Rust Programming
                 </span>
@@ -150,7 +150,7 @@ export const SyllabusSection: React.FC<SyllabusSectionProps> = ({
                   Day {currentRustDay} of 20
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500 line-clamp-1 mt-0.5">
+              <p className="text-[11px] text-zinc-500 break-words mt-0.5">
                 {rustPlan?.summary}
               </p>
             </div>
