@@ -21,13 +21,13 @@ export {
 export const LOCAL_STORAGE_KEY = "check_me_study_data_doc_v1";
 
 export function createDefaultRecord(date: string, startDateStr: string = "2026-11-16"): DailyTrackingRecord {
-  // Calculate relative day number (1 to 20) based on date diff from startDate
-  let dayNum = 1;
+  // Calculate relative day number (1 to 20) based on date diff from startDate (Today 2026-11-16 starts at Day 2)
+  let dayNum = 2;
   try {
     const diffDays = getDaysDiff(startDateStr, date);
-    dayNum = Math.min(20, Math.max(1, diffDays + 1));
+    dayNum = Math.min(20, Math.max(1, diffDays + 2));
   } catch {
-    dayNum = 1;
+    dayNum = 2;
   }
 
   return {
@@ -41,7 +41,7 @@ export function createDefaultRecord(date: string, startDateStr: string = "2026-1
     sittingNotes: "",
     collegeMinutes: 0,
     collegeCompleted: false,
-    collegeSkipped: isBeforeDec1(date),
+    collegeSkipped: false,
     gymCompleted: false,
     waterBottles: 0,
     dismissedExamReminder: false,

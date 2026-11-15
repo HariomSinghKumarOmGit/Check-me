@@ -44,10 +44,7 @@ export function calculateDailyScore(record: DailyTrackingRecord): DailyScoreResu
 
   // 3. College study: 1 hour/day target (60 min)
   let collegeRatio = 0;
-  if (beforeDec1 && record.collegeSkipped) {
-    // Skippable before 1 Dec without penalty
-    collegeRatio = 1.0;
-  } else if (record.collegeCompleted || (record.collegeMinutes || 0) >= 60) {
+  if (record.collegeCompleted || (record.collegeMinutes || 0) >= 60) {
     collegeRatio = 1.0;
   } else {
     collegeRatio = Math.min((record.collegeMinutes || 0) / 60, 1);
@@ -206,7 +203,7 @@ export function buildWeeklyHistory(
       const dayDate = parseDateKey(dateStr);
 
       const diffDays = getDaysDiff(startDateStr, dateStr);
-      const calculatedDayNum = Math.min(20, Math.max(1, diffDays + 1));
+      const calculatedDayNum = Math.min(20, Math.max(1, diffDays + 2));
 
       const record = records[dateStr] || {
         date: dateStr,
@@ -219,7 +216,7 @@ export function buildWeeklyHistory(
         sittingNotes: "",
         collegeMinutes: 0,
         collegeCompleted: false,
-        collegeSkipped: isBeforeDec1(dateStr),
+        collegeSkipped: false,
         gymCompleted: false
       };
 

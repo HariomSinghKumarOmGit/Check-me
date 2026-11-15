@@ -180,7 +180,7 @@ export default function Home() {
   }, [selectedDate]);
 
   // Touch Swipe Gesture:
-  // "swiping left is like going in back day, clicking right arrow/swiping right is upcoming day"
+  // "right to left swipe goes in future, and left to right goes in past"
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
@@ -194,11 +194,11 @@ export default function Home() {
     // Horizontal swipe threshold: at least 45px, and horizontal distance > vertical distance
     if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 45) {
       if (deltaX < 0) {
-        // Swiping left -> Back day
-        handleGoToPrevDay();
-      } else {
-        // Swiping right -> Upcoming day
+        // Swiping right to left (deltaX < 0) -> Future / Upcoming day
         handleGoToNextDay();
+      } else {
+        // Swiping left to right (deltaX > 0) -> Past / Previous day
+        handleGoToPrevDay();
       }
     }
 

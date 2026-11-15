@@ -37,7 +37,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
         <button
           type="button"
           onClick={onGoToPrevDay}
-          title="Previous day (Back day / swipe left)"
+          title="Previous day (Past / swipe left-to-right)"
           aria-label="Previous day"
           className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:scale-90 transition-all"
         >
@@ -70,7 +70,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
         <button
           type="button"
           onClick={onGoToNextDay}
-          title="Upcoming day (Next day / swipe right)"
+          title="Upcoming day (Future / swipe right-to-left)"
           aria-label="Upcoming day"
           className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:scale-90 transition-all"
         >
