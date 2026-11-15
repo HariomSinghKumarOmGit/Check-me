@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { getLunarObservance } from "@/data/lunarCalendar";
 
 interface CircularRingProps {
   dayName: string; // "Mon", "Tue"
@@ -117,7 +118,7 @@ export const CircularRing: React.FC<CircularRingProps> = ({
         <div className="flex items-center gap-3 min-w-0">
           {ringGraphic}
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                 {dayName}, {paddedDay}
               </span>
@@ -129,6 +130,11 @@ export const CircularRing: React.FC<CircularRingProps> = ({
               {examBadge && (
                 <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-md ${examBadgeClass}`}>
                   {examBadge}
+                </span>
+              )}
+              {dateString && getLunarObservance(dateString) && (
+                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md border ${getLunarObservance(dateString)?.bgColor} ${getLunarObservance(dateString)?.textColor} ${getLunarObservance(dateString)?.borderColor}`}>
+                  {getLunarObservance(dateString)?.symbols.join(" ")} {getLunarObservance(dateString)?.observance}
                 </span>
               )}
             </div>

@@ -266,6 +266,7 @@ export default function Home() {
           return false;
         }}
         isSyncing={isSyncing}
+        onResetAllData={handleResetAllToZero}
       />
 
       {/* 4. Full Exam Datesheet & Calendar Modal */}

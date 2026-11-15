@@ -104,15 +104,42 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </div>
         </div>
 
-        {/* Quick Link: Exam Datesheet & Calendar Modal */}
-        <div className="p-3 border-b border-zinc-100 dark:border-zinc-800">
+        {/* Quick Links: Notion Lunar Calendar & Exam Datesheet */}
+        <div className="p-3 border-b border-zinc-100 dark:border-zinc-800 space-y-2">
+          {/* Notion Lunar Calendar Shortcut */}
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenSettings();
+            }}
+            className="w-full flex items-center justify-between p-2.5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-yellow-500/10 to-amber-500/10 hover:from-amber-500/15 hover:to-yellow-500/15 border border-amber-200/70 dark:border-amber-900/40 text-left transition-all active:scale-[0.99] group shadow-sm"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center text-sm shadow-sm">
+                🌕
+              </div>
+              <div>
+                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1">
+                  <span>Notion Lunar Calendar</span>
+                  <span className="text-[10px]">🌓 🐺</span>
+                </p>
+                <p className="text-[10px] text-amber-700 dark:text-amber-400 font-medium">
+                  Kalashtami • Amavasya • Purnima
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors" />
+          </button>
+
+          {/* Exam Datesheet */}
           <button
             type="button"
             onClick={() => {
               onClose();
               if (onOpenDatesheet) onOpenDatesheet();
             }}
-            className="w-full flex items-center justify-between p-3 rounded-2xl bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-blue-500/10 hover:from-blue-500/15 hover:to-indigo-500/15 border border-blue-200/60 dark:border-blue-900/40 text-left transition-all active:scale-[0.99] group shadow-sm"
+            className="w-full flex items-center justify-between p-2.5 rounded-2xl bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-blue-500/10 hover:from-blue-500/15 hover:to-indigo-500/15 border border-blue-200/60 dark:border-blue-900/40 text-left transition-all active:scale-[0.99] group shadow-sm"
           >
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
