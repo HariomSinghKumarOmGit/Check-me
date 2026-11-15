@@ -1,0 +1,290 @@
+{
+  "TEST-9999": {
+    "state": {
+      "version": 2,
+      "test": true
+    },
+    "updatedAt": "2026-11-15T20:21:15.164Z"
+  },
+  "TRACK-9083": {
+    "state": {
+      "version": 2,
+      "syncCode": "TRACK-9083",
+      "currentDayML": 1,
+      "currentDayRust": 1,
+      "mlDays": {
+        "1": {
+          "completed": true,
+          "completedAt": "2026-11-15T20:21:29.013Z",
+          "notes": ""
+        },
+        "2": {
+          "completed": false,
+          "notes": ""
+        },
+        "3": {
+          "completed": false,
+          "notes": ""
+        },
+        "4": {
+          "completed": false,
+          "notes": ""
+        },
+        "5": {
+          "completed": false,
+          "notes": ""
+        },
+        "6": {
+          "completed": false,
+          "notes": ""
+        },
+        "7": {
+          "completed": false,
+          "notes": ""
+        },
+        "8": {
+          "completed": false,
+          "notes": ""
+        },
+        "9": {
+          "completed": false,
+          "notes": ""
+        },
+        "10": {
+          "completed": false,
+          "notes": ""
+        },
+        "11": {
+          "completed": false,
+          "notes": ""
+        },
+        "12": {
+          "completed": false,
+          "notes": ""
+        },
+        "13": {
+          "completed": false,
+          "notes": ""
+        },
+        "14": {
+          "completed": false,
+          "notes": ""
+        },
+        "15": {
+          "completed": false,
+          "notes": ""
+        },
+        "16": {
+          "completed": false,
+          "notes": ""
+        },
+        "17": {
+          "completed": false,
+          "notes": ""
+        },
+        "18": {
+          "completed": false,
+          "notes": ""
+        },
+        "19": {
+          "completed": false,
+          "notes": ""
+        },
+        "20": {
+          "completed": false,
+          "notes": ""
+        }
+      },
+      "rustDays": {
+        "1": {
+          "completed": false,
+          "notes": ""
+        },
+        "2": {
+          "completed": false,
+          "notes": ""
+        },
+        "3": {
+          "completed": false,
+          "notes": ""
+        },
+        "4": {
+          "completed": false,
+          "notes": ""
+        },
+        "5": {
+          "completed": false,
+          "notes": ""
+        },
+        "6": {
+          "completed": false,
+          "notes": ""
+        },
+        "7": {
+          "completed": false,
+          "notes": ""
+        },
+        "8": {
+          "completed": false,
+          "notes": ""
+        },
+        "9": {
+          "completed": false,
+          "notes": ""
+        },
+        "10": {
+          "completed": false,
+          "notes": ""
+        },
+        "11": {
+          "completed": false,
+          "notes": ""
+        },
+        "12": {
+          "completed": false,
+          "notes": ""
+        },
+        "13": {
+          "completed": false,
+          "notes": ""
+        },
+        "14": {
+          "completed": false,
+          "notes": ""
+        },
+        "15": {
+          "completed": false,
+          "notes": ""
+        },
+        "16": {
+          "completed": false,
+          "notes": ""
+        },
+        "17": {
+          "completed": false,
+          "notes": ""
+        },
+        "18": {
+          "completed": false,
+          "notes": ""
+        },
+        "19": {
+          "completed": false,
+          "notes": ""
+        },
+        "20": {
+          "completed": false,
+          "notes": ""
+        }
+      },
+      "rustLessons": {
+        "1": {
+          "completed": false
+        },
+        "2": {
+          "completed": false
+        },
+        "3": {
+          "completed": false
+        },
+        "4": {
+          "completed": false
+        },
+        "5": {
+          "completed": false
+        },
+        "6": {
+          "completed": false
+        },
+        "7": {
+          "completed": false
+        },
+        "8": {
+          "completed": false
+        },
+        "9": {
+          "completed": false
+        },
+        "10": {
+          "completed": false
+        },
+        "11": {
+          "completed": false
+        },
+        "12": {
+          "completed": false
+        },
+        "13": {
+          "completed": false
+        },
+        "14": {
+          "completed": false
+        },
+        "15": {
+          "completed": false
+        },
+        "16": {
+          "completed": false
+        },
+        "17": {
+          "completed": false
+        },
+        "18": {
+          "completed": false
+        },
+        "19": {
+          "completed": false
+        },
+        "20": {
+          "completed": false
+        },
+        "21": {
+          "completed": false
+        },
+        "22": {
+          "completed": false
+        },
+        "23": {
+          "completed": false
+        },
+        "24": {
+          "completed": false
+        },
+        "25": {
+          "completed": false
+        },
+        "26": {
+          "completed": false
+        },
+        "27": {
+          "completed": false
+        },
+        "28": {
+          "completed": false
+        },
+        "29": {
+          "completed": false
+        }
+      },
+      "dailyRecords": {
+        "2026-11-16": {
+          "date": "2026-11-16",
+          "sittingMinutes": 90,
+          "sittingNotes": "",
+          "mlCompleted": true,
+          "mlDayNumber": 1,
+          "rustCompleted": false,
+          "rustDayNumber": 1,
+          "collegeStudyMinutes": 60,
+          "collegeSkipped": false,
+          "gymCompleted": false,
+          "waterMl": 500
+        }
+      },
+      "reminderEnabled": true,
+      "reminderIntervalHours": 4,
+      "soundEnabled": true
+    },
+    "updatedAt": "2026-11-15T20:23:00.155Z"
+  }
+}

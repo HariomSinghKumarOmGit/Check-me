@@ -1,0 +1,1617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>20-Day ML Study Plan Tracker — CampusX 100 Days of ML</title>
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #111827;
+      --bg-surface-hover: #172033;
+      --bg-elevated: #1e293b;
+      --border-subtle: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-primary: #38bdf8;
+      --accent-secondary: #818cf8;
+      --accent-glow: rgba(56, 189, 248, 0.18);
+      --success: #10b981;
+      --success-bg: rgba(16, 185, 129, 0.12);
+      --success-border: rgba(16, 185, 129, 0.35);
+      --warning: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.12);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-card: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(circle at 15% 0%, rgba(56, 189, 248, 0.08), transparent 40%),
+        radial-gradient(circle at 85% 10%, rgba(129, 140, 248, 0.07), transparent 42%);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      min-height: 100vh;
+      padding: 24px 16px 64px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      color: var(--accent-primary);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      margin-bottom: 10px;
+    }
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-primary);
+      box-shadow: 0 0 8px var(--accent-primary);
+    }
+
+    h1 {
+      font-size: clamp(1.55rem, 3vw, 2.15rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .subtitle {
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      margin-top: 6px;
+    }
+
+    .save-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      padding: 8px 14px;
+      border-radius: var(--radius-md);
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .save-status .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      transition: transform 0.2s ease, background-color 0.2s ease;
+    }
+
+    .save-status.saving .dot {
+      background: var(--accent-primary);
+      transform: scale(1.3);
+    }
+
+    /* Dashboard Grid */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 900px) {
+      .dashboard-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-card);
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .stat-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .stat-value {
+      font-size: 1.65rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .stat-value span {
+      font-size: 0.98rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .stat-sub {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-top: 6px;
+    }
+
+    /* Progress Banner */
+    .progress-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .progress-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .progress-percent {
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--accent-primary);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      background: var(--bg-base);
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary), var(--success));
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.4);
+    }
+
+    /* Strategy / Recommendation Card */
+    .strategy-card {
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.72), rgba(17, 24, 39, 0.92));
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: var(--radius-lg);
+      padding: 18px 22px;
+      margin-bottom: 24px;
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 20px;
+      align-items: center;
+    }
+
+    @media (max-width: 768px) {
+      .strategy-card {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .strategy-heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .strategy-text {
+      font-size: 0.87rem;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    .strategy-text strong {
+      color: var(--text-primary);
+    }
+
+    .target-pills {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .target-pill {
+      background: rgba(9, 13, 22, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+    }
+
+    .target-pill-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .target-pill-val {
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--accent-primary);
+      margin-top: 2px;
+    }
+
+    /* Controls Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .filter-group {
+      display: inline-flex;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .filter-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .filter-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .filter-btn.active {
+      background: var(--bg-elevated);
+      color: var(--accent-primary);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    .toolbar-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-box svg {
+      position: absolute;
+      left: 11px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.84rem;
+      padding: 8px 12px 8px 34px;
+      width: 240px;
+      outline: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .search-input:focus {
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12);
+    }
+
+    @media (max-width: 640px) {
+      .search-input {
+        width: 100%;
+      }
+      .search-box {
+        flex: 1 1 100%;
+      }
+    }
+
+    .utility-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 8px 13px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .btn:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+
+    .btn-danger {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.25);
+    }
+
+    .btn-danger:hover {
+      background: var(--danger-bg);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+    }
+
+    .btn-primary {
+      background: var(--accent-primary);
+      color: #04101d;
+      border-color: var(--accent-primary);
+    }
+
+    .btn-primary:hover {
+      background: #7dd3fc;
+      border-color: #7dd3fc;
+    }
+
+    /* Checklist List */
+    .checklist-wrapper {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+
+    .list-header {
+      display: grid;
+      grid-template-columns: 74px 175px 108px 1fr 112px 64px;
+      gap: 14px;
+      padding: 13px 20px;
+      background: rgba(9, 13, 22, 0.55);
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 820px) {
+      .list-header {
+        display: none;
+      }
+    }
+
+    .day-item {
+      border-bottom: 1px solid var(--border-subtle);
+      transition: background-color 0.18s ease;
+    }
+
+    .day-item:last-child {
+      border-bottom: none;
+    }
+
+    .day-item:hover {
+      background-color: var(--bg-surface-hover);
+    }
+
+    .day-item.completed {
+      background-color: rgba(16, 185, 129, 0.04);
+    }
+
+    .day-item.completed:hover {
+      background-color: rgba(16, 185, 129, 0.08);
+    }
+
+    .day-row {
+      display: grid;
+      grid-template-columns: 74px 175px 108px 1fr 112px 64px;
+      gap: 14px;
+      align-items: center;
+      padding: 13px 20px;
+    }
+
+    @media (max-width: 820px) {
+      .day-row {
+        grid-template-columns: 60px 1fr auto;
+        grid-template-areas:
+          "day videos actions"
+          "day meta actions"
+          "notes notes notes";
+        gap: 8px 12px;
+        padding: 14px 16px;
+      }
+    }
+
+    /* Day Badge */
+    .day-num {
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 6px 0;
+      text-align: center;
+      transition: all 0.2s ease;
+    }
+
+    .day-item.completed .day-num {
+      background: var(--success-bg);
+      border-color: var(--success-border);
+      color: var(--success);
+    }
+
+    @media (max-width: 820px) {
+      .day-num {
+        grid-area: day;
+      }
+    }
+
+    /* Videos Column */
+    .videos-col {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    @media (max-width: 820px) {
+      .videos-col {
+        grid-area: videos;
+      }
+    }
+
+    .videos-range {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .day-item.completed .videos-range {
+      color: #cbd5e1;
+      text-decoration: line-through;
+      text-decoration-color: rgba(16, 185, 129, 0.55);
+    }
+
+    .video-count-tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: rgba(148, 163, 184, 0.1);
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-decoration: none !important;
+      display: inline-block;
+    }
+
+    .completion-meta {
+      font-size: 0.74rem;
+      color: var(--success);
+      font-weight: 500;
+    }
+
+    /* Duration Column */
+    .duration-col {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pace-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .pace-short {
+      background: var(--success);
+    }
+
+    .pace-avg {
+      background: var(--accent-primary);
+    }
+
+    .pace-long {
+      background: var(--warning);
+    }
+
+    @media (max-width: 820px) {
+      .duration-col {
+        grid-area: meta;
+        font-size: 0.82rem;
+        color: var(--text-secondary);
+      }
+    }
+
+    /* Inline Notes Column */
+    .notes-col {
+      display: flex;
+      align-items: center;
+      width: 100%;
+    }
+
+    @media (max-width: 820px) {
+      .notes-col {
+        grid-area: notes;
+        margin-top: 2px;
+      }
+    }
+
+    .inline-note-input {
+      width: 100%;
+      background: rgba(9, 13, 22, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.84rem;
+      line-height: 1.4;
+      padding: 7px 10px;
+      resize: none;
+      overflow: hidden;
+      min-height: 36px;
+      outline: none;
+      transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .inline-note-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .inline-note-input:hover {
+      border-color: var(--border-strong);
+      background: rgba(9, 13, 22, 0.85);
+    }
+
+    .inline-note-input:focus {
+      border-color: var(--accent-primary);
+      background: var(--bg-base);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12);
+    }
+
+    .inline-note-input.has-content {
+      border-color: rgba(56, 189, 248, 0.32);
+      background: rgba(56, 189, 248, 0.04);
+    }
+
+    /* Status Pill */
+    .status-col {
+      display: flex;
+      align-items: center;
+    }
+
+    @media (max-width: 820px) {
+      .status-col {
+        display: none;
+      }
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border: 1px solid var(--border-subtle);
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text-secondary);
+    }
+
+    .day-item.completed .status-badge {
+      background: var(--success-bg);
+      border-color: var(--success-border);
+      color: var(--success);
+    }
+
+    /* Actions Column (Custom Checkbox Button) */
+    .actions-col {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    @media (max-width: 820px) {
+      .actions-col {
+        grid-area: actions;
+      }
+    }
+
+    .check-toggle-btn {
+      background: transparent;
+      border: none;
+      padding: 4px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+    }
+
+    .check-toggle-btn:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+
+    .custom-checkbox {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 2px solid var(--border-strong);
+      background: var(--bg-base);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.18s ease;
+      flex-shrink: 0;
+    }
+
+    .check-toggle-btn:hover .custom-checkbox {
+      border-color: var(--accent-primary);
+      transform: scale(1.04);
+    }
+
+    .day-item.completed .custom-checkbox {
+      background: var(--success);
+      border-color: var(--success);
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+    }
+
+    .custom-checkbox svg {
+      width: 16px;
+      height: 16px;
+      stroke: #04101d;
+      stroke-width: 3;
+      fill: none;
+      opacity: 0;
+      transform: scale(0.6);
+      transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .day-item.completed .custom-checkbox svg {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Empty Filter State */
+    .empty-state {
+      padding: 48px 20px;
+      text-align: center;
+      color: var(--text-secondary);
+    }
+
+    .empty-state h3 {
+      color: var(--text-primary);
+      margin-bottom: 6px;
+      font-size: 1.05rem;
+    }
+
+    /* Custom Modal (Replaces alert/confirm) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 7, 18, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      max-width: 460px;
+      width: 100%;
+      padding: 22px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75);
+    }
+
+    .modal-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 8px;
+    }
+
+    .modal-body {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-bottom: 18px;
+      line-height: 1.55;
+    }
+
+    .modal-textarea {
+      width: 100%;
+      min-height: 120px;
+      background: var(--bg-base);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 10px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    /* Toast Notification */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      padding: 11px 16px;
+      border-radius: var(--radius-md);
+      font-size: 0.85rem;
+      font-weight: 600;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+      transform: translateY(120%);
+      opacity: 0;
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 1100;
+    }
+
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* Legend Footer */
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 16px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="header">
+      <div>
+        <div class="badge-pill">
+          <span class="badge-dot"></span>
+          CampusX — 100 Days of Machine Learning
+        </div>
+        <h1>20-Day ML Study Plan Tracker</h1>
+        <p class="subtitle">Duration-balanced schedule &bull; 134 videos &bull; 62h 50m total runtime at 1x speed</p>
+      </div>
+      <div class="save-status" id="saveStatus" title="All changes automatically persist in your browser's localStorage">
+        <span class="dot"></span>
+        <span id="saveStatusText">Saved locally</span>
+      </div>
+    </header>
+
+    <!-- Summary Dashboard -->
+    <section class="dashboard-grid" aria-label="Progress Summary">
+      <div class="stat-card">
+        <div class="stat-label">Days Completed</div>
+        <div class="stat-value" id="statDays">1<span> / 20</span></div>
+        <div class="stat-sub" id="statDaysSub">19 days remaining</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Videos Watched</div>
+        <div class="stat-value" id="statVideos">8<span> / 134</span></div>
+        <div class="stat-sub" id="statVideosSub">126 videos left</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Watch Time Done</div>
+        <div class="stat-value" id="statHoursDone">2h 44m</div>
+        <div class="stat-sub">of 62h 50m total playlist</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Time Remaining</div>
+        <div class="stat-value" id="statHoursLeft">60h 06m</div>
+        <div class="stat-sub" id="statPaceSub">~3h 10m / remaining day</div>
+      </div>
+    </section>
+
+    <!-- Animated Progress Bar -->
+    <section class="progress-card" aria-label="Overall Playlist Completion">
+      <div class="progress-header">
+        <span class="progress-title">Overall Playlist Completion (by Watch Duration)</span>
+        <span class="progress-percent" id="progressPercent">4.3%</span>
+      </div>
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4" id="progressBar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </section>
+
+    <!-- Daily Target & Recommendation Card -->
+    <section class="strategy-card" aria-label="Daily Study Recommendation">
+      <div>
+        <div class="strategy-heading">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+          Daily Study Protocol &amp; Pacing Rule
+        </div>
+        <p class="strategy-text">
+          Lock in a fixed <strong>3-hour-10-minute daily study slot</strong> at <strong>1x playback speed</strong>. Resist speeding up videos just to finish early—deeply understanding the math and intuition behind each algorithm matters far more than rushing. On shorter days (&lt; 3h), use leftover minutes for <strong>revision or Python/scikit-learn practice</strong>.
+        </p>
+      </div>
+      <div class="target-pills">
+        <div class="target-pill">
+          <div class="target-pill-label">Daily Slot</div>
+          <div class="target-pill-val">3h 10m Fixed</div>
+        </div>
+        <div class="target-pill">
+          <div class="target-pill-label">Exact Average</div>
+          <div class="target-pill-val">3h 08m / day</div>
+        </div>
+        <div class="target-pill">
+          <div class="target-pill-label">Playback Speed</div>
+          <div class="target-pill-val">1.0x Normal</div>
+        </div>
+        <div class="target-pill">
+          <div class="target-pill-label">Bonus Buffer</div>
+          <div class="target-pill-val">Code &amp; Revise</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter & Backup Toolbar -->
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <div class="filter-group" role="tablist" aria-label="Filter study days">
+          <button class="filter-btn active" data-filter="all" role="tab" aria-selected="true">All (20)</button>
+          <button class="filter-btn" data-filter="pending" role="tab" aria-selected="false">Pending (19)</button>
+          <button class="filter-btn" data-filter="completed" role="tab" aria-selected="false">Completed (1)</button>
+        </div>
+
+        <div class="search-box">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="Search day, video #, or notes..."
+            aria-label="Search by day, video number, or notes"
+          />
+        </div>
+      </div>
+
+      <div class="utility-group">
+        <button class="btn" id="exportBtn" title="Export progress and notes as JSON">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          Export Backup
+        </button>
+        <button class="btn" id="importBtn" title="Restore progress from a JSON backup">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          Import
+        </button>
+        <button class="btn btn-danger" id="resetBtn" title="Reset progress back to default">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="1 4 1 10 7 10"></polyline>
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+          </svg>
+          Reset
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Checklist Container -->
+    <main class="checklist-wrapper">
+      <div class="list-header" aria-hidden="true">
+        <div>Day</div>
+        <div>Videos</div>
+        <div>Watch Time</div>
+        <div>Notes &amp; Key Takeaways</div>
+        <div>Status</div>
+        <div style="text-align: right;">Done</div>
+      </div>
+      <div id="checklistContainer"></div>
+    </main>
+
+    <!-- Legend -->
+    <footer class="legend-bar">
+      <div class="legend-items">
+        <span class="legend-item"><span class="pace-dot pace-short"></span> &lt; 3h (Extra revision buffer)</span>
+        <span class="legend-item"><span class="pace-dot pace-avg"></span> ~3h 05m (On target)</span>
+        <span class="legend-item"><span class="pace-dot pace-long"></span> &gt; 3h 25m (Deep-dive day)</span>
+      </div>
+      <div>Stored locally via <code>localStorage</code></div>
+    </footer>
+  </div>
+
+  <!-- Custom Confirmation / Import-Export Modal -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <h2 class="modal-title" id="modalTitle">Confirm Action</h2>
+      <div class="modal-body" id="modalBody"></div>
+      <div id="modalExtra"></div>
+      <div class="modal-actions" id="modalActions"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "campusx_ml_20day_tracker_v1";
+
+      // Exact 20-Day Study Plan dataset (Total: 134 videos, 3770 mins = 62h 50m)
+      const PLAN_DATA = [
+        { day: "01", startVid: 1,   endVid: 8,   minutes: 164, defaultCompleted: true },
+        { day: "02", startVid: 9,   endVid: 13,  minutes: 161, defaultCompleted: false },
+        { day: "03", startVid: 14,  endVid: 20,  minutes: 182, defaultCompleted: false },
+        { day: "04", startVid: 21,  endVid: 27,  minutes: 182, defaultCompleted: false },
+        { day: "05", startVid: 28,  endVid: 33,  minutes: 166, defaultCompleted: false },
+        { day: "06", startVid: 34,  endVid: 40,  minutes: 164, defaultCompleted: false },
+        { day: "07", startVid: 41,  endVid: 48,  minutes: 183, defaultCompleted: false },
+        { day: "08", startVid: 49,  endVid: 52,  minutes: 174, defaultCompleted: false },
+        { day: "09", startVid: 53,  endVid: 57,  minutes: 221, defaultCompleted: false },
+        { day: "10", startVid: 58,  endVid: 61,  minutes: 163, defaultCompleted: false },
+        { day: "11", startVid: 62,  endVid: 68,  minutes: 174, defaultCompleted: false },
+        { day: "12", startVid: 69,  endVid: 75,  minutes: 188, defaultCompleted: false },
+        { day: "13", startVid: 76,  endVid: 82,  minutes: 218, defaultCompleted: false },
+        { day: "14", startVid: 83,  endVid: 96,  minutes: 216, defaultCompleted: false },
+        { day: "15", startVid: 97,  endVid: 103, minutes: 218, defaultCompleted: false },
+        { day: "16", startVid: 104, endVid: 115, minutes: 213, defaultCompleted: false },
+        { day: "17", startVid: 116, endVid: 122, minutes: 207, defaultCompleted: false },
+        { day: "18", startVid: 123, endVid: 125, minutes: 166, defaultCompleted: false },
+        { day: "19", startVid: 126, endVid: 130, minutes: 221, defaultCompleted: false },
+        { day: "20", startVid: 131, endVid: 134, minutes: 188, defaultCompleted: false }
+      ];
+
+      const TOTAL_VIDEOS = 134;
+      const TOTAL_MINUTES = PLAN_DATA.reduce((sum, d) => sum + d.minutes, 0); // 3770 mins = 62h 50m
+
+      let currentFilter = "all";
+      let searchQuery = "";
+      let state = loadState();
+
+      // Build initial default state
+      function createDefaultState() {
+        const items = {};
+        PLAN_DATA.forEach((item) => {
+          items[item.day] = {
+            completed: item.defaultCompleted,
+            completedAt: item.defaultCompleted ? "Initial baseline" : null,
+            note: ""
+          };
+        });
+        return { version: 1, items };
+      }
+
+      // Load state safely from localStorage
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            const initial = createDefaultState();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
+            return initial;
+          }
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== "object" || !parsed.items) {
+            throw new Error("Invalid saved data structure");
+          }
+          // Ensure every day exists
+          const fallback = createDefaultState();
+          PLAN_DATA.forEach((item) => {
+            if (!parsed.items[item.day]) {
+              parsed.items[item.day] = fallback.items[item.day];
+            }
+          });
+          return parsed;
+        } catch (err) {
+          console.warn("Falling back to default state:", err);
+          return createDefaultState();
+        }
+      }
+
+      // Persist state to localStorage with subtle indicator
+      let saveTimeout = null;
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          const statusEl = document.getElementById("saveStatus");
+          const statusText = document.getElementById("saveStatusText");
+          statusEl.classList.add("saving");
+          statusText.textContent = "Saving...";
+          clearTimeout(saveTimeout);
+          saveTimeout = setTimeout(() => {
+            statusEl.classList.remove("saving");
+            statusText.textContent = "Saved locally";
+          }, 450);
+        } catch (err) {
+          showToast("Warning: Unable to write to localStorage.");
+        }
+      }
+
+      // Format minutes into "Xh YYm"
+      function formatMinutes(totalMins) {
+        const h = Math.floor(totalMins / 60);
+        const m = totalMins % 60;
+        return `${h}h ${String(m).padStart(2, "0")}m`;
+      }
+
+      // Format human-readable timestamp
+      function formatTimestamp(date) {
+        return date.toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+      }
+
+      // Show toast message
+      let toastTimer = null;
+      function showToast(msg) {
+        const toast = document.getElementById("toast");
+        toast.textContent = msg;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove("show");
+        }, 2800);
+      }
+
+      // Update Summary Dashboard & Filter Counts
+      function updateDashboard() {
+        let completedDays = 0;
+        let watchedVideos = 0;
+        let completedMinutes = 0;
+
+        PLAN_DATA.forEach((item) => {
+          const entry = state.items[item.day];
+          if (entry && entry.completed) {
+            completedDays += 1;
+            watchedVideos += item.endVid - item.startVid + 1;
+            completedMinutes += item.minutes;
+          }
+        });
+
+        const remainingDays = PLAN_DATA.length - completedDays;
+        const remainingVideos = TOTAL_VIDEOS - watchedVideos;
+        const remainingMinutes = TOTAL_MINUTES - completedMinutes;
+        const percent = ((completedMinutes / TOTAL_MINUTES) * 100).toFixed(1);
+
+        document.getElementById("statDays").innerHTML = `${completedDays}<span> / 20</span>`;
+        document.getElementById("statDaysSub").textContent =
+          remainingDays === 0 ? "All 20 days completed!" : `${remainingDays} day${remainingDays === 1 ? "" : "s"} remaining`;
+
+        document.getElementById("statVideos").innerHTML = `${watchedVideos}<span> / ${TOTAL_VIDEOS}</span>`;
+        document.getElementById("statVideosSub").textContent =
+          remainingVideos === 0 ? "100% of playlist watched!" : `${remainingVideos} video${remainingVideos === 1 ? "" : "s"} left`;
+
+        document.getElementById("statHoursDone").textContent = formatMinutes(completedMinutes);
+        document.getElementById("statHoursLeft").textContent = formatMinutes(remainingMinutes);
+
+        if (remainingDays > 0) {
+          const avgLeft = Math.round(remainingMinutes / remainingDays);
+          document.getElementById("statPaceSub").textContent = `~${formatMinutes(avgLeft)} / remaining day`;
+        } else {
+          document.getElementById("statPaceSub").textContent = "Playlist complete — time to build projects!";
+        }
+
+        document.getElementById("progressPercent").textContent = `${percent}%`;
+        document.getElementById("progressFill").style.width = `${percent}%`;
+        document.getElementById("progressBar").setAttribute("aria-valuenow", Math.round(Number(percent)));
+
+        // Update filter tab badges
+        const filterBtns = document.querySelectorAll(".filter-btn");
+        filterBtns.forEach((btn) => {
+      // Auto-resize textarea to fit multi-line notes cleanly
+      function autoResizeTextarea(el) {
+        if (!el) return;
+        el.style.height = "auto";
+        el.style.height = `${Math.max(36, el.scrollHeight)}px`;
+      }
+
+      // Render Checklist Rows
+      function renderChecklist() {
+        const container = document.getElementById("checklistContainer");
+        container.innerHTML = "";
+        const query = searchQuery.trim().toLowerCase();
+
+        const filtered = PLAN_DATA.filter((item) => {
+          const entry = state.items[item.day];
+          const isDone = Boolean(entry?.completed);
+          if (currentFilter === "completed" && !isDone) return false;
+          if (currentFilter === "pending" && isDone) return false;
+
+          if (query) {
+            const dayStr = `day ${item.day} ${Number(item.day)}`;
+            const vidRangeStr = `videos ${item.startVid}-${item.endVid} ${item.startVid}–${item.endVid}`;
+            const noteStr = (entry?.note || "").toLowerCase();
+
+            // Check if user searched for a specific video number inside the range
+            let matchesVideoNum = false;
+            const numericQuery = Number(query);
+            if (!Number.isNaN(numericQuery) && query !== "") {
+              if (numericQuery >= item.startVid && numericQuery <= item.endVid) {
+                matchesVideoNum = true;
+              }
+            }
+
+            if (
+              !dayStr.includes(query) &&
+              !vidRangeStr.includes(query) &&
+              !noteStr.includes(query) &&
+              !matchesVideoNum
+            ) {
+              return false;
+            }
+          }
+
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "empty-state";
+          if (query) {
+            empty.innerHTML = `<h3>No matching study days</h3><p>No days, video numbers, or notes matched "<strong>${escapeHtml(searchQuery)}</strong>".</p>`;
+          } else {
+            empty.innerHTML =
+              currentFilter === "completed"
+                ? "<h3>No completed days yet</h3><p>Click the checkbox on any day row to mark your first study session complete.</p>"
+                : "<h3>All 20 days completed!</h3><p>Incredible consistency—you finished all 134 videos of CampusX 100 Days of ML.</p>";
+          }
+          container.appendChild(empty);
+          return;
+        }
+
+        filtered.forEach((item) => {
+          const entry = state.items[item.day];
+          const isDone = Boolean(entry.completed);
+          const videoCount = item.endVid - item.startVid + 1;
+          const noteText = entry.note || "";
+          const hasNote = noteText.trim().length > 0;
+
+          // Determine pacing dot color
+          let paceClass = "pace-avg";
+          if (item.minutes <= 170) paceClass = "pace-short";
+          else if (item.minutes >= 205) paceClass = "pace-long";
+
+          const wrapper = document.createElement("div");
+          wrapper.className = `day-item${isDone ? " completed" : ""}`;
+          wrapper.dataset.day = item.day;
+
+          wrapper.innerHTML = `
+            <div class="day-row">
+              <div class="day-num">Day ${item.day}</div>
+
+              <div class="videos-col">
+                <div class="videos-range">
+                  <span>Videos ${item.startVid}&ndash;${item.endVid}</span>
+                  <span class="video-count-tag">${videoCount} video${videoCount === 1 ? "" : "s"}</span>
+                </div>
+                ${
+                  isDone && entry.completedAt
+                    ? `<div class="completion-meta">&check; Done (${escapeHtml(entry.completedAt)})</div>`
+                    : ""
+                }
+              </div>
+
+              <div class="duration-col">
+                <span class="pace-dot ${paceClass}"></span>
+                <span>${formatMinutes(item.minutes)}</span>
+              </div>
+
+              <div class="notes-col">
+                <textarea
+                  rows="1"
+                  class="inline-note-input${hasNote ? " has-content" : ""}"
+                  data-day="${item.day}"
+                  aria-label="Notes for Day ${item.day}"
+                  placeholder="Add notes, topics, formulas, or revision tasks..."
+                >${escapeHtml(noteText)}</textarea>
+              </div>
+
+              <div class="status-col">
+                <span class="status-badge">
+                  ${isDone ? "Completed" : "Pending"}
+                </span>
+              </div>
+
+              <div class="actions-col">
+                <button
+                  type="button"
+                  class="check-toggle-btn"
+                  aria-pressed="${isDone}"
+                  aria-label="Mark Day ${item.day} as ${isDone ? "pending" : "completed"}"
+                  title="${isDone ? "Mark as Pending" : "Mark as Completed"}"
+                >
+                  <span class="custom-checkbox" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                  </span>
+                </button>
+              </div>
+            </div>
+          `;
+
+          // Checkbox button toggle
+          const toggleBtn = wrapper.querySelector(".check-toggle-btn");
+          toggleBtn.addEventListener("click", () => {
+            toggleDayCompletion(item.day);
+          });
+
+          // Inline note auto-save and auto-resize
+          const textarea = wrapper.querySelector(".inline-note-input");
+          textarea.addEventListener("input", (e) => {
+            state.items[item.day].note = e.target.value;
+            saveState();
+            autoResizeTextarea(e.target);
+            if (e.target.value.trim().length > 0) {
+              e.target.classList.add("has-content");
+            } else {
+              e.target.classList.remove("has-content");
+            }
+          });
+
+          container.appendChild(wrapper);
+          autoResizeTextarea(textarea);
+        });
+      }
+
+      // Toggle day completion status
+      function toggleDayCompletion(day) {
+        const entry = state.items[day];
+        entry.completed = !entry.completed;
+        entry.completedAt = entry.completed ? formatTimestamp(new Date()) : null;
+        saveState();
+        updateDashboard();
+        renderChecklist();
+      }
+
+      // Escape HTML safely
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      // Modal Helpers (no alert/confirm used)
+      const modalBackdrop = document.getElementById("modalBackdrop");
+      const modalTitle = document.getElementById("modalTitle");
+      const modalBody = document.getElementById("modalBody");
+      const modalExtra = document.getElementById("modalExtra");
+      const modalActions = document.getElementById("modalActions");
+
+      function openModal({ title, bodyHtml, extraHtml = "", buttons = [] }) {
+        modalTitle.textContent = title;
+        modalBody.innerHTML = bodyHtml;
+        modalExtra.innerHTML = extraHtml;
+        modalActions.innerHTML = "";
+
+        buttons.forEach((btnCfg) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = `btn ${btnCfg.className || ""}`;
+          b.textContent = btnCfg.label;
+          b.addEventListener("click", () => {
+            if (btnCfg.onClick) btnCfg.onClick();
+            if (btnCfg.closeOnClick !== false) closeModal();
+          });
+          modalActions.appendChild(b);
+        });
+
+        modalBackdrop.classList.add("open");
+      }
+
+      function closeModal() {
+        modalBackdrop.classList.remove("open");
+      }
+
+      modalBackdrop.addEventListener("click", (e) => {
+        if (e.target === modalBackdrop) closeModal();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && modalBackdrop.classList.contains("open")) {
+          closeModal();
+        }
+      });
+
+      // Filter buttons
+      document.querySelectorAll(".filter-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".filter-btn").forEach((b) => {
+            b.classList.remove("active");
+            b.setAttribute("aria-selected", "false");
+          });
+          btn.classList.add("active");
+          btn.setAttribute("aria-selected", "true");
+          currentFilter = btn.dataset.filter;
+          renderChecklist();
+        });
+      });
+
+      // Search input handler
+      document.getElementById("searchInput").addEventListener("input", (e) => {
+        searchQuery = e.target.value;
+        renderChecklist();
+      });
+
+      // Export JSON Backup
+      document.getElementById("exportBtn").addEventListener("click", () => {
+        const jsonString = JSON.stringify(state, null, 2);
+
+        // Trigger file download if supported
+        try {
+          const blob = new Blob([jsonString], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `campusx-ml-study-plan-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        } catch (e) {
+          // Fallback handled in modal below
+        }
+
+        openModal({
+          title: "Export Study Progress Backup",
+          bodyHtml: "Your backup file has been downloaded. You can also copy the JSON snapshot below for safekeeping:",
+          extraHtml: `<textarea class="modal-textarea" id="exportJsonBox" readonly>${escapeHtml(jsonString)}</textarea>`,
+          buttons: [
+            {
+              label: "Copy JSON",
+              className: "btn-primary",
+              closeOnClick: false,
+              onClick: () => {
+                const box = document.getElementById("exportJsonBox");
+                box.select();
+                document.execCommand("copy");
+                showToast("Backup JSON copied to clipboard!");
+              }
+            },
+            { label: "Close" }
+          ]
+        });
+      });
+
+      // Import JSON Backup
+      document.getElementById("importBtn").addEventListener("click", () => {
+        openModal({
+          title: "Import Study Progress Backup",
+          bodyHtml: "Paste your previously exported JSON backup below to restore completion states and notes:",
+          extraHtml: `<textarea class="modal-textarea" id="importJsonBox" placeholder='{"version":1,"items":{...}}'></textarea>`,
+          buttons: [
+            { label: "Cancel" },
+            {
+              label: "Restore Backup",
+              className: "btn-primary",
+              closeOnClick: false,
+              onClick: () => {
+                const raw = document.getElementById("importJsonBox").value.trim();
+                try {
+                  const parsed = JSON.parse(raw);
+                  if (!parsed || typeof parsed !== "object" || !parsed.items) {
+                    throw new Error("Invalid format");
+                  }
+                  const merged = createDefaultState();
+                  PLAN_DATA.forEach((item) => {
+                    if (parsed.items[item.day]) {
+                      merged.items[item.day] = {
+                        completed: Boolean(parsed.items[item.day].completed),
+                        completedAt: parsed.items[item.day].completedAt || null,
+                        note: String(parsed.items[item.day].note || "")
+                      };
+                    }
+                  });
+                  state = merged;
+                  saveState();
+                  updateDashboard();
+                  renderChecklist();
+                  closeModal();
+                  showToast("Progress restored successfully!");
+                } catch (err) {
+                  showToast("Invalid JSON backup. Please check your input.");
+                }
+              }
+            }
+          ]
+        });
+      });
+
+      // Reset Progress Confirmation Modal
+      document.getElementById("resetBtn").addEventListener("click", () => {
+        openModal({
+          title: "Reset Study Tracker?",
+          bodyHtml:
+            "This will clear all custom completion timestamps and study notes, resetting the checklist back to its starting state (Day 01 completed, Days 02–20 pending).",
+          buttons: [
+            { label: "Cancel" },
+            {
+              label: "Yes, Reset Progress",
+              className: "btn-danger",
+              onClick: () => {
+                state = createDefaultState();
+                saveState();
+                updateDashboard();
+                renderChecklist();
+                showToast("Tracker reset to initial state.");
+              }
+            }
+          ]
+        });
+      });
+
+      // Re-calculate textarea heights on window resize
+      window.addEventListener("resize", () => {
+        document.querySelectorAll(".inline-note-input").forEach(autoResizeTextarea);
+      });
+
+      // Initial render
+      updateDashboard();
+      renderChecklist();
+    })();
+  </script>
+</body>
+</html>

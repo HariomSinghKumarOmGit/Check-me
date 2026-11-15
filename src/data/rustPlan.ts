@@ -1,0 +1,57 @@
+import { RustLesson, RustDayPlan } from "@/types/tracker";
+
+export const RUST_RAW_LESSONS: RustLesson[] = [
+  { id: 1, title: "Introduction & Variables", timeRange: "00:00–00:27", description: "Course overview, learning resources, variables, mutability, and shadowing." },
+  { id: 2, title: "Numbers & Binary System — Part 1", timeRange: "00:27–00:57", description: "Number types, integer and floating-point basics, binary and bitwise foundations." },
+  { id: 3, title: "Numbers & Binary System — Part 2", timeRange: "00:57–01:09", description: "Finish number concepts; practise numeric operations and type bounds." },
+  { id: 4, title: "Chars, Bools, Unit Types & Expressions", timeRange: "01:09–01:32", description: "Characters, booleans, unit type (), statements vs expressions." },
+  { id: 5, title: "Functions & Ownership — Part 1", timeRange: "01:32–02:02", description: "Function signatures, scope, stack vs heap, and core ownership rules." },
+  { id: 6, title: "Ownership — Part 2", timeRange: "02:02–02:24", description: "Move semantics, copy types, clone mechanics, and dropping memory." },
+  { id: 7, title: "Borrowing", timeRange: "02:24–02:47", description: "References (&), mutable (&mut) and immutable borrowing rules." },
+  { id: 8, title: "String vs &str", timeRange: "02:47–03:17", description: "Understand owned heap String and string slices (&str), memory layouts." },
+  { id: 9, title: "Slices & Tuples", timeRange: "03:17–03:40", description: "Work with array slices, string slices, and compound tuple types." },
+  { id: 10, title: "Structs", timeRange: "03:40–04:02", description: "Classic structs, tuple structs, unit-like structs, field initialization." },
+  { id: 11, title: "Enums & Option", timeRange: "04:02–04:21", description: "Enums with embedded data, Option<T>, eliminating null safely." },
+  { id: 12, title: "Flow Control", timeRange: "04:21–04:44", description: "if-else expressions, loop, while, for loops, break with value." },
+  { id: 13, title: "Pattern Matching", timeRange: "04:44–05:16", description: "match expressions, match guards, if let, while let ergonomics." },
+  { id: 14, title: "Methods & Associated Functions", timeRange: "05:16–05:31", description: "impl blocks, self references (&self, &mut self, self), constructors." },
+  { id: 15, title: "Generics — Part 1", timeRange: "05:31–06:01", description: "Generic functions, generic structs, enums, monomorphization cost." },
+  { id: 16, title: "Generics — Part 2 & Traits", timeRange: "06:01–06:31", description: "Continue generics; begin trait-based abstraction and definitions." },
+  { id: 17, title: "Traits", timeRange: "06:31–06:47", description: "Define and implement shared behaviour, default trait implementations." },
+  { id: 18, title: "Trait Objects & Associated Types — Part 1", timeRange: "06:47–07:17", description: "Dynamic dispatch (dyn Trait), vtables, associated types vs generics." },
+  { id: 19, title: "Associated Types — Part 2", timeRange: "07:17–07:39", description: "Associated types in traits and idiomatic iterator patterns." },
+  { id: 20, title: "String Operations", timeRange: "07:39–07:59", description: "UTF-8 encoding in Rust, push_str, format!, slicing safely." },
+  { id: 21, title: "Vectors (Vec<T>)", timeRange: "07:59–08:29", description: "Dynamic growable arrays, reallocation, iterating, and popping." },
+  { id: 22, title: "HashMaps", timeRange: "08:29–08:52", description: "Key-value hash maps, hashing functions, Entry API (or_insert)." },
+  { id: 23, title: "Type Coercion, From & Into", timeRange: "08:52–09:36", description: "Deref coercion, From/Into trait implementations, TryFrom error types." },
+  { id: 24, title: "panic! & Result — Part 1", timeRange: "09:36–10:06", description: "Unrecoverable panics vs recoverable errors with Result<T, E>." },
+  { id: 25, title: "Result, Cargo, Crates & Modules — Part 1", timeRange: "10:06–10:36", description: "The ? operator, Cargo.toml, workspaces, crate architecture." },
+  { id: 26, title: "Cargo, Crates, Modules, Debug & Display", timeRange: "10:36–11:08", description: "mod privacy rules, use keyword, derive(Debug), Display trait." },
+  { id: 27, title: "Debug, Display & Lifetimes — Part 1", timeRange: "11:08–11:38", description: "Custom formatting traits and introduction to borrow checker lifetimes." },
+  { id: 28, title: "Lifetimes & Lifetime Elision", timeRange: "11:38–12:38", description: "Explicit lifetime parameters ('a), struct lifetimes, 3 elision rules." },
+  { id: 29, title: "Closures & Iterators", timeRange: "12:38–13:30", description: "Fn, FnMut, FnOnce closures, map/filter/fold iterator adapters, capstone review." }
+];
+
+// 20-Day balanced schedule combining the 29 lessons seamlessly
+export const RUST_20_DAY_PLAN: RustDayPlan[] = [
+  { day: 1, lessons: [RUST_RAW_LESSONS[0]], summary: "Course overview, tooling (rustup, cargo), variables and mutability" },
+  { day: 2, lessons: [RUST_RAW_LESSONS[1], RUST_RAW_LESSONS[2]], summary: "Primitive numeric types, integer overflow, floating points & binary" },
+  { day: 3, lessons: [RUST_RAW_LESSONS[3]], summary: "Chars, booleans, unit type () and expression vs statement mastery" },
+  { day: 4, lessons: [RUST_RAW_LESSONS[4]], summary: "Functions, call stack, scope boundaries, and first ownership principles" },
+  { day: 5, lessons: [RUST_RAW_LESSONS[5]], summary: "Move semantics, heap allocation, Copy trait vs Clone" },
+  { day: 6, lessons: [RUST_RAW_LESSONS[6]], summary: "Borrowing rules: & immutable vs &mut mutable references" },
+  { day: 7, lessons: [RUST_RAW_LESSONS[7]], summary: "String vs &str: heap allocation, fat pointers, slices" },
+  { day: 8, lessons: [RUST_RAW_LESSONS[8]], summary: "Slices and compound tuples, indexing and destructured patterns" },
+  { day: 9, lessons: [RUST_RAW_LESSONS[9]], summary: "Custom Structs: field initialization, update syntax, tuple structs" },
+  { day: 10, lessons: [RUST_RAW_LESSONS[10]], summary: "Enums & Option<T>: tagged unions, pattern safety without null" },
+  { day: 11, lessons: [RUST_RAW_LESSONS[11]], summary: "Control Flow: loops, while, for in ranges, break with expression" },
+  { day: 12, lessons: [RUST_RAW_LESSONS[12]], summary: "Pattern Matching: match ergonomics, guards, if let & while let" },
+  { day: 13, lessons: [RUST_RAW_LESSONS[13]], summary: "Methods & Associated Functions: impl blocks and self references" },
+  { day: 14, lessons: [RUST_RAW_LESSONS[14], RUST_RAW_LESSONS[15]], summary: "Generics & Trait basics: type parameters and shared interfaces" },
+  { day: 15, lessons: [RUST_RAW_LESSONS[16]], summary: "Trait definitions, default methods, trait bounds (T: Trait)" },
+  { day: 16, lessons: [RUST_RAW_LESSONS[17], RUST_RAW_LESSONS[18]], summary: "Trait Objects (dyn Trait), dynamic dispatch & associated types" },
+  { day: 17, lessons: [RUST_RAW_LESSONS[19], RUST_RAW_LESSONS[20], RUST_RAW_LESSONS[21]], summary: "Collections deep dive: String manipulations, Vec<T>, and HashMaps" },
+  { day: 18, lessons: [RUST_RAW_LESSONS[22], RUST_RAW_LESSONS[23]], summary: "Type conversions (From/Into) & error handling: panic! vs Result<T,E>" },
+  { day: 19, lessons: [RUST_RAW_LESSONS[24], RUST_RAW_LESSONS[25]], summary: "Cargo, modules, crates hierarchy, Debug & Display implementations" },
+  { day: 20, lessons: [RUST_RAW_LESSONS[26], RUST_RAW_LESSONS[27], RUST_RAW_LESSONS[28]], summary: "Lifetimes ('a, elision), closures (Fn/FnMut/FnOnce), and iterators finale" }
+];

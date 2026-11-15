@@ -1,0 +1,69 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #fafafa;
+  --bg-card: #ffffff;
+  --bg-subtle: #f4f4f5;
+  --border: #e4e4e7;
+  --border-subtle: #f1f1f4;
+  --text-main: #09090b;
+  --text-muted: #52525b;
+  --text-faint: #71717a;
+  --accent: #18181b;
+  --accent-contrast: #ffffff;
+  --mono-badge: #f4f4f5;
+}
+
+.dark {
+  --bg: #09090b;
+  --bg-card: #121215;
+  --bg-subtle: #18181b;
+  --border: #27272a;
+  --border-subtle: #1f1f23;
+  --text-main: #fafafa;
+  --text-muted: #a1a1aa;
+  --text-faint: #71717a;
+  --accent: #f4f4f5;
+  --accent-contrast: #09090b;
+  --mono-badge: #1f1f23;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text-main);
+  min-height: 100vh;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-x: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Minimalist scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-faint);
+}
+
+.clean-border {
+  border: 1px solid var(--border);
+}
+
+.clean-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.clean-subtle {
+  background-color: var(--bg-subtle);
+}
