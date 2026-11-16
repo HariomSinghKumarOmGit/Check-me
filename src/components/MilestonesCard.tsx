@@ -14,13 +14,16 @@ import {
   Info,
   Calendar,
   Flame,
-  CheckCircle2
+  CheckCircle2,
+  Moon,
+  Sun
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
 import { getMLPlanForDay, getRustPlanForDay } from "@/data/syllabus";
 import { formatMinutesToHours, getDaysUntilExam, calculateDailyScore } from "@/lib/scoring";
 import { playAppleHapticChime } from "@/lib/notifications";
+import { calculateDayHalves, formatDurationHM } from "@/lib/sleepSchedule";
 import {
   formatNiceDate,
   getDayOfWeekName,
@@ -41,6 +44,7 @@ interface MilestonesCardProps {
   onGoToNextDay?: () => void;
   onGoToToday?: () => void;
   onOpenDatesheet?: () => void;
+  onOpenSleepTracker?: () => void;
 }
 
 export const MilestonesCard: React.FC<MilestonesCardProps> = ({
@@ -53,7 +57,8 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
   onGoToPrevDay,
   onGoToNextDay,
   onGoToToday,
-  onOpenDatesheet
+  onOpenDatesheet,
+  onOpenSleepTracker
 }) => {
   const currentMLDay = record.mlDayNumber || 1;
   const currentRustDay = record.rustDayNumber || 1;
@@ -73,6 +78,9 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
   const examToday = getExamEventOnDate(record.date);
   const nextExam = getNextUpcomingExam(record.date);
   const waterBottles = record.waterBottles ?? 0;
+
+  // Day halves calculation from sleep schedule
+  const dayHalves = calculateDayHalves(record.sleepStartTime, record.sleepEndTime, record.date);
 
   // Expandable syllabus details for preparation
   const [showMLDetails, setShowMLDetails] = useState(false);
@@ -802,32 +810,124 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
         </button>
       )}
 
-      {/* Logs section matching screenshot */}
+      {/* Night Schedule & Day Halves Summary Card */}
+      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-50/80 via-purple-50/60 to-indigo-50/80 dark:from-indigo-950/30 dark:via-purple-950/20 dark:to-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/40 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs shadow-sm">
+              🌙
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                <span>Night Schedule &amp; Day Halves</span>
+              </h4>
+              <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                {record.sleepStartTime || record.sleepEndTime
+                  ? `Slept ${dayHalves.bedtimeStr} → Woke ${dayHalves.wakeTimeStr} (${dayHalves.sleepDurationFormatted} sleep)`
+                  : `Default wake 07:00 AM • Day split into 2 × ${formatDurationHM(dayHalves.halfAwakeMinutes)} halves`}
+              </p>
+            </div>
+          </div>
+
+          {onOpenSleepTracker && (
+            <button
+              type="button"
+              onClick={onOpenSleepTracker}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95 transition-all shadow-sm flex items-center gap-1"
+            >
+              <Moon className="w-3 h-3" />
+              <span>Record Sleep</span>
+            </button>
+          )}
+        </div>
+
+        {/* 2 Halves Visual Timeline */}
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="p-2.5 rounded-xl bg-white/80 dark:bg-black/30 border border-indigo-100 dark:border-indigo-950 space-y-0.5">
+            <div className="flex items-center justify-between text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+              <span>First Half</span>
+              <span className="flex items-center gap-0.5">
+                <Bell className="w-2.5 h-2.5 text-amber-500" />
+                <span>{dayHalves.halfTimeStr}</span>
+              </span>
+            </div>
+            <p className="font-mono text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+              {dayHalves.firstHalfWindow}
+            </p>
+            <p className="text-[10px] text-zinc-400">
+              Push notification at {dayHalves.halfTimeStr}
+            </p>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-white/80 dark:bg-black/30 border border-indigo-100 dark:border-indigo-950 space-y-0.5">
+            <div className="flex items-center justify-between text-[10px] font-bold text-purple-600 dark:text-purple-400">
+              <span>Second Half</span>
+              <span>🌙 Bedtime</span>
+            </div>
+            <p className="font-mono text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+              {dayHalves.secondHalfWindow}
+            </p>
+            <p className="text-[10px] text-zinc-400">
+              Log before going to sleep
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Logs section matching screenshot with exact Day Halves calculated */}
       <div className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
         {/* First Half Log */}
         <div className="space-y-1">
-          <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-            First Half Log
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+              <span>First Half Log</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-900/40">
+                {dayHalves.firstHalfWindow}
+              </span>
+            </label>
+            {(record.firstHalfLog || record.syllabusNotes) && (
+              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5">
+                <Check className="w-3 h-3" />
+                <span>Logged</span>
+              </span>
+            )}
+          </div>
           <textarea
             rows={2}
-            value={record.syllabusNotes || ""}
-            onChange={(e) => onUpdateRecord({ syllabusNotes: e.target.value })}
-            placeholder="Note what you achieved in the morning..."
+            value={record.firstHalfLog || record.syllabusNotes || ""}
+            onChange={(e) => onUpdateRecord({
+              firstHalfLog: e.target.value,
+              syllabusNotes: e.target.value
+            })}
+            placeholder="Note what you achieved in the morning / first half..."
             className="w-full text-xs rounded-xl bg-zinc-50/70 dark:bg-zinc-900/50 border border-zinc-200/70 dark:border-zinc-800/80 px-3 py-2 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none transition-colors"
           />
         </div>
 
         {/* Second Half Log */}
         <div className="space-y-1">
-          <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-            Second Half Log
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+              <span>Second Half Log</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-200/60 dark:border-purple-900/40">
+                {dayHalves.secondHalfWindow}
+              </span>
+            </label>
+            {(record.secondHalfLog || record.sittingNotes) && (
+              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5">
+                <Check className="w-3 h-3" />
+                <span>Logged</span>
+              </span>
+            )}
+          </div>
           <textarea
             rows={2}
-            value={record.sittingNotes || ""}
-            onChange={(e) => onUpdateRecord({ sittingNotes: e.target.value })}
-            placeholder="Log your afternoon progress and learning..."
+            value={record.secondHalfLog || record.sittingNotes || ""}
+            onChange={(e) => onUpdateRecord({
+              secondHalfLog: e.target.value,
+              sittingNotes: e.target.value
+            })}
+            placeholder="Log your afternoon progress, learning, or review before sleep..."
             className="w-full text-xs rounded-xl bg-zinc-50/70 dark:bg-zinc-900/50 border border-zinc-200/70 dark:border-zinc-800/80 px-3 py-2 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none transition-colors"
           />
         </div>

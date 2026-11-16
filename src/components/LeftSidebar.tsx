@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, ChevronDown, ChevronRight, Settings as SettingsIcon, RotateCcw, Calendar, Sparkles } from "lucide-react";
+import { X, ChevronDown, ChevronRight, Settings as SettingsIcon, RotateCcw, Calendar, Sparkles, Moon } from "lucide-react";
 import { DailyTrackingRecord } from "@/types/tracker";
 import { buildWeeklyHistory, calculateStreak } from "@/lib/scoring";
 import { CircularRing } from "@/components/CircularRing";
@@ -17,6 +17,8 @@ interface LeftSidebarProps {
   todayDateStr: string;
   appName?: string;
   onOpenSettings: () => void;
+  onOpenSleepTracker: () => void;
+  isSleeping?: boolean;
   onResetAllData?: () => void;
   onOpenDatesheet?: () => void;
 }
@@ -31,6 +33,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   todayDateStr,
   appName = "Daily Pulse",
   onOpenSettings,
+  onOpenSleepTracker,
+  isSleeping = false,
   onResetAllData,
   onOpenDatesheet
 }) => {
@@ -72,13 +76,31 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        {/* Drawer Header with Title, Settings Symbol & Close Button */}
+        {/* Drawer Header with Title, Moon, Settings Symbol & Close Button */}
         <div className="h-14 px-4 flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800">
           <span className="text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
             Schedule &amp; Calendar
           </span>
 
           <div className="flex items-center gap-1.5">
+            {/* Crescent moon icon adjacent to the setting icon */}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSleepTracker();
+              }}
+              title="Night Schedule & Sleep Tracker (Are you going to sleep?)"
+              aria-label="Night Schedule & Sleep Tracker"
+              className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all ${
+                isSleeping
+                  ? "bg-indigo-600 text-white shadow-sm animate-pulse"
+                  : "text-indigo-600 dark:text-indigo-400 hover:text-indigo-950 dark:hover:text-indigo-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+              }`}
+            >
+              <Moon className="w-4 h-4 stroke-[2]" />
+            </button>
+
             {/* Setting symbol only here in the left segment */}
             <button
               type="button"
@@ -104,8 +126,33 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </div>
         </div>
 
-        {/* Quick Links: Notion Lunar Calendar & Exam Datesheet */}
+        {/* Quick Links: Night Schedule, Notion Lunar Calendar & Exam Datesheet */}
         <div className="p-3 border-b border-zinc-100 dark:border-zinc-800 space-y-2">
+          {/* Night Schedule & Day Halves Shortcut */}
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenSleepTracker();
+            }}
+            className="w-full flex items-center justify-between p-2.5 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/10 hover:from-indigo-500/15 hover:to-purple-500/15 border border-indigo-200/70 dark:border-indigo-900/40 text-left transition-all active:scale-[0.99] group shadow-sm"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-sm shadow-sm">
+                🌙
+              </div>
+              <div>
+                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1">
+                  <span>Night Schedule &amp; Day Halves</span>
+                  {isSleeping && <span className="text-[10px] text-amber-500 font-bold">● Active</span>}
+                </p>
+                <p className="text-[10px] text-indigo-700 dark:text-indigo-300 font-medium">
+                  {isSleeping ? "Currently Sleeping • Tap to wake up" : "Record sleep & divide day into halves"}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors" />
+          </button>
           {/* Notion Lunar Calendar Shortcut */}
           <button
             type="button"

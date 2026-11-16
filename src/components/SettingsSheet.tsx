@@ -20,7 +20,7 @@ import {
   RotateCcw
 } from "lucide-react";
 import { AppSettings, StudyState, DailyTrackingRecord } from "@/types/tracker";
-import { registerPushSubscription } from "@/lib/notifications";
+import { registerPushSubscription, triggerComprehensiveTestPush } from "@/lib/notifications";
 import { buildWeeklyHistory, calculateStreak, getDaysUntilExam } from "@/lib/scoring";
 import { getTodayDateString, createDefaultRecord } from "@/lib/storage";
 import { CircularRing } from "@/components/CircularRing";
@@ -67,13 +67,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     setIsSendingTestPush(true);
     setPushStatus("Sending live test notification...");
     try {
-      const res = await fetch("/api/push/test", { method: "POST" });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setPushStatus(`Test push delivered to ${data.sent} device(s)!`);
-      } else {
-        setPushStatus(`Push status: ${data.error || "No active subscriber yet. Click 'Enable Push' first!"}`);
-      }
+      const res = await triggerComprehensiveTestPush(settings.syncPasscode);
+      setPushStatus(res.message);
     } catch (err) {
       setPushStatus("Failed to send test push: " + String(err));
     } finally {

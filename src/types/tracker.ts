@@ -47,12 +47,22 @@ export interface DailyTrackingRecord {
   
   // First Half Notes: What was done vs what didn't get done
   syllabusNotes: string;
+  firstHalfLog?: string;
 
   // Second Half: Sitting Hours (deep-work time: 4-6 hr target, 40 points)
   sittingMinutes: number; // in minutes
   sittingCompleted?: boolean;
   // Second Half Notes: What was done vs what didn't get done
   sittingNotes: string;
+  secondHalfLog?: string;
+
+  // Night Schedule & Sleep Tracker
+  sleepStartTime?: string;       // Bedtime timestamp (ISO)
+  sleepEndTime?: string;         // Wake-up timestamp (ISO)
+  sleepDurationMinutes?: number; // Total sleep in minutes
+  halfTime?: string;             // ISO or time string when 1st half ends
+  firstHalfNotified?: boolean;   // Whether midday push notification was sent
+  secondHalfNotified?: boolean;  // Whether evening push notification was sent
 
   // Small Extra: College study (1 hour/day, skippable before 1 Dec, required from 1 Dec)
   collegeMinutes: number;
@@ -109,12 +119,19 @@ export interface PushSubscriptionItem {
   createdAt: string;
 }
 
+export interface ActiveSleepSession {
+  isSleeping: boolean;
+  startedAt: string; // ISO string when user tapped "I'm going to sleep"
+  forDate: string;   // YYYY-MM-DD
+}
+
 export interface StudyState {
   version: number;
   lastSyncedAt?: string;
   settings: AppSettings;
   dailyRecords: Record<string, DailyTrackingRecord>;
   pushSubscriptions?: PushSubscriptionItem[];
+  activeSleep?: ActiveSleepSession | null;
 }
 
 export interface DailyScoreResult {

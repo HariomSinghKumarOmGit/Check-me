@@ -37,8 +37,16 @@ export function createDefaultRecord(date: string, startDateStr: string = "2026-1
     rustCompleted: false,
     rustDayNumber: dayNum,
     syllabusNotes: "",
+    firstHalfLog: "",
     sittingMinutes: 0,
     sittingNotes: "",
+    secondHalfLog: "",
+    sleepStartTime: undefined,
+    sleepEndTime: undefined,
+    sleepDurationMinutes: undefined,
+    halfTime: undefined,
+    firstHalfNotified: false,
+    secondHalfNotified: false,
     collegeMinutes: 0,
     collegeCompleted: false,
     collegeSkipped: false,
@@ -114,13 +122,25 @@ export function loadSavedState(): StudyState {
       dailyRecords: {
         ...(parsed.dailyRecords || {})
       },
-      pushSubscriptions: parsed.pushSubscriptions || []
+      pushSubscriptions: parsed.pushSubscriptions || [],
+      activeSleep: parsed.activeSleep || null
     };
 
     const today = getTodayDateString();
     if (!merged.dailyRecords[today]) {
       merged.dailyRecords[today] = createDefaultRecord(today);
     }
+
+    // Harmonize syllabusNotes <-> firstHalfLog and sittingNotes <-> secondHalfLog
+    Object.keys(merged.dailyRecords).forEach((dKey) => {
+      const rec = merged.dailyRecords[dKey];
+      if (rec) {
+        if (!rec.firstHalfLog && rec.syllabusNotes) rec.firstHalfLog = rec.syllabusNotes;
+        if (!rec.syllabusNotes && rec.firstHalfLog) rec.syllabusNotes = rec.firstHalfLog;
+        if (!rec.secondHalfLog && rec.sittingNotes) rec.secondHalfLog = rec.sittingNotes;
+        if (!rec.sittingNotes && rec.secondHalfLog) rec.sittingNotes = rec.secondHalfLog;
+      }
+    });
 
     // Ensure dismissal status is strictly honored across page reloads
     if (localStorage.getItem(`check_me_dismissed_reminder_${today}`) === "true") {

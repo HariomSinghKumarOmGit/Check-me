@@ -41,12 +41,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized. Invalid passcode." }, { status: 401 });
     }
 
+    const existingDoc = await getStoredDocument();
+    
+    // CRITICAL: Preserve existing pushSubscriptions so debounced frontend sync doesn't erase them!
+    const existingSubs = existingDoc?.state?.pushSubscriptions || [];
+    const clientSubs = state.pushSubscriptions || [];
+    const mergedSubs = [...clientSubs];
+    for (const sub of existingSubs) {
+      if (!mergedSubs.some(s => s.endpoint === sub.endpoint)) {
+        mergedSubs.push(sub);
+      }
+    }
+    state.pushSubscriptions = mergedSubs;
+
+    // Preserve activeSleep if present on server and not explicitly updated
+    if (state.activeSleep === undefined && existingDoc?.state?.activeSleep) {
+      state.activeSleep = existingDoc.state.activeSleep;
+    }
+
     const updatedAt = new Date().toISOString();
     state.lastSyncedAt = updatedAt;
 
     await saveStoredDocument(state, updatedAt);
 
-    return NextResponse.json({ success: true, updatedAt });
+    return NextResponse.json({ success: true, updatedAt, pushSubscriptionsCount: mergedSubs.length });
   } catch (err) {
     return NextResponse.json({ error: "Failed to save state", details: String(err) }, { status: 500 });
   }

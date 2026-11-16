@@ -39,6 +39,16 @@ export function buildPendingReminderText(record: DailyTrackingRecord): { title: 
   const examToday = getExamEventOnDate(record.date);
   const nextExam = getNextUpcomingExam(record.date);
 
+  // Check First Half & Second Half Logs
+  const now = new Date();
+  const currentHour = now.getHours();
+  if (currentHour >= 14 && !(record.firstHalfLog || record.syllabusNotes)) {
+    pending.push("First Half Log pending (midday reached)");
+  }
+  if (currentHour >= 20 && !(record.secondHalfLog || record.sittingNotes)) {
+    pending.push("Second Half Log pending (log before sleep)");
+  }
+
   let examUrgentPrefix = "";
   if (examToday && examToday.type !== "holiday") {
     const tipPreview = examToday.studyTips && examToday.studyTips.length > 0
@@ -138,8 +148,8 @@ export async function sendWebPushToSubscriptions(
   const payload = JSON.stringify({
     title,
     body,
-    icon: "/icons/icon.svg",
-    badge: "/icons/icon.svg",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
     url: "/"
   });
 

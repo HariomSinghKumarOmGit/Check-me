@@ -19,6 +19,9 @@ import { TopReminder } from "@/components/TopReminder";
 import { MilestonesCard } from "@/components/MilestonesCard";
 import { BottomBar } from "@/components/BottomBar";
 import { ExamCalendarModal } from "@/components/ExamCalendarModal";
+import { SleepTrackerModal } from "@/components/SleepTrackerModal";
+import { calculateDayHalves } from "@/lib/sleepSchedule";
+import { showBrowserNotification } from "@/lib/notifications";
 
 export default function Home() {
   const [state, setState] = useState<StudyState | null>(null);
@@ -26,6 +29,7 @@ export default function Home() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isDatesheetOpen, setIsDatesheetOpen] = useState(false);
+  const [isSleepModalOpen, setIsSleepModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [slideAnim, setSlideAnim] = useState<"left" | "right" | "">("");
 
@@ -138,6 +142,7 @@ export default function Home() {
     const freshRecord = createDefaultRecord(today, state.settings?.startDate);
     const freshState: StudyState = {
       ...state,
+      activeSleep: null,
       dailyRecords: {
         [today]: freshRecord
       }
@@ -145,6 +150,84 @@ export default function Home() {
     persistState(freshState, true);
     setSelectedDate(today);
   };
+
+  // 3. Sleep & Night Schedule handlers
+  const handleStartSleep = useCallback(() => {
+    if (!state) return;
+    const nowIso = new Date().toISOString();
+    const today = getTodayDateString();
+    const existingRec = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
+    const nextState: StudyState = {
+      ...state,
+      activeSleep: {
+        isSleeping: true,
+        startedAt: nowIso,
+        forDate: today
+      },
+      dailyRecords: {
+        ...state.dailyRecords,
+        [today]: {
+          ...existingRec,
+          sleepStartTime: nowIso,
+          updatedAt: nowIso
+        }
+      }
+    };
+    persistState(nextState, true);
+  }, [state, persistState]);
+
+  const handleStopSleepAndStartDay = useCallback(() => {
+    if (!state) return;
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const today = getTodayDateString();
+    const existingRec = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
+    const startIso = state.activeSleep?.startedAt || existingRec.sleepStartTime;
+    const calc = calculateDayHalves(startIso, nowIso, today);
+
+    const nextRec: DailyTrackingRecord = {
+      ...existingRec,
+      sleepStartTime: startIso || calc.bedtimeStr,
+      sleepEndTime: nowIso,
+      sleepDurationMinutes: calc.sleepDurationMinutes,
+      halfTime: calc.halfTimeStr,
+      updatedAt: nowIso
+    };
+
+    const nextState: StudyState = {
+      ...state,
+      activeSleep: null,
+      dailyRecords: {
+        ...state.dailyRecords,
+        [today]: nextRec
+      }
+    };
+    persistState(nextState, true);
+    setSelectedDate(today);
+  }, [state, persistState]);
+
+  // Periodic check for First Half notification
+  useEffect(() => {
+    if (!state) return;
+    const checkMiddayHalf = () => {
+      const today = getTodayDateString();
+      const rec = state.dailyRecords[today];
+      if (!rec || rec.firstHalfNotified) return;
+
+      const calc = calculateDayHalves(rec.sleepStartTime, rec.sleepEndTime, today);
+      if (calc.isPastHalfTime && !(rec.firstHalfLog || rec.syllabusNotes)) {
+        showBrowserNotification("📝 Time to log your First Half!", {
+          body: `Your First Half has concluded (${calc.firstHalfWindow}). Tap to log your morning progress!`,
+          tag: "first-half-reminder"
+        });
+        handleUpdateRecord({ firstHalfNotified: true });
+      }
+    };
+
+    checkMiddayHalf();
+    const interval = setInterval(checkMiddayHalf, 60000);
+    return () => clearInterval(interval);
+  }, [state, handleUpdateRecord]);
 
   // Date navigation helpers (timezone-safe)
   const changeDateByDelta = (deltaDays: number) => {
@@ -228,9 +311,11 @@ export default function Home() {
       <Header
         onOpenSidebar={() => setIsSidebarOpen(true)}
         onOpenDatesheet={() => setIsDatesheetOpen(true)}
+        onOpenSleepTracker={() => setIsSleepModalOpen(true)}
+        isSleeping={Boolean(state.activeSleep?.isSleeping)}
       />
 
-      {/* 2. Left Sidebar Drawer (stacks weeks in ONE SINGLE COLUMN & holds Settings icon) */}
+      {/* 2. Left Sidebar Drawer (stacks weeks in ONE SINGLE COLUMN & holds Settings icon & Crescent Moon icon) */}
       <LeftSidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
@@ -241,6 +326,8 @@ export default function Home() {
         todayDateStr={todayStr}
         appName={state.settings.appName || "Daily Pulse"}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSleepTracker={() => setIsSleepModalOpen(true)}
+        isSleeping={Boolean(state.activeSleep?.isSleeping)}
         onResetAllData={handleResetAllToZero}
         onOpenDatesheet={() => setIsDatesheetOpen(true)}
       />
@@ -274,6 +361,19 @@ export default function Home() {
         isOpen={isDatesheetOpen}
         onClose={() => setIsDatesheetOpen(false)}
         currentDateStr={selectedDate}
+      />
+
+      {/* 4b. Night Schedule & Sleep Tracker Modal */}
+      <SleepTrackerModal
+        isOpen={isSleepModalOpen}
+        onClose={() => setIsSleepModalOpen(false)}
+        activeSleep={state.activeSleep}
+        onStartSleep={handleStartSleep}
+        onStopSleepAndStartDay={handleStopSleepAndStartDay}
+        record={currentRecord}
+        onUpdateRecord={handleUpdateRecord}
+        selectedDate={selectedDate}
+        syncPasscode={state.settings.syncPasscode}
       />
 
       {/* 5. Main Content Area: Clean & Minimal */}
@@ -310,6 +410,7 @@ export default function Home() {
             onGoToNextDay={handleGoToNextDay}
             onGoToToday={handleGoToToday}
             onOpenDatesheet={() => setIsDatesheetOpen(true)}
+            onOpenSleepTracker={() => setIsSleepModalOpen(true)}
           />
         </div>
       </main>

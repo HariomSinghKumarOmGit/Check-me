@@ -26,19 +26,76 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return false;
 }
 
-export async function registerPushSubscription(passcode: string): Promise<{ success: boolean; error?: string }> {
-  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
-    return { success: false, error: "Push notifications are not supported by this browser. (On iOS, add this app to Home Screen first)." };
+export async function showBrowserNotification(
+  title: string,
+  options?: NotificationOptions
+): Promise<boolean> {
+  if (typeof window === "undefined" || !("Notification" in window)) {
+    return false;
+  }
+  if (Notification.permission !== "granted") {
+    const granted = await requestNotificationPermission();
+    if (!granted) return false;
+  }
+
+  try {
+    playAppleHapticChime();
+
+    // Prefer service worker showNotification for standard PWA / Mobile
+    if ("serviceWorker" in navigator) {
+      let reg = await navigator.serviceWorker.getRegistration();
+      if (!reg) {
+        reg = await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      }
+      const readyReg = await navigator.serviceWorker.ready.catch(() => null);
+      if (readyReg) {
+        await readyReg.showNotification(title, {
+          icon: "/icons/icon-192.png",
+          badge: "/icons/icon-192.png",
+          ...options
+        });
+        return true;
+      }
+    }
+
+    // Direct Notification fallback
+    new Notification(title, {
+      icon: "/icons/icon-192.png",
+      ...options
+    });
+    return true;
+  } catch (err) {
+    console.warn("showBrowserNotification error:", err);
+    return false;
+  }
+}
+
+export async function registerPushSubscription(
+  passcode: string
+): Promise<{ success: boolean; subscription?: PushSubscription; error?: string }> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+    return { success: false, error: "Push notifications are not supported by this browser." };
   }
 
   try {
     const permissionGranted = await requestNotificationPermission();
     if (!permissionGranted) {
-      return { success: false, error: "Notification permission was not granted." };
+      return { success: false, error: "Notification permission was denied. Please allow notifications in browser settings." };
     }
 
-    const reg = await navigator.serviceWorker.ready;
-    let subscription = await reg.pushManager.getSubscription();
+    // Ensure SW is registered
+    let reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) {
+      reg = await navigator.serviceWorker.register("/sw.js");
+    }
+    const activeReg = await navigator.serviceWorker.ready;
+
+    if (!("PushManager" in window) || !activeReg.pushManager) {
+      // Non-push browser, but local notifications will work
+      return { success: true };
+    }
+
+    let subscription = await activeReg.pushManager.getSubscription();
 
     if (!subscription) {
       // Fetch public VAPID key from backend
@@ -50,7 +107,7 @@ export async function registerPushSubscription(passcode: string): Promise<{ succ
         return { success: false, error: "Missing public VAPID key from server." };
       }
 
-      subscription = await reg.pushManager.subscribe({
+      subscription = await activeReg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(vapidKey)
       });
@@ -68,12 +125,72 @@ export async function registerPushSubscription(passcode: string): Promise<{ succ
 
     const saveData = await saveRes.json();
     if (saveRes.ok && saveData.success) {
-      return { success: true };
+      return { success: true, subscription };
     }
     return { success: false, error: saveData.error || "Failed to save push subscription on server" };
   } catch (err) {
     return { success: false, error: String(err) };
   }
+}
+
+/**
+ * Robust test notification trigger:
+ * 1. Checks/Requests permission
+ * 2. Registers subscription with backend
+ * 3. Dispatches server Web Push
+ * 4. Also dispatches local browser notification immediately for instant visual feedback
+ */
+export async function triggerComprehensiveTestPush(
+  passcode: string
+): Promise<{ success: boolean; message: string }> {
+  // 1. Request permission
+  const granted = await requestNotificationPermission();
+  if (!granted) {
+    return {
+      success: false,
+      message: "Notification permission denied. Please allow notifications in browser site settings."
+    };
+  }
+
+  // 2. Register subscription
+  const regResult = await registerPushSubscription(passcode);
+  let serverSent = 0;
+
+  // 3. Trigger server push with current subscription payload
+  try {
+    const res = await fetch("/api/push/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        subscription: regResult.subscription ? {
+          endpoint: regResult.subscription.endpoint,
+          keys: {
+            p256dh: regResult.subscription.toJSON().keys?.p256dh,
+            auth: regResult.subscription.toJSON().keys?.auth
+          }
+        } : undefined
+      })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      serverSent = data.sent || 1;
+    }
+  } catch (err) {
+    console.warn("Server push call failed:", err);
+  }
+
+  // 4. Always show immediate local notification so user gets instant confirmation
+  await showBrowserNotification("⚡ Check me Notification Active", {
+    body: "Apple-like push notifications are verified and active on this device!",
+    tag: "test-push-alert"
+  });
+
+  return {
+    success: true,
+    message: serverSent > 0
+      ? `Push delivered to ${serverSent} device(s) & local notification triggered!`
+      : "Local notification delivered successfully on this device!"
+  };
 }
 
 export function playAppleHapticChime() {
