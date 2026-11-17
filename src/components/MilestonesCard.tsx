@@ -22,6 +22,7 @@ import { DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
 import { getMLPlanForDay, getRustPlanForDay, NUMPY_PANDAS_DAYS, TOTAL_ML_DAYS } from "@/data/syllabus";
 import { formatMinutesToHours, getDaysUntilExam, calculateDailyScore } from "@/lib/scoring";
 import { playAppleHapticChime } from "@/lib/notifications";
+import { formatDurationHM } from "@/lib/sleepSchedule";
 import {
   formatNiceDate,
   getDayOfWeekName,
@@ -43,6 +44,8 @@ interface MilestonesCardProps {
   onGoToToday?: () => void;
   onOpenDatesheet?: () => void;
   onOpenSleepTracker?: () => void;
+  isSleeping?: boolean;
+  onDeleteSleepRecord?: (dateStr: string) => void;
 }
 
 export const MilestonesCard: React.FC<MilestonesCardProps> = ({
@@ -56,7 +59,9 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
   onGoToNextDay,
   onGoToToday,
   onOpenDatesheet,
-  onOpenSleepTracker
+  onOpenSleepTracker,
+  isSleeping = false,
+  onDeleteSleepRecord
 }) => {
   const currentMLDay = record.mlDayNumber || 1;
   const currentRustDay = record.rustDayNumber || 1;
@@ -835,6 +840,95 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
           <span>Add Custom Milestone</span>
         </button>
       )}
+
+      {/* Night System & Sleep Result Summary */}
+      <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
+        {isSleeping ? (
+          <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center animate-pulse">
+                <Moon className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
+                  Night Session Active (Sleeping...)
+                </span>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                  Tap when awake to start day &amp; schedule 4h phone alerts
+                </p>
+              </div>
+            </div>
+            {onOpenSleepTracker && (
+              <button
+                type="button"
+                onClick={onOpenSleepTracker}
+                className="px-3 py-1.5 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-zinc-950 rounded-xl transition-colors active:scale-95 shadow-sm"
+              >
+                Woke Up
+              </button>
+            )}
+          </div>
+        ) : Boolean(record.sleepDurationMinutes || record.sleepEndTime) ? (
+          <div className="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/20 border border-indigo-200/60 dark:border-indigo-900/40 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-600/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <Moon className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                    Night Result: {formatDurationHM(record.sleepDurationMinutes || 0)}
+                  </span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 font-mono">
+                    {record.halfTime ? `Midday ${record.halfTime}` : "Tracked"}
+                  </span>
+                </div>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                  4-hour phone reminders active • Auto-checks every 4h post-wake
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1">
+              {onOpenSleepTracker && (
+                <button
+                  type="button"
+                  onClick={onOpenSleepTracker}
+                  className="px-2.5 py-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100/60 dark:hover:bg-indigo-900/40 rounded-lg transition-colors"
+                >
+                  View
+                </button>
+              )}
+              {onDeleteSleepRecord && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playAppleHapticChime();
+                    onDeleteSleepRecord(record.date);
+                  }}
+                  title="Delete sleep result"
+                  className="p-1.5 text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenSleepTracker}
+            className="w-full p-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/40 border border-dashed border-zinc-200 dark:border-zinc-800 text-left flex items-center justify-between group hover:border-indigo-400/50 transition-colors"
+          >
+            <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
+              <Moon className="w-4 h-4 text-indigo-500 group-hover:rotate-12 transition-transform" />
+              <span className="text-xs font-medium">Night System &amp; Sleep Tracker</span>
+            </div>
+            <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
+              Track Sleep (4h alerts) ➔
+            </span>
+          </button>
+        )}
+      </div>
 
       {/* Daily Notes / Half Logs Section */}
       <div className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">

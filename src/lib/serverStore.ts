@@ -5,6 +5,7 @@ import { list, put } from "@vercel/blob";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const LOCAL_STORE_FILE = path.join(DATA_DIR, "sync-store.json");
+const TMP_STORE_FILE = path.join("/tmp", "sync-store.json");
 
 // In-memory cache across serverless warm invocations
 let memoryDoc: { state: StudyState; updatedAt: string } | null = null;
@@ -124,18 +125,39 @@ function readFromLocal(): { state: StudyState; updatedAt: string } | null {
   } catch {
     // Non-fatal, read-only filesystem or fresh file
   }
+
+  try {
+    if (fs.existsSync(TMP_STORE_FILE)) {
+      const content = fs.readFileSync(TMP_STORE_FILE, "utf-8");
+      const parsed = JSON.parse(content || "{}");
+      if (parsed.state) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+
   return memoryDoc;
 }
 
 function writeToLocal(state: StudyState, updatedAt: string) {
   memoryDoc = { state, updatedAt };
+  const serialized = JSON.stringify({ state, updatedAt }, null, 2);
+
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-    fs.writeFileSync(LOCAL_STORE_FILE, JSON.stringify({ state, updatedAt }, null, 2), "utf-8");
+    fs.writeFileSync(LOCAL_STORE_FILE, serialized, "utf-8");
   } catch {
-    // Serverless sandbox filesystem
+    // Serverless sandbox filesystem (e.g. Vercel read-only root)
+  }
+
+  try {
+    fs.writeFileSync(TMP_STORE_FILE, serialized, "utf-8");
+  } catch {
+    // Non-fatal
   }
 }
 

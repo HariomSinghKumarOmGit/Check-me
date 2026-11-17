@@ -69,6 +69,9 @@ export interface DailyTrackingRecord {
   halfTime?: string;             // ISO or time string when 1st half ends
   firstHalfNotified?: boolean;   // Whether midday push notification was sent
   secondHalfNotified?: boolean;  // Whether evening push notification was sent
+  wakeRemindersSent?: number[];  // 4-hour intervals already notified today (e.g. [4, 8, 12, 16])
+  lastWakeReminderSentAt?: string; // ISO string when last wake notification was sent
+  wakeRemindersSentCount?: number; // Count of 4-hour wake reminders dispatched today
 
   // Small Extra: College study (1 hour/day, skippable before 1 Dec, required from 1 Dec)
   collegeMinutes: number;

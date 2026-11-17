@@ -20,8 +20,9 @@ import { MilestonesCard } from "@/components/MilestonesCard";
 import { BottomBar } from "@/components/BottomBar";
 import { ExamCalendarModal } from "@/components/ExamCalendarModal";
 import { SleepTrackerModal } from "@/components/SleepTrackerModal";
-import { calculateDayHalves } from "@/lib/sleepSchedule";
-import { showBrowserNotification } from "@/lib/notifications";
+import { calculateDayHalves, clearSleepFromRecord, getWake4HourStatus } from "@/lib/sleepSchedule";
+import { showBrowserNotification, registerPushSubscription, getPushSupportInfo, playAppleHapticChime } from "@/lib/notifications";
+import { Bell, Check } from "lucide-react";
 
 export default function Home() {
   const [state, setState] = useState<StudyState | null>(null);
@@ -32,6 +33,7 @@ export default function Home() {
   const [isSleepModalOpen, setIsSleepModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [slideAnim, setSlideAnim] = useState<"left" | "right" | "">("");
+  const [showPushBanner, setShowPushBanner] = useState<boolean>(false);
 
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -65,6 +67,16 @@ export default function Home() {
         .register("/sw.js")
         .then(() => console.log("SW registered"))
         .catch((err) => console.warn("SW registration error:", err));
+    }
+
+    // Auto-check push subscription & show prompt if ungranted
+    if (typeof window !== "undefined") {
+      const support = getPushSupportInfo();
+      if (support.permission === "granted") {
+        registerPushSubscription(loaded.settings?.syncPasscode || "TRACKER-2026").catch(() => {});
+      } else if (support.supported && support.permission === "default") {
+        setShowPushBanner(true);
+      }
     }
   }, []);
 
@@ -191,6 +203,9 @@ export default function Home() {
       sleepEndTime: nowIso,
       sleepDurationMinutes: calc.sleepDurationMinutes,
       halfTime: calc.halfTimeStr,
+      wakeRemindersSent: [],
+      lastWakeReminderSentAt: undefined,
+      wakeRemindersSentCount: 0,
       updatedAt: nowIso
     };
 
@@ -204,28 +219,107 @@ export default function Home() {
     };
     persistState(nextState, true);
     setSelectedDate(today);
+
+    // Auto-ensure device push subscription is synchronized
+    if (state.settings?.syncPasscode) {
+      registerPushSubscription(state.settings.syncPasscode).catch(() => {});
+    }
   }, [state, persistState]);
 
-  // Periodic check for First Half notification
+  // Handler to delete/clear a sleep record for any date
+  const handleDeleteSleepRecord = useCallback(
+    (targetDate: string) => {
+      if (!state) return;
+      const existing = state.dailyRecords[targetDate];
+      if (!existing) return;
+
+      const cleared = clearSleepFromRecord(existing);
+      let nextActiveSleep = state.activeSleep;
+      if (state.activeSleep && state.activeSleep.forDate === targetDate) {
+        nextActiveSleep = null;
+      }
+
+      const nextState: StudyState = {
+        ...state,
+        activeSleep: nextActiveSleep,
+        dailyRecords: {
+          ...state.dailyRecords,
+          [targetDate]: cleared
+        }
+      };
+
+      persistState(nextState, true);
+    },
+    [state, persistState]
+  );
+
+  // Handler to cancel an accidental active sleep session
+  const handleCancelActiveSleep = useCallback(() => {
+    if (!state) return;
+    const nextState: StudyState = {
+      ...state,
+      activeSleep: null
+    };
+    persistState(nextState, true);
+  }, [state, persistState]);
+
+  // Handler to enable phone notifications in 1 tap
+  const handleEnablePhoneNotifications = async () => {
+    playAppleHapticChime();
+    const passcode = state?.settings?.syncPasscode || "TRACKER-2026";
+    const res = await registerPushSubscription(passcode);
+    if (res.success) {
+      setShowPushBanner(false);
+      showBrowserNotification("⚡ Check me Phone Alerts Enabled", {
+        body: "You'll automatically receive alerts directly to your phone every 4 hours after you wake up!",
+        tag: "wake-phone-alerts-active"
+      });
+    }
+  };
+
+  // Periodic check for First Half & 4-Hour Post-Wake reminders
   useEffect(() => {
     if (!state) return;
-    const checkMiddayHalf = () => {
+    const checkWakeAndMidday = () => {
       const today = getTodayDateString();
       const rec = state.dailyRecords[today];
-      if (!rec || rec.firstHalfNotified) return;
+      if (!rec) return;
 
-      const calc = calculateDayHalves(rec.sleepStartTime, rec.sleepEndTime, today);
-      if (calc.isPastHalfTime && !(rec.firstHalfLog || rec.syllabusNotes)) {
-        showBrowserNotification("📝 Daily Midday Check-in", {
-          body: "Time for your midday review! Tap to log your accomplishments.",
-          tag: "midday-reminder"
-        });
-        handleUpdateRecord({ firstHalfNotified: true });
+      // Check midday half-day notification
+      if (!rec.firstHalfNotified) {
+        const calc = calculateDayHalves(rec.sleepStartTime, rec.sleepEndTime, today);
+        if (calc.isPastHalfTime && !(rec.firstHalfLog || rec.syllabusNotes)) {
+          showBrowserNotification("📝 Daily Midday Check-in", {
+            body: "Time for your midday review! Tap to log your accomplishments.",
+            tag: "midday-reminder"
+          });
+          handleUpdateRecord({ firstHalfNotified: true });
+        }
+      }
+
+      // Check 4-hour post-wake intervals while awake
+      if (!state.activeSleep?.isSleeping) {
+        const wakeStatus = getWake4HourStatus(rec, new Date());
+        if (wakeStatus.isDue) {
+          const hour = wakeStatus.currentMilestoneHour;
+          showBrowserNotification(`⏰ ${hour}h Wake Reminder`, {
+            body: `You've been awake for ${hour} hours! Tap to review your pending daily goals.`,
+            tag: `wake-alert-${hour}`
+          });
+          playAppleHapticChime();
+
+          const updatedSent = Array.from(new Set([...(rec.wakeRemindersSent || []), hour]));
+          handleUpdateRecord({
+            wakeRemindersSent: updatedSent,
+            lastWakeReminderSentAt: new Date().toISOString(),
+            wakeRemindersSentCount: (rec.wakeRemindersSentCount || 0) + 1
+          });
+        }
       }
     };
 
-    checkMiddayHalf();
-    const interval = setInterval(checkMiddayHalf, 60000);
+    checkWakeAndMidday();
+    const interval = setInterval(checkWakeAndMidday, 60000);
     return () => clearInterval(interval);
   }, [state, handleUpdateRecord]);
 
@@ -376,10 +470,49 @@ export default function Home() {
         onUpdateRecord={handleUpdateRecord}
         selectedDate={selectedDate}
         syncPasscode={state.settings.syncPasscode}
+        dailyRecords={state.dailyRecords}
+        onDeleteSleepRecord={handleDeleteSleepRecord}
+        onCancelActiveSleep={handleCancelActiveSleep}
       />
 
       {/* 5. Main Content Area: Clean & Minimal */}
       <main className="flex-1 w-full max-w-xl mx-auto px-4 py-4 sm:py-5 space-y-4">
+        {/* Quick Phone Push Notification Activation Banner (1-tap setup) */}
+        {showPushBanner && (
+          <div className="p-3 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/10 border border-indigo-500/30 flex items-center justify-between gap-3 text-xs animate-fadeIn">
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
+                <Bell className="w-3.5 h-3.5" />
+              </div>
+              <div>
+                <p className="font-bold text-zinc-900 dark:text-zinc-100">
+                  Enable 4-Hour Phone Notifications
+                </p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Get reminders directly to your phone every 4h after waking up.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              <button
+                type="button"
+                onClick={handleEnablePhoneNotifications}
+                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-colors shadow-sm active:scale-95"
+              >
+                Enable
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPushBanner(false)}
+                className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors"
+                title="Dismiss banner"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Topmost Daily Reminder (Cuttable, reminds every day) */}
         <TopReminder
           examDate={state.settings.examDate}
@@ -413,6 +546,8 @@ export default function Home() {
             onGoToToday={handleGoToToday}
             onOpenDatesheet={() => setIsDatesheetOpen(true)}
             onOpenSleepTracker={() => setIsSleepModalOpen(true)}
+            isSleeping={Boolean(state.activeSleep?.isSleeping)}
+            onDeleteSleepRecord={handleDeleteSleepRecord}
           />
         </div>
       </main>

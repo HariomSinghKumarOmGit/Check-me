@@ -1,3 +1,5 @@
+import { DailyTrackingRecord } from "@/types/tracker";
+
 /**
  * Sleep Schedule & Day Halves calculation utilities.
  * Handles sleep tracking, wake-up calculation, dividing the day into halves,
@@ -170,5 +172,145 @@ export function calculateDayHalves(
     isPastHalfTime,
     isPastBedtime,
     progressPercentage
+  };
+}
+
+export interface TrackedNightEntry {
+  date: string;
+  sleepDurationMinutes: number;
+  sleepDurationFormatted: string;
+  bedtimeStr: string;
+  wakeTimeStr: string;
+  halfTimeStr: string;
+  record: DailyTrackingRecord;
+}
+
+/**
+ * Returns total count of nights tracked across all daily records.
+ */
+export function getNightTrackingCount(dailyRecords: Record<string, DailyTrackingRecord> = {}): number {
+  return Object.values(dailyRecords).filter(
+    (r) => (r.sleepDurationMinutes !== undefined && r.sleepDurationMinutes > 0) || Boolean(r.sleepEndTime)
+  ).length;
+}
+
+/**
+ * Returns a sorted list of all tracked nights (newest date first).
+ */
+export function getTrackedNightsList(dailyRecords: Record<string, DailyTrackingRecord> = {}): TrackedNightEntry[] {
+  const entries: TrackedNightEntry[] = [];
+
+  for (const [date, rec] of Object.entries(dailyRecords)) {
+    if ((rec.sleepDurationMinutes !== undefined && rec.sleepDurationMinutes > 0) || rec.sleepEndTime) {
+      const calc = calculateDayHalves(rec.sleepStartTime, rec.sleepEndTime, date);
+      entries.push({
+        date,
+        sleepDurationMinutes: rec.sleepDurationMinutes || calc.sleepDurationMinutes,
+        sleepDurationFormatted: formatDurationHM(rec.sleepDurationMinutes || calc.sleepDurationMinutes),
+        bedtimeStr: calc.bedtimeStr,
+        wakeTimeStr: calc.wakeTimeStr,
+        halfTimeStr: rec.halfTime || calc.halfTimeStr,
+        record: rec
+      });
+    }
+  }
+
+  return entries.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/**
+ * Cleanly reset and delete sleep tracking data from a record.
+ */
+export function clearSleepFromRecord(record: DailyTrackingRecord): DailyTrackingRecord {
+  return {
+    ...record,
+    sleepStartTime: undefined,
+    sleepEndTime: undefined,
+    sleepDurationMinutes: undefined,
+    halfTime: undefined,
+    firstHalfNotified: undefined,
+    secondHalfNotified: undefined,
+    wakeRemindersSent: [],
+    lastWakeReminderSentAt: undefined,
+    wakeRemindersSentCount: 0,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+export interface WakeIntervalInfo {
+  hourOffset: number; // 4, 8, 12, 16
+  time: Date;
+  timeStr: string;
+  isPast: boolean;
+  isSent: boolean;
+}
+
+export interface Wake4HourStatus {
+  wakeTime: Date;
+  wakeTimeStr: string;
+  elapsedHours: number;
+  currentMilestoneHour: number; // 0, 4, 8, 12, 16
+  nextMilestoneHour: number;    // 4, 8, 12, 16
+  nextMilestoneTimeStr: string;
+  isDue: boolean;
+  milestones: WakeIntervalInfo[];
+  sentCount: number;
+}
+
+/**
+ * Calculates accurate 4-hour intervals following the recorded wake-up time.
+ * E.g. Wake at 7:30 AM -> intervals at 11:30 AM (4h), 3:30 PM (8h), 7:30 PM (12h), 11:30 PM (16h).
+ */
+export function getWake4HourStatus(record: DailyTrackingRecord, now = new Date()): Wake4HourStatus {
+  const dateStr = record.date;
+  const [y, m, d] = dateStr.split("-").map(Number);
+
+  let wakeTime: Date;
+  if (record.sleepEndTime) {
+    wakeTime = parseDateTimeOrFallback(record.sleepEndTime, dateStr, 7, 0);
+  } else {
+    wakeTime = new Date(y, m - 1, d, 7, 0, 0);
+  }
+
+  const elapsedMs = now.getTime() - wakeTime.getTime();
+  const elapsedHours = Math.max(0, elapsedMs / (3600 * 1000));
+
+  const sentList = record.wakeRemindersSent || [];
+
+  const hourSteps = [4, 8, 12, 16];
+  const milestones: WakeIntervalInfo[] = hourSteps.map((h) => {
+    const t = new Date(wakeTime.getTime() + h * 3600 * 1000);
+    return {
+      hourOffset: h,
+      time: t,
+      timeStr: formatTimeAMPM(t),
+      isPast: now.getTime() >= t.getTime(),
+      isSent: sentList.includes(h)
+    };
+  });
+
+  let currentMilestoneHour = 0;
+  for (const h of hourSteps) {
+    if (elapsedHours >= h) {
+      currentMilestoneHour = h;
+    }
+  }
+
+  const nextItem = milestones.find((m) => !m.isPast);
+  const nextMilestoneHour = nextItem ? nextItem.hourOffset : 16;
+  const nextMilestoneTimeStr = nextItem ? nextItem.timeStr : "Tomorrow";
+
+  const isDue = currentMilestoneHour > 0 && !sentList.includes(currentMilestoneHour);
+
+  return {
+    wakeTime,
+    wakeTimeStr: formatTimeAMPM(wakeTime),
+    elapsedHours,
+    currentMilestoneHour,
+    nextMilestoneHour,
+    nextMilestoneTimeStr,
+    isDue,
+    milestones,
+    sentCount: sentList.length
   };
 }

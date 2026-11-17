@@ -1,30 +1,48 @@
-name: Study Tracker 7 AM Allotment & Reminders
+name: Study Tracker 4-Hour Post-Wake Reminders & Push
 
 on:
   schedule:
-    # 7:00 AM IST (01:30 UTC) - Daily Points Allotment & Morning Brief
-    - cron: '30 1 * * *'
-    # Regular daytime & evening progress checks (08:00, 15:00 UTC)
-    - cron: '0 8,15 * * *'
-  workflow_dispatch: # Allows manual trigger from GitHub Actions tab
+    # Runs hourly to evaluate 4-hour post-wake intervals dynamically
+    - cron: '0 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force send notification immediately (bypass 4-hour wake check)'
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   trigger-study-reminder:
     runs-on: ubuntu-latest
     steps:
-      - name: Send Web Push Reminder
+      - name: Send Direct Phone Push Reminder
         run: |
-          echo "Triggering 4-hour study reminder endpoint..."
-          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "${{ secrets.APP_URL }}/api/reminders/trigger" \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            -H "Content-Type: application/json")
-          
+          echo "Triggering 4-hour post-wake study reminder endpoint..."
+          APP_URL="${{ secrets.APP_URL || vars.APP_URL }}"
+          CRON_SECRET="${{ secrets.CRON_SECRET || vars.CRON_SECRET || 'TRACKER-2026' }}"
+          FORCE_FLAG="${{ inputs.force || false }}"
+
+          if [ -z "$APP_URL" ]; then
+            echo "ERROR: APP_URL is not set in GitHub Repository Secrets or Variables."
+            echo "Please go to Repository Settings -> Secrets and variables -> Actions and add APP_URL (e.g. https://your-domain.vercel.app)."
+            exit 1
+          fi
+
+          # Strip trailing slash if present
+          APP_URL="${APP_URL%/}"
+
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$APP_URL/api/reminders/trigger" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            -d "{\"force\": $FORCE_FLAG}")
+
           HTTP_BODY=$(echo "$RESPONSE" | sed '$d')
           HTTP_STATUS=$(echo "$RESPONSE" | tail -n 1)
-          
+
           echo "Status: $HTTP_STATUS"
           echo "Response: $HTTP_BODY"
-          
+
           if [ "$HTTP_STATUS" -ne 200 ]; then
             echo "Failed to trigger reminder endpoint! HTTP status: $HTTP_STATUS"
             exit 1

@@ -30,8 +30,8 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         <div className="flex items-center gap-2">
-          {/* Active Sleep Pill Shortcut */}
-          {isSleeping && onOpenSleepTracker && (
+          {/* Active Sleep Pill or Crescent Moon Shortcut */}
+          {isSleeping && onOpenSleepTracker ? (
             <button
               type="button"
               onClick={onOpenSleepTracker}
@@ -41,7 +41,17 @@ export const Header: React.FC<HeaderProps> = ({
               <Moon className="w-3.5 h-3.5 fill-white" />
               <span>Sleeping...</span>
             </button>
-          )}
+          ) : onOpenSleepTracker ? (
+            <button
+              type="button"
+              onClick={onOpenSleepTracker}
+              title="Night Schedule & Sleep Tracker (4-Hour Alerts)"
+              aria-label="Night Schedule & Sleep Tracker"
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/50 dark:border-indigo-900/40 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/60 transition-all active:scale-95 shadow-sm"
+            >
+              <Moon className="w-4 h-4 stroke-[2]" />
+            </button>
+          ) : null}
 
           {/* Quick Datesheet & Calendar Button */}
           {onOpenDatesheet && (
