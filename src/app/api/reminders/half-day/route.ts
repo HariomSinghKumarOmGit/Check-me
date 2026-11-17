@@ -56,8 +56,8 @@ async function handleHalfDayTrigger(request: NextRequest) {
     });
   }
 
-  const title = "⏰ Check me: First Half Complete!";
-  const body = `Your First Half (${calc.firstHalfWindow}) has ended! Tap to log your morning accomplishments.`;
+  const title = "⏰ Check me: Midday Check-in";
+  const body = "Time for your midday review! Tap to log your accomplishments.";
 
   const { sent, failed, invalidEndpoints } = await sendWebPushToSubscriptions(
     subscriptions,

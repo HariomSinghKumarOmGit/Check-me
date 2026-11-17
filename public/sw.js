@@ -1,10 +1,12 @@
-// Service Worker for Check me PWA & Web Push
-const CACHE_NAME = "check-me-pwa-v2";
+// Service Worker for Check me PWA & Mobile Web Push
+const CACHE_NAME = "check-me-pwa-v3";
 
 const ASSETS_TO_CACHE = [
   "/",
   "/manifest.json",
-  "/favicon.ico"
+  "/favicon.ico",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {
@@ -53,7 +55,7 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Web Push event listener
+// Web Push event listener with mobile sanitization
 self.addEventListener("push", (event) => {
   let data = {
     title: "Check me Reminder",
@@ -73,20 +75,30 @@ self.addEventListener("push", (event) => {
     }
   }
 
+  // Use absolute URLs for icons on mobile to prevent resolution failures
+  const origin = self.location.origin;
+  const iconUrl = new URL(data.icon || "/icons/icon-192.png", origin).href;
+  const badgeUrl = new URL(data.badge || "/icons/icon-192.png", origin).href;
+
   const options = {
-    body: data.body,
-    icon: data.icon || "/icons/icon-192.png",
-    badge: data.badge || "/icons/icon-192.png",
-    vibrate: [100, 50, 100],
+    body: data.body || "",
+    icon: iconUrl,
+    badge: badgeUrl,
     data: {
       url: data.url || "/"
     },
-    tag: "check-me-reminder",
+    // Generate unique or timestamped tag so subsequent alerts are not swallowed on mobile
+    tag: data.tag || `check-me-${Date.now()}`,
     renotify: true
   };
 
+  // Only attach vibrate on platforms where supported (iOS WebKit throws/ignores)
+  if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+    options.vibrate = [120, 60, 120];
+  }
+
   event.waitUntil(
-    self.registration.showNotification(data.title, options)
+    self.registration.showNotification(data.title || "Check me", options)
   );
 });
 
@@ -98,7 +110,10 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
-        if (client.url && "focus" in client) {
+        if ("focus" in client) {
+          if ("navigate" in client && targetUrl !== "/") {
+            client.navigate(targetUrl);
+          }
           return client.focus();
         }
       }

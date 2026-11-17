@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
-import { Bell, Calendar, Sparkles, Send, CheckCircle2, ChevronRight, Clock, BookOpen, AlertCircle } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { Bell, Calendar, Sparkles, Send, CheckCircle2, ChevronRight, Clock, BookOpen, AlertCircle, Smartphone } from "lucide-react";
 import { generateDailyNotification } from "@/data/pushNotificationsPlan";
 import { getCollegePlanForDate } from "@/data/collegeStudyPlan";
 import { getExamEventOnDate } from "@/data/examSchedule";
 import { getLunarObservance } from "@/data/lunarCalendar";
 import { formatNiceDate, getDayOfWeekName } from "@/lib/dateUtils";
+import { getPushSupportInfo, PushSupportInfo } from "@/lib/notifications";
 
 interface PushPlanViewerProps {
   onSendTestNotification: () => Promise<void>;
@@ -27,6 +28,11 @@ export const PushPlanViewer: React.FC<PushPlanViewerProps> = ({
 }) => {
   const [filterMonth, setFilterMonth] = useState<"nov" | "dec">("nov");
   const [viewDate, setViewDate] = useState<string>(selectedDate || "2026-11-16");
+  const [supportInfo, setSupportInfo] = useState<PushSupportInfo | null>(null);
+
+  useEffect(() => {
+    setSupportInfo(getPushSupportInfo());
+  }, []);
 
   // Dates for November (16 to 30) & December (1 to 31)
   const novDates = Array.from({ length: 15 }, (_, i) => {
@@ -81,6 +87,19 @@ export const PushPlanViewer: React.FC<PushPlanViewerProps> = ({
         <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs font-mono text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
           <CheckCircle2 className="w-3.5 h-3.5 text-blue-500" />
           <span>{pushStatus}</span>
+        </div>
+      )}
+
+      {/* iOS PWA Standalone Helper Tip */}
+      {supportInfo?.needsHomeScreenInstall && (
+        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2.5">
+          <Smartphone className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-semibold text-amber-950 dark:text-amber-100">iPhone / iPad Web Push Setup</p>
+            <p className="text-[11px] leading-relaxed text-amber-900/90 dark:text-amber-200/90">
+              Apple requires saving this app to your Home Screen: Tap Safari&apos;s <strong>Share</strong> button (square with arrow up) ➔ <strong>&apos;Add to Home Screen&apos;</strong>, then open Check me from your Home Screen to receive notifications.
+            </p>
+          </div>
         </div>
       )}
 

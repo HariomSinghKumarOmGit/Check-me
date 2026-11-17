@@ -16,7 +16,8 @@ import {
 import { DailyTrackingRecord, StudyState } from "@/types/tracker";
 import { LUNAR_OBSERVANCES_2026, LunarObservance, getLunarObservance } from "@/data/lunarCalendar";
 import { calculateDailyScore } from "@/lib/scoring";
-import { formatDateKey, parseDateKey, formatNiceDate, getDayOfWeekName } from "@/lib/dateUtils";
+import { formatDateKey, parseDateKey, formatNiceDate, getDayOfWeekName, getDaysDiff } from "@/lib/dateUtils";
+import { getMLPlanForDay } from "@/data/syllabus";
 
 interface NotionCalendarViewProps {
   selectedDate: string;
@@ -139,6 +140,8 @@ export const NotionCalendarView: React.FC<NotionCalendarViewProps> = ({
   const selectedObservance = getLunarObservance(inspectDate);
   const activeRecord = dailyRecords[inspectDate];
   const scoreInfo = activeRecord ? calculateDailyScore(activeRecord) : null;
+  const calculatedMLDay = activeRecord?.mlDayNumber || (inspectDate >= "2026-11-17" ? Math.min(33, Math.max(1, getDaysDiff("2026-11-17", inspectDate) + 1)) : 1);
+  const inspectMLPlan = getMLPlanForDay(calculatedMLDay);
   const todayStr = formatDateKey(new Date());
 
   const handleCellClick = (dateStr: string) => {
@@ -418,6 +421,39 @@ export const NotionCalendarView: React.FC<NotionCalendarViewProps> = ({
                 <p className="mt-1 opacity-90"><strong>Significance:</strong> {selectedObservance.specialSignificance}</p>
               )}
             </div>
+          </div>
+        )}
+
+        {/* Syllabus Task & Direct Video Link for Inspected Day */}
+        {inspectMLPlan && (
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-3 text-xs">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {inspectMLPlan.title}
+                </span>
+                {inspectMLPlan.badge && (
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                    {inspectMLPlan.badge}
+                  </span>
+                )}
+                <span className="text-[10px] text-zinc-400">
+                  ({inspectMLPlan.minutes}m)
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-500 mt-0.5 line-clamp-1">{inspectMLPlan.topics}</p>
+            </div>
+            {inspectMLPlan.videoUrl && (
+              <a
+                href={inspectMLPlan.videoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold shadow-sm transition-all flex-shrink-0"
+              >
+                <ExternalLink className="w-3 h-3" />
+                <span>Watch</span>
+              </a>
+            )}
           </div>
         )}
 

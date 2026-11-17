@@ -8,22 +8,20 @@ import {
   Droplets,
   Dumbbell,
   BookOpen,
-  Clock,
   Bell,
   Sparkles,
   Info,
   Calendar,
   Flame,
-  CheckCircle2,
   Moon,
-  Sun
+  Sun,
+  ExternalLink
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
-import { getMLPlanForDay, getRustPlanForDay } from "@/data/syllabus";
+import { getMLPlanForDay, getRustPlanForDay, NUMPY_PANDAS_DAYS, TOTAL_ML_DAYS } from "@/data/syllabus";
 import { formatMinutesToHours, getDaysUntilExam, calculateDailyScore } from "@/lib/scoring";
 import { playAppleHapticChime } from "@/lib/notifications";
-import { calculateDayHalves, formatDurationHM } from "@/lib/sleepSchedule";
 import {
   formatNiceDate,
   getDayOfWeekName,
@@ -78,9 +76,6 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
   const examToday = getExamEventOnDate(record.date);
   const nextExam = getNextUpcomingExam(record.date);
   const waterBottles = record.waterBottles ?? 0;
-
-  // Day halves calculation from sleep schedule
-  const dayHalves = calculateDayHalves(record.sleepStartTime, record.sleepEndTime, record.date);
 
   // Expandable syllabus details for preparation
   const [showMLDetails, setShowMLDetails] = useState(false);
@@ -227,7 +222,14 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
 
   // Formatted labels
   const mlDurationText = mlPlan ? formatMinutesToHours(mlPlan.minutes) : "2h 45m";
-  const mlVideosText = mlPlan ? `Video ${mlPlan.startVid}-${mlPlan.endVid}` : `Day ${currentMLDay}`;
+  const mlVideosText = mlPlan
+    ? (mlPlan.phase === "foundation"
+        ? `${mlPlan.badge || "Foundation"} • Day ${currentMLDay} of ${NUMPY_PANDAS_DAYS}`
+        : `AAML • Video ${mlPlan.startVid}-${mlPlan.endVid}`)
+    : `Day ${currentMLDay}`;
+  const mlHeaderTitle = mlPlan
+    ? (mlPlan.phase === "foundation" ? mlPlan.title : `Machine Learning: ${mlPlan.title}`)
+    : `Machine Learning (${mlVideosText})`;
   const rustTitleText = rustPlan ? `Rust Systems (Day ${currentRustDay})` : "Rust Systems Practice";
   const rustSubtitleText = rustPlan ? rustPlan.summary : "Ownership, borrowing & systems programming";
 
@@ -247,59 +249,35 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
   return (
     <div className="bg-white dark:bg-[#121214] rounded-3xl p-5 sm:p-6 shadow-sm border border-zinc-200/80 dark:border-zinc-800/80 space-y-5 transition-colors">
       {/* Title Header: Day in bold and Date in small grey */}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-            {getDayOfWeekName(record.date) || "Today"}
-          </h2>
-          <p className="text-xs sm:text-sm text-zinc-400 dark:text-zinc-500 font-normal mt-0.5">
-            {formattedDate}
-          </p>
-        </div>
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-[11px] font-semibold">
-          <Clock className="w-3 h-3" />
-          <span>7:00 AM Allotment</span>
-        </div>
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+          {getDayOfWeekName(record.date) || "Today"}
+        </h2>
+        <p className="text-xs sm:text-sm text-zinc-400 dark:text-zinc-500 font-normal mt-0.5">
+          {formattedDate}
+        </p>
       </div>
 
       {/* Progress Bar & Completion Indicator */}
       <div className="bg-zinc-50/80 dark:bg-zinc-900/40 rounded-2xl p-3.5 border border-zinc-200/60 dark:border-zinc-800/60 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
-            {dailyScore.totalScore >= 100 ? (
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-            ) : (
-              <Clock className="w-3.5 h-3.5 text-blue-500" />
-            )}
-            <span>{dailyScore.totalScore} / 100 Points Allotted</span>
-            <span className="text-[11px] font-normal text-zinc-400">({completedCount} of {totalCount} done)</span>
+        <div className="flex items-center gap-3">
+          <div className="flex-1 h-2.5 bg-zinc-200/80 dark:bg-zinc-800 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                dailyScore.totalScore >= 100
+                  ? "bg-emerald-500"
+                  : dailyScore.totalScore >= 70
+                  ? "bg-blue-600"
+                  : dailyScore.totalScore > 0
+                  ? "bg-amber-500"
+                  : "bg-transparent"
+              }`}
+              style={{ width: `${Math.min(100, dailyScore.totalScore)}%` }}
+            />
+          </div>
+          <span className="font-mono text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 flex-shrink-0">
+            {dailyScore.totalScore}%
           </span>
-          <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
-              {dailyScore.label}
-            </span>
-            <span>{dailyScore.totalScore}%</span>
-          </span>
-        </div>
-
-        <div className="w-full h-2.5 bg-zinc-200/80 dark:bg-zinc-800 rounded-full overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all duration-300 ${
-              dailyScore.totalScore >= 100
-                ? "bg-emerald-500"
-                : dailyScore.totalScore >= 70
-                ? "bg-blue-600"
-                : dailyScore.totalScore > 0
-                ? "bg-amber-500"
-                : "bg-transparent"
-            }`}
-            style={{ width: `${Math.min(100, dailyScore.totalScore)}%` }}
-          />
-        </div>
-
-        <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-0.5">
-          <span>ML (30) • Rust (10) • Sit 4-6h (40) • Col (10) • Gym (6) • Water (4)</span>
-          <span className="font-medium text-zinc-500">Allotted 7 AM</span>
         </div>
 
         {isUpcoming && completedCount > 0 && (
@@ -339,13 +317,15 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               </div>
 
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                    Machine Learning ({mlVideosText})
+                    {mlHeaderTitle}
                   </h3>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                    30 pts
-                  </span>
+                  {mlPlan?.badge && (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                      {mlPlan.badge}
+                    </span>
+                  )}
                 </div>
                 <p className={`text-xs mt-0.5 font-medium break-words ${
                   record.mlCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
@@ -355,17 +335,37 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowMLDetails(!showMLDetails);
-              }}
-              title="View topics breakdown"
-              className="px-2 py-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors flex items-center gap-1 flex-shrink-0"
-            >
-              <span>{showMLDetails ? "Hide" : "Topics"}</span>
-            </button>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {mlPlan?.videoUrl && (
+                <a
+                  href={mlPlan.videoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  title={`Open ${mlPlan.title} on YouTube`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold shadow-sm transition-all"
+                >
+                  <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                  </svg>
+                  <span className="hidden sm:inline">Watch</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowMLDetails(!showMLDetails);
+                }}
+                title="View topics breakdown"
+                className="px-2 py-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors flex items-center gap-1 flex-shrink-0"
+              >
+                <span>{showMLDetails ? "Hide" : "Topics"}</span>
+              </button>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                30 pts
+              </span>
+            </div>
           </div>
 
           {/* Topics Preview / Breakdown to Prepare for Upcoming Days */}
@@ -373,11 +373,39 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             <div className={`px-4 pb-3.5 pt-0 text-xs border-t border-zinc-200/40 dark:border-zinc-800/40 mt-1 transition-all ${
               showMLDetails ? "block" : "hidden sm:block"
             }`}>
-              <div className="pt-2 text-zinc-600 dark:text-zinc-300 flex items-start gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-blue-500 mt-0.5 flex-shrink-0" />
-                <span className="break-words">
-                  <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Topics to prepare:</strong> {mlPlan.topics}
-                </span>
+              <div className="pt-2.5 space-y-2 text-zinc-600 dark:text-zinc-300">
+                <div className="flex items-start gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-blue-500 mt-0.5 flex-shrink-0" />
+                  <span className="break-words">
+                    <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Topics to prepare:</strong> {mlPlan.topics}
+                  </span>
+                </div>
+                {mlPlan.videoUrl && (
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <a
+                      href={mlPlan.videoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400 hover:underline font-medium text-[11px]"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>{mlPlan.title}</span>
+                    </a>
+                    {mlPlan.playlistUrl && (
+                      <>
+                        <span className="text-zinc-300 dark:text-zinc-700">•</span>
+                        <a
+                          href={mlPlan.playlistUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 underline text-[11px]"
+                        >
+                          {mlPlan.phase === "foundation" ? "CampusX Foundation Playlist" : "CampusX 100 Days of ML Playlist"}
+                        </a>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -410,14 +438,9 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               </div>
 
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                    {rustTitleText}
-                  </h3>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                    10 pts
-                  </span>
-                </div>
+                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                  {rustTitleText}
+                </h3>
                 <p className={`text-xs mt-0.5 font-medium break-words ${
                   record.rustCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
                 }`}>
@@ -426,17 +449,22 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowRustDetails(!showRustDetails);
-              }}
-              title="View lesson details"
-              className="px-2 py-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors flex items-center gap-1 flex-shrink-0"
-            >
-              <span>{showRustDetails ? "Hide" : "Lessons"}</span>
-            </button>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowRustDetails(!showRustDetails);
+                }}
+                title="View lesson details"
+                className="px-2 py-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors flex items-center gap-1 flex-shrink-0"
+              >
+                <span>{showRustDetails ? "Hide" : "Lessons"}</span>
+              </button>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                10 pts
+              </span>
+            </div>
           </div>
 
           {/* Rust Lessons List to Prepare for Upcoming Days */}
@@ -487,14 +515,9 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               </div>
 
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                    Sit Empty 4-6 Hours (Deep Work)
-                  </h3>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                    40 pts
-                  </span>
-                </div>
+                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                  Sit Empty 4-6 Hours (Deep Work)
+                </h3>
                 <p className={`text-xs mt-0.5 font-medium break-words ${
                   isSittingDone ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
                 }`}>
@@ -503,23 +526,28 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                onClick={() => addSittingMinutes(30)}
-                className="px-2 py-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-lg hairline-border bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
-                title="Add 30 minutes sitting"
-              >
-                +30m
-              </button>
-              <button
-                type="button"
-                onClick={() => addSittingMinutes(60)}
-                className="px-2 py-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-lg hairline-border bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
-                title="Add 1 hour sitting"
-              >
-                +1h
-              </button>
+            <div className="flex items-center gap-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => addSittingMinutes(30)}
+                  className="px-2 py-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-lg hairline-border bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
+                  title="Add 30 minutes sitting"
+                >
+                  +30m
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addSittingMinutes(60)}
+                  className="px-2 py-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-lg hairline-border bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
+                  title="Add 1 hour sitting"
+                >
+                  +1h
+                </button>
+              </div>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                40 pts
+              </span>
             </div>
           </div>
         </div>
@@ -548,19 +576,18 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                  College Studies
-                </h3>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                  10 pts
-                </span>
-              </div>
+              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                College Studies
+              </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
                 OS Notes Revision (1 Hour Target daily)
               </p>
             </div>
           </div>
+
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 flex-shrink-0">
+            10 pts
+          </span>
         </div>
 
         {/* 5. Go to Gym (6 pts) */}
@@ -587,19 +614,18 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                  Gym Workout
-                </h3>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                  6 pts
-                </span>
-              </div>
+              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                Gym Workout
+              </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
                 Upper Body &amp; Cardio Training
               </p>
             </div>
           </div>
+
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 flex-shrink-0">
+            6 pts
+          </span>
         </div>
 
         {/* 6. Drink Water (4 pts) */}
@@ -626,14 +652,9 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                  Drink Water (2 Liters)
-                </h3>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                  4 pts
-                </span>
-              </div>
+              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                Drink Water (2 Liters)
+              </h3>
               <p className={`text-xs mt-0.5 font-medium break-words ${
                 waterBottles >= 4 ? "text-emerald-600 dark:text-emerald-400" : "text-blue-600 dark:text-blue-400"
               }`}>
@@ -642,9 +663,14 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             </div>
           </div>
 
-          <span className="text-[11px] font-medium text-zinc-400 px-2 py-0.5 rounded-full bg-black/[0.03] dark:bg-white/[0.04] flex-shrink-0">
-            Tap to log +1
-          </span>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <span className="text-[11px] font-medium text-zinc-400 px-2 py-0.5 rounded-full bg-black/[0.03] dark:bg-white/[0.04]">
+              Tap to log +1
+            </span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+              4 pts
+            </span>
+          </div>
         </div>
 
         {/* 6. Reminder: Exam Schedule & Upcoming Milestones */}
@@ -810,80 +836,13 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
         </button>
       )}
 
-      {/* Night Schedule & Day Halves Summary Card */}
-      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-50/80 via-purple-50/60 to-indigo-50/80 dark:from-indigo-950/30 dark:via-purple-950/20 dark:to-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/40 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs shadow-sm">
-              🌙
-            </div>
-            <div>
-              <h4 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                <span>Night Schedule &amp; Day Halves</span>
-              </h4>
-              <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
-                {record.sleepStartTime || record.sleepEndTime
-                  ? `Slept ${dayHalves.bedtimeStr} → Woke ${dayHalves.wakeTimeStr} (${dayHalves.sleepDurationFormatted} sleep)`
-                  : `Default wake 07:00 AM • Day split into 2 × ${formatDurationHM(dayHalves.halfAwakeMinutes)} halves`}
-              </p>
-            </div>
-          </div>
-
-          {onOpenSleepTracker && (
-            <button
-              type="button"
-              onClick={onOpenSleepTracker}
-              className="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95 transition-all shadow-sm flex items-center gap-1"
-            >
-              <Moon className="w-3 h-3" />
-              <span>Record Sleep</span>
-            </button>
-          )}
-        </div>
-
-        {/* 2 Halves Visual Timeline */}
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="p-2.5 rounded-xl bg-white/80 dark:bg-black/30 border border-indigo-100 dark:border-indigo-950 space-y-0.5">
-            <div className="flex items-center justify-between text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-              <span>First Half</span>
-              <span className="flex items-center gap-0.5">
-                <Bell className="w-2.5 h-2.5 text-amber-500" />
-                <span>{dayHalves.halfTimeStr}</span>
-              </span>
-            </div>
-            <p className="font-mono text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-              {dayHalves.firstHalfWindow}
-            </p>
-            <p className="text-[10px] text-zinc-400">
-              Push notification at {dayHalves.halfTimeStr}
-            </p>
-          </div>
-
-          <div className="p-2.5 rounded-xl bg-white/80 dark:bg-black/30 border border-indigo-100 dark:border-indigo-950 space-y-0.5">
-            <div className="flex items-center justify-between text-[10px] font-bold text-purple-600 dark:text-purple-400">
-              <span>Second Half</span>
-              <span>🌙 Bedtime</span>
-            </div>
-            <p className="font-mono text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-              {dayHalves.secondHalfWindow}
-            </p>
-            <p className="text-[10px] text-zinc-400">
-              Log before going to sleep
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Logs section matching screenshot with exact Day Halves calculated */}
+      {/* Daily Notes / Half Logs Section */}
       <div className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
         {/* First Half Log */}
         <div className="space-y-1">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
               <span>First Half Log</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-900/40">
-                {dayHalves.firstHalfWindow}
-              </span>
             </label>
             {(record.firstHalfLog || record.syllabusNotes) && (
               <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5">
@@ -909,9 +868,6 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
               <span>Second Half Log</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-200/60 dark:border-purple-900/40">
-                {dayHalves.secondHalfWindow}
-              </span>
             </label>
             {(record.secondHalfLog || record.sittingNotes) && (
               <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5">

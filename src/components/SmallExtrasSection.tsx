@@ -81,9 +81,6 @@ export const SmallExtrasSection: React.FC<SmallExtrasSectionProps> = ({
                 <GraduationCap className="w-3.5 h-3.5 text-zinc-400" />
                 College Study (1h/day)
               </span>
-              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                10 pts
-              </span>
               <span className="text-[10px] font-mono text-zinc-400">
                 {collegeMinutes}m / 60m
               </span>
@@ -126,6 +123,9 @@ export const SmallExtrasSection: React.FC<SmallExtrasSectionProps> = ({
           >
             +30m
           </button>
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+            10 pts
+          </span>
         </div>
       </div>
 
@@ -151,9 +151,6 @@ export const SmallExtrasSection: React.FC<SmallExtrasSectionProps> = ({
                   <Dumbbell className="w-3.5 h-3.5 text-zinc-400" />
                   Gym Workout
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                  6 pts
-                </span>
               </div>
               <p className="text-[11px] text-zinc-500">
                 {record.gymLog?.exercise ? `${record.gymLog.exercise} logged` : "Upper body & cardio workout"}
@@ -161,13 +158,18 @@ export const SmallExtrasSection: React.FC<SmallExtrasSectionProps> = ({
             </div>
           </div>
 
-          <button
-            onClick={() => setIsGymExpanded(!isGymExpanded)}
-            className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
-          >
-            <span className="text-[11px]">{isGymExpanded ? "Close" : "Log Form"}</span>
-            {isGymExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              onClick={() => setIsGymExpanded(!isGymExpanded)}
+              className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
+            >
+              <span className="text-[11px]">{isGymExpanded ? "Close" : "Log Form"}</span>
+              {isGymExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+              6 pts
+            </span>
+          </div>
         </div>
 
         {/* Simple Gym Log Form */}
@@ -240,9 +242,6 @@ export const SmallExtrasSection: React.FC<SmallExtrasSectionProps> = ({
                 <Droplets className="w-3.5 h-3.5 text-blue-500" />
                 Drink Water (2 Liters)
               </span>
-              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                4 pts
-              </span>
               <span className="text-[10px] font-mono text-zinc-400">
                 {record.waterBottles || 0}/4 bottles
               </span>
@@ -253,17 +252,22 @@ export const SmallExtrasSection: React.FC<SmallExtrasSectionProps> = ({
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            playAppleHapticChime();
-            const cur = record.waterBottles || 0;
-            const next = cur >= 4 ? 0 : cur + 1;
-            onUpdateRecord({ waterBottles: next });
-          }}
-          className="text-[10px] font-medium px-2 py-1 rounded-lg hairline-border bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-        >
-          +1 Bottle
-        </button>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <button
+            onClick={() => {
+              playAppleHapticChime();
+              const cur = record.waterBottles || 0;
+              const next = cur >= 4 ? 0 : cur + 1;
+              onUpdateRecord({ waterBottles: next });
+            }}
+            className="text-[10px] font-medium px-2 py-1 rounded-lg hairline-border bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+          >
+            +1 Bottle
+          </button>
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+            4 pts
+          </span>
+        </div>
       </div>
     </div>
   );

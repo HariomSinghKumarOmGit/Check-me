@@ -21,21 +21,31 @@ export {
 export const LOCAL_STORAGE_KEY = "check_me_study_data_doc_v1";
 
 export function createDefaultRecord(date: string, startDateStr: string = "2026-11-16"): DailyTrackingRecord {
-  // Calculate relative day number (1 to 20) based on date diff from startDate (Today 2026-11-16 starts at Day 2)
-  let dayNum = 2;
+  // Phase 1 (15-Day NumPy + Pandas + Matplotlib + Seaborn) starts on 2026-11-17 (Day 1)
+  // Day 16-33 continues the extended AAML Machine Learning syllabus
+  let mlDayNum = 1;
+  let rustDayNum = 2;
   try {
+    if (date >= "2026-11-17") {
+      const mlDiff = getDaysDiff("2026-11-17", date);
+      mlDayNum = Math.min(33, Math.max(1, mlDiff + 1));
+    } else {
+      mlDayNum = 1;
+    }
+
     const diffDays = getDaysDiff(startDateStr, date);
-    dayNum = Math.min(20, Math.max(1, diffDays + 2));
+    rustDayNum = Math.min(20, Math.max(1, diffDays + 2));
   } catch {
-    dayNum = 2;
+    mlDayNum = 1;
+    rustDayNum = 2;
   }
 
   return {
     date,
     mlCompleted: false,
-    mlDayNumber: dayNum,
+    mlDayNumber: mlDayNum,
     rustCompleted: false,
-    rustDayNumber: dayNum,
+    rustDayNumber: rustDayNum,
     syllabusNotes: "",
     firstHalfLog: "",
     sittingMinutes: 0,

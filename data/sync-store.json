@@ -7,15 +7,18 @@
       "userAvatarLetter": "A",
       "reminderIntervalHours": 4,
       "examDate": "2026-12-16",
-      "examReminderTitle": "Prepare for DSA midterm",
+      "examReminderTitle": "Today's Exam: CM (Computational Methods)",
       "startDate": "2026-11-16",
       "incomeGoal": "₹2L",
       "syncPasscode": "TRACKER-2026",
       "weights": {
+        "ml": 30,
+        "rust": 10,
         "sitting": 40,
-        "syllabus": 40,
         "college": 10,
-        "gym": 10
+        "gym": 6,
+        "water": 4,
+        "syllabus": 40
       },
       "integrations": {
         "googleCalendar": false,
@@ -23,15 +26,19 @@
       }
     },
     "dailyRecords": {
-      "2026-11-16": {
-        "date": "2026-11-16",
+      "2026-11-17": {
+        "date": "2026-11-17",
         "mlCompleted": false,
-        "mlDayNumber": 2,
+        "mlDayNumber": 1,
         "rustCompleted": false,
-        "rustDayNumber": 2,
+        "rustDayNumber": 3,
         "syllabusNotes": "",
+        "firstHalfLog": "",
         "sittingMinutes": 0,
         "sittingNotes": "",
+        "secondHalfLog": "",
+        "firstHalfNotified": false,
+        "secondHalfNotified": false,
         "collegeMinutes": 0,
         "collegeCompleted": false,
         "collegeSkipped": false,
@@ -39,11 +46,12 @@
         "waterBottles": 0,
         "dismissedExamReminder": false,
         "customMilestones": [],
-        "updatedAt": "2026-11-16T00:00:00.000Z"
+        "updatedAt": "2026-11-16T23:25:44.544Z"
       }
     },
     "pushSubscriptions": [],
-    "lastSyncedAt": "2026-11-16T00:00:00.000Z"
+    "activeSleep": null,
+    "lastSyncedAt": "2026-11-16T23:25:47.224Z"
   },
-  "updatedAt": "2026-11-16T00:00:00.000Z"
+  "updatedAt": "2026-11-16T23:25:47.224Z"
 }

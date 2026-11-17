@@ -17,12 +17,16 @@ import {
   Dumbbell,
   Flame,
   CheckCircle2,
-  RotateCcw
+  RotateCcw,
+  Check,
+  Send,
+  Smartphone
 } from "lucide-react";
 import { AppSettings, StudyState, DailyTrackingRecord } from "@/types/tracker";
-import { registerPushSubscription, triggerComprehensiveTestPush } from "@/lib/notifications";
+import { registerPushSubscription, triggerComprehensiveTestPush, playAppleHapticChime, showBrowserNotification, getPushSupportInfo, PushSupportInfo } from "@/lib/notifications";
 import { buildWeeklyHistory, calculateStreak, getDaysUntilExam } from "@/lib/scoring";
 import { getTodayDateString, createDefaultRecord } from "@/lib/storage";
+import { calculateDayHalves, formatDurationHM } from "@/lib/sleepSchedule";
 import { CircularRing } from "@/components/CircularRing";
 import { SyllabusSection } from "@/components/SyllabusSection";
 import { SittingSection } from "@/components/SittingSection";
@@ -42,6 +46,9 @@ interface SettingsSheetProps {
   onPullSync: (passcode: string) => Promise<boolean>;
   isSyncing: boolean;
   onResetAllData?: () => void;
+  initialTab?: "calendar" | "push" | "details" | "tweaks";
+  onStartSleep?: () => void;
+  onStopSleepAndStartDay?: () => void;
 }
 
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({
@@ -55,13 +62,34 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onManualSync,
   onPullSync,
   isSyncing,
-  onResetAllData
+  onResetAllData,
+  initialTab,
+  onStartSleep,
+  onStopSleepAndStartDay
 }) => {
   const { settings, dailyRecords } = state;
-  const [activeTab, setActiveTab] = useState<"calendar" | "push" | "details" | "tweaks">("calendar");
+  const [activeTab, setActiveTab] = useState<"calendar" | "push" | "details" | "tweaks">(initialTab || "tweaks");
   const [pushStatus, setPushStatus] = useState<string>("");
   const [pullCode, setPullCode] = useState(settings.syncPasscode || "");
   const [isSendingTestPush, setIsSendingTestPush] = useState(false);
+  const [supportInfo, setSupportInfo] = useState<PushSupportInfo | null>(null);
+
+  React.useEffect(() => {
+    setSupportInfo(getPushSupportInfo());
+  }, []);
+
+  // Manual sleep timing state
+  const [manualBedtime, setManualBedtime] = useState("23:30");
+  const [manualWakeTime, setManualWakeTime] = useState("07:00");
+  const [sleepTestStatus, setSleepTestStatus] = useState<string>("");
+  const [isTestingSleepPush, setIsTestingSleepPush] = useState(false);
+
+  // Sync active tab if initialTab changes when opening
+  React.useEffect(() => {
+    if (isOpen && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   const handleSendTestPush = async () => {
     setIsSendingTestPush(true);
@@ -106,6 +134,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     const res = await registerPushSubscription(settings.syncPasscode);
     if (res.success) {
       setPushStatus("Push notifications enabled!");
+      setSupportInfo(getPushSupportInfo());
     } else {
       setPushStatus(`Error: ${res.error || "Failed to enable"}`);
     }
@@ -121,6 +150,51 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
   const handleRestoreReminder = () => {
     onUpdateRecord({ dismissedExamReminder: false });
+  };
+
+  const isSleeping = Boolean(state.activeSleep?.isSleeping);
+  const sleepStart = currentRecord.sleepStartTime || (state.activeSleep?.startedAt ? state.activeSleep.startedAt : undefined);
+  const sleepEnd = currentRecord.sleepEndTime;
+  const sleepCalc = calculateDayHalves(sleepStart, sleepEnd, selectedDate);
+
+  const handleSaveSleepSchedule = () => {
+    playAppleHapticChime();
+    const [by, bm, bd] = selectedDate.split("-").map(Number);
+    const [bH, bM] = manualBedtime.split(":").map(Number);
+    const [wH, wM] = manualWakeTime.split(":").map(Number);
+
+    const bedDate = new Date(by, bm - 1, bd - 1, bH, bM, 0);
+    const wakeDate = new Date(by, bm - 1, bd, wH, wM, 0);
+
+    const diffMins = Math.round((wakeDate.getTime() - bedDate.getTime()) / (60 * 1000));
+    const calc = calculateDayHalves(bedDate.toISOString(), wakeDate.toISOString(), selectedDate);
+
+    onUpdateRecord({
+      sleepStartTime: bedDate.toISOString(),
+      sleepEndTime: wakeDate.toISOString(),
+      sleepDurationMinutes: diffMins,
+      halfTime: calc.halfTimeStr
+    });
+    setSleepTestStatus("Schedule saved! Notification set.");
+    setTimeout(() => setSleepTestStatus(""), 3000);
+  };
+
+  const handleTestMiddayNotification = async () => {
+    setIsTestingSleepPush(true);
+    setSleepTestStatus("Sending notification...");
+    try {
+      playAppleHapticChime();
+      showBrowserNotification("📝 Daily Midday Check-in", {
+        body: "Time for your midday review! Tap to log your morning accomplishments.",
+        tag: "midday-review"
+      });
+      const res = await triggerComprehensiveTestPush(settings.syncPasscode);
+      setSleepTestStatus(res.message);
+    } catch (err) {
+      setSleepTestStatus("Notice: " + String(err));
+    } finally {
+      setIsTestingSleepPush(false);
+    }
   };
 
   return (
@@ -340,6 +414,133 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
           ) : (
             <>
               {/* TWEAKS & SETTINGS TAB */}
+              {/* Night Schedule & Sleep Tracker Feature */}
+              <div className="p-4 rounded-2xl border border-indigo-200/80 dark:border-indigo-900/50 bg-gradient-to-br from-indigo-50/50 via-purple-50/20 to-indigo-50/50 dark:from-indigo-950/20 dark:via-purple-950/10 dark:to-indigo-950/20 space-y-3.5">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-sm shadow-sm">
+                      🌙
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                        <span>Night Schedule &amp; Sleep Tracker</span>
+                        {isSleeping && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 animate-pulse">
+                            ● Sleeping
+                          </span>
+                        )}
+                      </h3>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {currentRecord.sleepStartTime || currentRecord.sleepEndTime
+                          ? `Slept ${sleepCalc.bedtimeStr} → Woke ${sleepCalc.wakeTimeStr} (${sleepCalc.sleepDurationFormatted} sleep)`
+                          : `Default wake 07:00 AM • Midday notification at ~${sleepCalc.halfTimeStr}`}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Quick Action Button: Start Sleep / Woke Up */}
+                  {isSleeping ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playAppleHapticChime();
+                        onStopSleepAndStartDay?.();
+                      }}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-zinc-950 flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                    >
+                      <Sun className="w-3.5 h-3.5 text-zinc-950" />
+                      <span>Woke Up</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playAppleHapticChime();
+                        onStartSleep?.();
+                      }}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                    >
+                      <Moon className="w-3.5 h-3.5 text-white" />
+                      <span>Start Sleep</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Bedtime & Wake Time Adjustments */}
+                <div className="p-3 rounded-xl bg-white/70 dark:bg-zinc-900/60 border border-indigo-100 dark:border-indigo-950/60 space-y-2.5">
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
+                        Bedtime (Sleep Start)
+                      </label>
+                      <input
+                        type="time"
+                        value={manualBedtime}
+                        onChange={(e) => setManualBedtime(e.target.value)}
+                        className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:ring-1 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
+                        Wake Time (Start Day)
+                      </label>
+                      <input
+                        type="time"
+                        value={manualWakeTime}
+                        onChange={(e) => setManualWakeTime(e.target.value)}
+                        className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:ring-1 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSaveSleepSchedule}
+                    className="w-full py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Save Sleep Schedule</span>
+                  </button>
+                </div>
+
+                {/* Midday Review Notification Card (Replacing 1st half / 2nd half schedule) */}
+                <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-900/40 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <Bell className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                      <span className="font-bold text-zinc-800 dark:text-zinc-200">
+                        Midday Review Notification
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-semibold">
+                      Around ~{sleepCalc.halfTimeStr}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                    You will automatically receive a notification at midday (~{sleepCalc.halfTimeStr}) to review your goals and log your progress.
+                  </p>
+
+                  <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleTestMiddayNotification}
+                      disabled={isTestingSleepPush}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-medium text-[11px] hover:bg-indigo-700 transition-colors flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>{isTestingSleepPush ? "Sending..." : "Test Notification"}</span>
+                    </button>
+
+                    {sleepTestStatus && (
+                      <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-mono truncate max-w-[200px]">
+                        {sleepTestStatus}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               {/* Exam & Daily Reminder Settings */}
               <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
                 <div className="flex items-center justify-between">
@@ -529,8 +730,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                      4-Hour Reminder Notifications
+                    <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                      <span>4-Hour Reminder Notifications</span>
+                      {supportInfo?.permission === "granted" && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-semibold">
+                          Active
+                        </span>
+                      )}
                     </h3>
                     <p className="text-[11px] text-zinc-500">
                       Sends alerts to phone/desktop every 4 hours
@@ -541,9 +747,19 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     onClick={handleEnablePush}
                     className="text-xs px-3 py-1.5 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
                   >
-                    Enable Push
+                    {supportInfo?.permission === "granted" ? "Re-sync Push" : "Enable Push"}
                   </button>
                 </div>
+
+                {supportInfo?.needsHomeScreenInstall && (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                    <Smartphone className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                    <div>
+                      <strong>iPhone Setup</strong>: Apple requires saving to Home Screen. Tap <strong>Share</strong> ➔ <strong>&apos;Add to Home Screen&apos;</strong>, then open Check me from your Home Screen to enable push notifications.
+                    </div>
+                  </div>
+                )}
+
                 {pushStatus && (
                   <p className="text-[11px] font-mono text-zinc-500">{pushStatus}</p>
                 )}

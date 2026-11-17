@@ -1,6 +1,11 @@
+// Mobile & Desktop Push Notification and Audio/Haptic Chime Engine
+
+const FALLBACK_VAPID_PUBLIC = "BP3t5ZGFmKN4n4GyOAsKQ5rv2lBTUJ3_WxrXzIwDoJoaTYtoBacuRiS2k0uhunC5wW-CV6BV3XNseVH3GLOEnjQ";
+
 export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding)
+  const cleanKey = base64String.trim().replace(/['"]/g, "");
+  const padding = "=".repeat((4 - (cleanKey.length % 4)) % 4);
+  const base64 = (cleanKey + padding)
     .replace(/-/g, "+")
     .replace(/_/g, "/");
 
@@ -14,16 +19,130 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuf
   return outputArray;
 }
 
+export function arrayBufferToBase64(buffer: ArrayBuffer | null): string {
+  if (!buffer) return "";
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return window.btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+export function isIOSDevice(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  return (
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
+export function isStandalonePWA(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}
+
+export interface PushSupportInfo {
+  supported: boolean;
+  isIOS: boolean;
+  isStandalone: boolean;
+  needsHomeScreenInstall: boolean;
+  permission: NotificationPermission | "unsupported";
+  message?: string;
+}
+
+export function getPushSupportInfo(): PushSupportInfo {
+  if (typeof window === "undefined") {
+    return {
+      supported: false,
+      isIOS: false,
+      isStandalone: false,
+      needsHomeScreenInstall: false,
+      permission: "unsupported"
+    };
+  }
+
+  const isIOS = isIOSDevice();
+  const isStandalone = isStandalonePWA();
+  const hasSW = "serviceWorker" in navigator;
+  const hasNotification = "Notification" in window;
+
+  // iOS Safari requires Add to Home Screen to support Web Push
+  if (isIOS && !isStandalone) {
+    return {
+      supported: false,
+      isIOS: true,
+      isStandalone: false,
+      needsHomeScreenInstall: true,
+      permission: hasNotification ? Notification.permission : "unsupported",
+      message: "iOS requires adding Check me to your Home Screen to enable push notifications (Share ➔ Add to Home Screen)."
+    };
+  }
+
+  if (!hasSW) {
+    return {
+      supported: false,
+      isIOS,
+      isStandalone,
+      needsHomeScreenInstall: false,
+      permission: "unsupported",
+      message: "Service Workers are not supported in this browser."
+    };
+  }
+
+  if (!hasNotification && !("PushManager" in window)) {
+    return {
+      supported: false,
+      isIOS,
+      isStandalone,
+      needsHomeScreenInstall: false,
+      permission: "unsupported",
+      message: "Web notifications are not supported in this browser."
+    };
+  }
+
+  const permission = hasNotification ? Notification.permission : "default";
+
+  return {
+    supported: true,
+    isIOS,
+    isStandalone,
+    needsHomeScreenInstall: false,
+    permission,
+    message: permission === "denied"
+      ? "Notifications are blocked. Please allow notifications in device or browser settings."
+      : undefined
+  };
+}
+
 export async function requestNotificationPermission(): Promise<boolean> {
   if (typeof window === "undefined" || !("Notification" in window)) {
     return false;
   }
   if (Notification.permission === "granted") return true;
-  if (Notification.permission !== "denied") {
-    const res = await Notification.requestPermission();
-    return res === "granted";
+  if (Notification.permission === "denied") return false;
+
+  try {
+    // Handle both Promise and callback implementations across mobile WebKit/Blink
+    let result: NotificationPermission | undefined;
+    const promise = Notification.requestPermission((res) => {
+      if (!result) result = res;
+    });
+
+    if (promise && typeof (promise as Promise<NotificationPermission>).then === "function") {
+      result = await promise;
+    }
+    return result === "granted";
+  } catch (err) {
+    console.warn("requestNotificationPermission error:", err);
+    return false;
   }
-  return false;
 }
 
 export async function showBrowserNotification(
@@ -33,6 +152,7 @@ export async function showBrowserNotification(
   if (typeof window === "undefined" || !("Notification" in window)) {
     return false;
   }
+
   if (Notification.permission !== "granted") {
     const granted = await requestNotificationPermission();
     if (!granted) return false;
@@ -41,29 +161,43 @@ export async function showBrowserNotification(
   try {
     playAppleHapticChime();
 
-    // Prefer service worker showNotification for standard PWA / Mobile
+    // Prefer service worker showNotification for mobile (Chrome on Android throws if new Notification() is called)
     if ("serviceWorker" in navigator) {
-      let reg = await navigator.serviceWorker.getRegistration();
-      if (!reg) {
-        reg = await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-      }
-      const readyReg = await navigator.serviceWorker.ready.catch(() => null);
-      if (readyReg) {
-        await readyReg.showNotification(title, {
-          icon: "/icons/icon-192.png",
-          badge: "/icons/icon-192.png",
-          ...options
-        });
-        return true;
+      try {
+        let reg = await navigator.serviceWorker.getRegistration();
+        if (!reg) {
+          reg = await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+        }
+        const readyReg = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise<ServiceWorkerRegistration | null>((resolve) => setTimeout(() => resolve(null), 1500))
+        ]);
+
+        if (readyReg) {
+          const swOptions: NotificationOptions = {
+            icon: "/icons/icon-192.png",
+            badge: "/icons/icon-192.png",
+            ...options
+          };
+          await readyReg.showNotification(title, swOptions);
+          return true;
+        }
+      } catch (swErr) {
+        console.warn("ServiceWorker showNotification failed, trying fallback:", swErr);
       }
     }
 
-    // Direct Notification fallback
-    new Notification(title, {
-      icon: "/icons/icon-192.png",
-      ...options
-    });
-    return true;
+    // Direct Notification fallback (Safe try-catch for desktop / non-Android environments)
+    try {
+      new Notification(title, {
+        icon: "/icons/icon-192.png",
+        ...options
+      });
+      return true;
+    } catch {
+      // Android Chrome will throw "Illegal constructor" here - handled gracefully
+      return false;
+    }
   } catch (err) {
     console.warn("showBrowserNotification error:", err);
     return false;
@@ -72,36 +206,65 @@ export async function showBrowserNotification(
 
 export async function registerPushSubscription(
   passcode: string
-): Promise<{ success: boolean; subscription?: PushSubscription; error?: string }> {
-  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+): Promise<{ success: boolean; subscription?: PushSubscription; error?: string; isIOSSetupNeeded?: boolean }> {
+  if (typeof window === "undefined") {
+    return { success: false, error: "Not running in browser environment." };
+  }
+
+  const support = getPushSupportInfo();
+  if (support.needsHomeScreenInstall) {
+    return {
+      success: false,
+      isIOSSetupNeeded: true,
+      error: "On iPhone/iPad, please add Check me to your Home Screen (Share ➔ Add to Home Screen) and open it from there to enable push notifications."
+    };
+  }
+
+  if (!("serviceWorker" in navigator)) {
     return { success: false, error: "Push notifications are not supported by this browser." };
   }
 
   try {
+    // 1. Request permission immediately in the user gesture context
     const permissionGranted = await requestNotificationPermission();
     if (!permissionGranted) {
-      return { success: false, error: "Notification permission was denied. Please allow notifications in browser settings." };
+      return {
+        success: false,
+        error: "Notification permission was denied. Please allow notifications in device or browser settings."
+      };
     }
 
-    // Ensure SW is registered
+    // 2. Ensure Service Worker is registered
     let reg = await navigator.serviceWorker.getRegistration();
     if (!reg) {
       reg = await navigator.serviceWorker.register("/sw.js");
     }
-    const activeReg = await navigator.serviceWorker.ready;
 
-    if (!("PushManager" in window) || !activeReg.pushManager) {
-      // Non-push browser, but local notifications will work
-      return { success: true };
+    const activeReg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<ServiceWorkerRegistration | null>((resolve) => setTimeout(() => resolve(null), 2500))
+    ]);
+
+    if (!activeReg || !("pushManager" in activeReg)) {
+      return { success: false, error: "PushManager is not available in your browser." };
     }
 
     let subscription = await activeReg.pushManager.getSubscription();
 
     if (!subscription) {
-      // Fetch public VAPID key from backend
-      const res = await fetch("/api/push/subscribe");
-      const data = await res.json();
-      const vapidKey = data.publicKey;
+      // Use client-available VAPID key to avoid an async network round-trip that cancels user gesture on iOS
+      let vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || FALLBACK_VAPID_PUBLIC;
+
+      // Fallback if needed
+      if (!vapidKey) {
+        try {
+          const res = await fetch("/api/push/subscribe");
+          const data = await res.json();
+          vapidKey = data.publicKey;
+        } catch {
+          // ignore
+        }
+      }
 
       if (!vapidKey) {
         return { success: false, error: "Missing public VAPID key from server." };
@@ -113,14 +276,35 @@ export async function registerPushSubscription(
       });
     }
 
+    // Safely extract subscription payload with fallbacks for mobile WebView/iOS quirks
+    const subJson = subscription.toJSON ? subscription.toJSON() : ({} as Record<string, unknown>);
+    let p256dh = (subJson.keys as { p256dh?: string })?.p256dh;
+    let auth = (subJson.keys as { auth?: string })?.auth;
+
+    if (!p256dh && "getKey" in subscription) {
+      p256dh = arrayBufferToBase64(subscription.getKey("p256dh"));
+    }
+    if (!auth && "getKey" in subscription) {
+      auth = arrayBufferToBase64(subscription.getKey("auth"));
+    }
+
+    const cleanSubscription = {
+      endpoint: subscription.endpoint,
+      expirationTime: subscription.expirationTime || null,
+      keys: {
+        p256dh: p256dh || "",
+        auth: auth || ""
+      }
+    };
+
     // Send subscription to server
     const saveRes = await fetch("/api/push/subscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-sync-passcode": passcode
+        "x-sync-passcode": passcode || ""
       },
-      body: JSON.stringify({ subscription })
+      body: JSON.stringify({ subscription: cleanSubscription })
     });
 
     const saveData = await saveRes.json();
@@ -128,68 +312,103 @@ export async function registerPushSubscription(
       return { success: true, subscription };
     }
     return { success: false, error: saveData.error || "Failed to save push subscription on server" };
-  } catch (err) {
-    return { success: false, error: String(err) };
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    console.error("registerPushSubscription error:", err);
+    return { success: false, error: errorMsg };
   }
 }
 
-/**
- * Robust test notification trigger:
- * 1. Checks/Requests permission
- * 2. Registers subscription with backend
- * 3. Dispatches server Web Push
- * 4. Also dispatches local browser notification immediately for instant visual feedback
- */
 export async function triggerComprehensiveTestPush(
   passcode: string
-): Promise<{ success: boolean; message: string }> {
-  // 1. Request permission
-  const granted = await requestNotificationPermission();
-  if (!granted) {
+): Promise<{ success: boolean; message: string; isIOSSetupNeeded?: boolean }> {
+  const support = getPushSupportInfo();
+  if (support.needsHomeScreenInstall) {
     return {
       success: false,
-      message: "Notification permission denied. Please allow notifications in browser site settings."
+      isIOSSetupNeeded: true,
+      message: "On iPhone/iPad, please add Check me to your Home Screen first (Share ➔ Add to Home Screen) and open it from there."
     };
   }
 
-  // 2. Register subscription
+  // 1. Request permission & register subscription
   const regResult = await registerPushSubscription(passcode);
-  let serverSent = 0;
+  if (!regResult.success) {
+    return {
+      success: false,
+      isIOSSetupNeeded: regResult.isIOSSetupNeeded,
+      message: regResult.error || "Failed to register notifications."
+    };
+  }
 
-  // 3. Trigger server push with current subscription payload
+  let serverSent = 0;
+  let serverError: string | null = null;
+
+  // 2. Trigger server push with current subscription payload
   try {
+    const subObj = regResult.subscription;
+    let subPayload = undefined;
+    if (subObj) {
+      const subJson = subObj.toJSON ? subObj.toJSON() : ({} as Record<string, unknown>);
+      let p256dh = (subJson.keys as { p256dh?: string })?.p256dh;
+      let auth = (subJson.keys as { auth?: string })?.auth;
+      if (!p256dh && "getKey" in subObj) {
+        p256dh = arrayBufferToBase64(subObj.getKey("p256dh"));
+      }
+      if (!auth && "getKey" in subObj) {
+        auth = arrayBufferToBase64(subObj.getKey("auth"));
+      }
+      subPayload = {
+        endpoint: subObj.endpoint,
+        keys: { p256dh: p256dh || "", auth: auth || "" }
+      };
+    }
+
     const res = await fetch("/api/push/test", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subscription: regResult.subscription ? {
-          endpoint: regResult.subscription.endpoint,
-          keys: {
-            p256dh: regResult.subscription.toJSON().keys?.p256dh,
-            auth: regResult.subscription.toJSON().keys?.auth
-          }
-        } : undefined
-      })
+      body: JSON.stringify({ subscription: subPayload })
     });
     const data = await res.json();
     if (res.ok && data.success) {
-      serverSent = data.sent || 1;
+      serverSent = data.sent || 0;
+    } else {
+      serverError = data.error || null;
     }
   } catch (err) {
     console.warn("Server push call failed:", err);
   }
 
-  // 4. Always show immediate local notification so user gets instant confirmation
-  await showBrowserNotification("⚡ Check me Notification Active", {
-    body: "Apple-like push notifications are verified and active on this device!",
+  // 3. Trigger immediate local notification for instant visual/sound feedback on active device
+  const localShown = await showBrowserNotification("⚡ Check me Notification Active", {
+    body: "Apple-like push reminders are verified and active on your mobile device!",
     tag: "test-push-alert"
   });
 
+  if (serverSent > 0) {
+    return {
+      success: true,
+      message: `Push delivered to ${serverSent} device(s)!`
+    };
+  }
+
+  if (localShown) {
+    return {
+      success: true,
+      message: "Local notification verified! Device is ready for scheduled alerts."
+    };
+  }
+
+  if (serverError) {
+    return {
+      success: false,
+      message: `Push alert failed: ${serverError}`
+    };
+  }
+
   return {
     success: true,
-    message: serverSent > 0
-      ? `Push delivered to ${serverSent} device(s) & local notification triggered!`
-      : "Local notification delivered successfully on this device!"
+    message: "Notification setup complete!"
   };
 }
 

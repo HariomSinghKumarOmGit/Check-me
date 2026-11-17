@@ -163,7 +163,11 @@ export async function sendWebPushToSubscriptions(
             auth: sub.keys.auth
           }
         },
-        payload
+        payload,
+        {
+          TTL: 86400,
+          urgency: "high"
+        }
       );
       sent++;
     } catch (err: unknown) {

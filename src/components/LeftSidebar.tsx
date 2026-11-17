@@ -128,12 +128,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
         {/* Quick Links: Night Schedule, Notion Lunar Calendar & Exam Datesheet */}
         <div className="p-3 border-b border-zinc-100 dark:border-zinc-800 space-y-2">
-          {/* Night Schedule & Day Halves Shortcut */}
+          {/* Night Schedule & Sleep Tracker Shortcut */}
           <button
             type="button"
             onClick={() => {
               onClose();
-              onOpenSleepTracker();
+              onOpenSettings();
             }}
             className="w-full flex items-center justify-between p-2.5 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/10 hover:from-indigo-500/15 hover:to-purple-500/15 border border-indigo-200/70 dark:border-indigo-900/40 text-left transition-all active:scale-[0.99] group shadow-sm"
           >
@@ -143,11 +143,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
               <div>
                 <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1">
-                  <span>Night Schedule &amp; Day Halves</span>
+                  <span>Night Schedule &amp; Sleep Tracker</span>
                   {isSleeping && <span className="text-[10px] text-amber-500 font-bold">● Active</span>}
                 </p>
                 <p className="text-[10px] text-indigo-700 dark:text-indigo-300 font-medium">
-                  {isSleeping ? "Currently Sleeping • Tap to wake up" : "Record sleep & divide day into halves"}
+                  {isSleeping ? "Currently Sleeping • Tap to wake up" : "Record sleep & manage midday review in Settings"}
                 </p>
               </div>
             </div>

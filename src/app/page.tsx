@@ -216,9 +216,9 @@ export default function Home() {
 
       const calc = calculateDayHalves(rec.sleepStartTime, rec.sleepEndTime, today);
       if (calc.isPastHalfTime && !(rec.firstHalfLog || rec.syllabusNotes)) {
-        showBrowserNotification("📝 Time to log your First Half!", {
-          body: `Your First Half has concluded (${calc.firstHalfWindow}). Tap to log your morning progress!`,
-          tag: "first-half-reminder"
+        showBrowserNotification("📝 Daily Midday Check-in", {
+          body: "Time for your midday review! Tap to log your accomplishments.",
+          tag: "midday-reminder"
         });
         handleUpdateRecord({ firstHalfNotified: true });
       }
@@ -354,6 +354,8 @@ export default function Home() {
         }}
         isSyncing={isSyncing}
         onResetAllData={handleResetAllToZero}
+        onStartSleep={handleStartSleep}
+        onStopSleepAndStartDay={handleStopSleepAndStartDay}
       />
 
       {/* 4. Full Exam Datesheet & Calendar Modal */}

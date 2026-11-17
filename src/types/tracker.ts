@@ -1,9 +1,15 @@
 export interface MLDayPlan {
   day: number;
+  title: string;
   startVid: number;
   endVid: number;
   minutes: number;
   topics: string;
+  videoUrl?: string;
+  playlistUrl?: string;
+  phase: "foundation" | "ml_core";
+  badge?: string;
+  notes?: string;
 }
 
 export interface RustLesson {

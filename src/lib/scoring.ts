@@ -192,14 +192,19 @@ export function buildWeeklyHistory(
       const dayDate = parseDateKey(dateStr);
 
       const diffDays = getDaysDiff(startDateStr, dateStr);
-      const calculatedDayNum = Math.min(20, Math.max(1, diffDays + 2));
+      let calculatedMLDay = 1;
+      if (dateStr >= "2026-11-17") {
+        const mlDiff = getDaysDiff("2026-11-17", dateStr);
+        calculatedMLDay = Math.min(33, Math.max(1, mlDiff + 1));
+      }
+      const calculatedRustDay = Math.min(20, Math.max(1, diffDays + 2));
 
       const record = records[dateStr] || {
         date: dateStr,
         mlCompleted: false,
-        mlDayNumber: calculatedDayNum,
+        mlDayNumber: calculatedMLDay,
         rustCompleted: false,
-        rustDayNumber: calculatedDayNum,
+        rustDayNumber: calculatedRustDay,
         syllabusNotes: "",
         sittingMinutes: 0,
         sittingNotes: "",

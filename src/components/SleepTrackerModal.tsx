@@ -166,7 +166,7 @@ export const SleepTrackerModal: React.FC<SleepTrackerModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5">
-                <span>Night Schedule &amp; Day Halves</span>
+                <span>Night Schedule &amp; Sleep Tracker</span>
               </h2>
               <p className="text-[10px] text-zinc-400 font-mono">
                 {currentTimeStr || "Sleep Tracking"}
@@ -277,55 +277,25 @@ export const SleepTrackerModal: React.FC<SleepTrackerModalProps> = ({
             </div>
           )}
 
-          {/* Day Halves Schedule Breakdown Card */}
-          <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+          {/* Midday Notification Alert Info Card (No 1st half / 2nd half time boxes) */}
+          <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2.5">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Your Day Halves Calculation</span>
+                <Bell className="w-3.5 h-3.5 text-amber-400" />
+                <span>Midday Review Notification</span>
               </h4>
-              <span className="text-[10px] font-mono text-zinc-400">
-                24h Waking Ratio
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-semibold">
+                Scheduled at {dayHalves.halfTimeStr}
               </span>
             </div>
 
-            {/* Timeline Breakdown */}
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {/* 1st Half Box */}
-              <div className="p-3 rounded-xl bg-indigo-950/40 border border-indigo-800/40 space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-bold text-indigo-300">
-                  <span>First Half</span>
-                  <span className="text-[10px] text-indigo-400">Morning</span>
-                </div>
-                <p className="text-sm font-mono font-bold text-white">
-                  {dayHalves.firstHalfWindow}
-                </p>
-                <div className="flex items-center gap-1 text-[10px] text-zinc-400 pt-0.5">
-                  <Bell className="w-3 h-3 text-amber-400" />
-                  <span>Push Alert at {dayHalves.halfTimeStr}</span>
-                </div>
-              </div>
+            <p className="text-xs text-zinc-300/80 leading-relaxed">
+              You will automatically receive a notification at {dayHalves.halfTimeStr} to review your progress and log your accomplishments.
+            </p>
 
-              {/* 2nd Half Box */}
-              <div className="p-3 rounded-xl bg-purple-950/40 border border-purple-800/40 space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-bold text-purple-300">
-                  <span>Second Half</span>
-                  <span className="text-[10px] text-purple-400">Afternoon/Night</span>
-                </div>
-                <p className="text-sm font-mono font-bold text-white">
-                  {dayHalves.secondHalfWindow}
-                </p>
-                <div className="flex items-center gap-1 text-[10px] text-zinc-400 pt-0.5">
-                  <Moon className="w-3 h-3 text-indigo-400" />
-                  <span>Log before sleep</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Details Footer */}
             <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-zinc-400">
               <span>Sleep: {dayHalves.sleepDurationFormatted}</span>
-              <span>Waking: {dayHalves.awakeDurationFormatted} (2 × {formatDurationHM(dayHalves.halfAwakeMinutes)})</span>
+              <span>Waking span: {dayHalves.awakeDurationFormatted}</span>
             </div>
           </div>
 
@@ -372,7 +342,7 @@ export const SleepTrackerModal: React.FC<SleepTrackerModalProps> = ({
                   onClick={handleSaveManualTimes}
                   className="w-full py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors"
                 >
-                  Apply &amp; Recalculate Day Halves
+                  Save Sleep Schedule
                 </button>
               </div>
             )}
