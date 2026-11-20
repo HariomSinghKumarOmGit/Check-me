@@ -86,8 +86,11 @@ Built directly into the app with one-click export for **Google Calendar**, **App
 - **19 Nov**: DS (Data Structures)
 - **20 Nov**: DLCD (Digital Logic & Circuit Design)
 
-### 🔬 Practical & Lab Examinations
-- **26 Nov – 02 Dec**: Full week of practical and laboratory examinations.
+### 🔬 Practical & Lab Examinations (2nd Shift: 1:30 PM – 4:30 PM)
+- **26 Nov (Thu)**: ES 251 — Computational Methods Lab (CM Lab) • *Dr. Jaya Bhadauria*
+- **30 Nov (Mon)**: CIC 255 — Data Structures Lab (DS Lab) • *Ms. Gunjan Sethi*
+- **02 Dec (Wed)**: CIC 257 — Object Oriented Programming using C++ Lab (OOPS Lab) • *Ms. Pooja Dahiya*
+- **04 Dec (Fri)**: ECC 253 — Digital Logic and Computer Design Lab (DLCD Lab) • *Dr. Purnima Bhardwaj*
 
 ### 🏖️ College Holidays
 - **05 Dec onwards**: College holidays and final preparation leave.
@@ -101,18 +104,30 @@ Built directly into the app with one-click export for **Google Calendar**, **App
 
 ---
 
-## ⏰ Reminders & Web Push (Works Even When App is Closed)
+## ⏰ Independent Push Notifications (Works Even When App is Closed)
 
-- Web Push notifications (service worker + VAPID) deliver alerts every 4 hours around the clock.
-- Notifications dynamically check both **upcoming exams** and **lagging daily study tasks**:
-  > *"🚨 TODAY'S EXAM: CM (Computational Methods)! • Track A Day 1 pending • 4h sitting left"*
-- Triggered by a scheduled **GitHub Actions cron** calling the protected `/api/reminders/trigger` route.
+Check me delivers notifications independently to your phone and laptop even when the app is completely closed:
+
+### 1. Four Mandatory Daily Checkpoints (Dispatched Automatically)
+Regardless of whether you opened the app or logged anything today, 4 mandatory push notifications are scheduled:
+1. **🌅 07:00 AM IST**: Morning Points Allotment (100 Pts) • Exam/lunar focus, ML, Rust, Sitting 4-6h, College 1h, Gym, Water breakdown.
+2. **⚡ 12:30 PM IST**: Midday Check-in & First Half Review • ML progress, 4-6h sitting baseline, first-half logging prompt.
+3. **📚 05:30 PM IST**: Evening College 1h Study & Sitting Target • Mandatory unit formula & deep work sitting hours remaining.
+4. **🌙 09:00 PM IST**: Night Wrap-up & Streak Defense • Second half log prompt, 100-pt score tally, streak protection before sleep.
+
+### 2. Dynamic 4-Hour Post-Wake Calculator ("on it calculato")
+In addition to the 4 mandatory fixed checkpoints, the wake calculator evaluates your exact wake schedule and pushes alerts every 4 hours (4h, 8h, 12h) listing unfinished tasks (ML videos, exact sitting hours left, college study).
+
+### 3. Independent Cloud Dispatchers
+- **GitHub Actions Cron** (`.github/workflows/reminders.yml`): Runs in the cloud at 7:00 AM, 12:30 PM, 5:30 PM, 9:00 PM IST and hourly.
+- **Vercel Cron** (`vercel.json`): Daily trigger hook directly on serverless infrastructure.
+- **Service Worker** (`public/sw.js`): Receives Web Push in the background and displays system notifications with vibration and sound.
 
 ### Enabling Push on iPhone (iOS 16.4+)
 1. Open your deployed URL in **Safari** on iPhone.
-2. Tap the **Share** button in Safari and choose **"Add to Home Screen"**.
-3. Launch the app from your iPhone Home Screen.
-4. Tap the **gear icon (Settings)** → tap **"Enable Device Push"**.
+2. Tap the **Share** button (square with arrow up) ➔ **"Add to Home Screen"**.
+3. Open Check me from your **Home Screen**.
+4. Tap **Enable** on the top banner or in **Settings** → **"Enable Push"**. All alerts will now arrive on your phone lock screen!
 
 ---
 

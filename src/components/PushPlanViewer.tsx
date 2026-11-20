@@ -1,13 +1,33 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Bell, Calendar, Sparkles, Send, CheckCircle2, ChevronRight, Clock, BookOpen, AlertCircle, Smartphone } from "lucide-react";
-import { generateDailyNotification } from "@/data/pushNotificationsPlan";
+import {
+  Bell,
+  Sparkles,
+  Send,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  Smartphone,
+  Check,
+  Calculator
+} from "lucide-react";
+import {
+  generateDailyNotification,
+  getMandatorySlotNotification,
+  MANDATORY_PUSH_SLOTS,
+  MandatoryPushSlot
+} from "@/data/pushNotificationsPlan";
 import { getCollegePlanForDate } from "@/data/collegeStudyPlan";
 import { getExamEventOnDate } from "@/data/examSchedule";
 import { getLunarObservance } from "@/data/lunarCalendar";
 import { formatNiceDate, getDayOfWeekName } from "@/lib/dateUtils";
-import { getPushSupportInfo, PushSupportInfo } from "@/lib/notifications";
+import {
+  getPushSupportInfo,
+  PushSupportInfo,
+  triggerMandatorySlotTestPush,
+  playAppleHapticChime
+} from "@/lib/notifications";
 
 interface PushPlanViewerProps {
   onSendTestNotification: () => Promise<void>;
@@ -16,6 +36,7 @@ interface PushPlanViewerProps {
   selectedDate: string;
   onSelectDate: (date: string) => void;
   onNavigateToTrackerDate?: (date: string) => void;
+  syncPasscode?: string;
 }
 
 export const PushPlanViewer: React.FC<PushPlanViewerProps> = ({
@@ -24,11 +45,14 @@ export const PushPlanViewer: React.FC<PushPlanViewerProps> = ({
   pushStatus,
   selectedDate,
   onSelectDate,
-  onNavigateToTrackerDate
+  onNavigateToTrackerDate,
+  syncPasscode = "TRACKER-2026"
 }) => {
   const [filterMonth, setFilterMonth] = useState<"nov" | "dec">("nov");
   const [viewDate, setViewDate] = useState<string>(selectedDate || "2026-11-16");
   const [supportInfo, setSupportInfo] = useState<PushSupportInfo | null>(null);
+  const [slotTesting, setSlotTesting] = useState<string | null>(null);
+  const [slotStatus, setSlotStatus] = useState<string | null>(null);
 
   useEffect(() => {
     setSupportInfo(getPushSupportInfo());
@@ -51,6 +75,25 @@ export const PushPlanViewer: React.FC<PushPlanViewerProps> = ({
   const exam = getExamEventOnDate(viewDate);
   const lunar = getLunarObservance(viewDate);
 
+  const handleTestSlot = async (slot: MandatoryPushSlot | "calculator") => {
+    setSlotTesting(slot);
+    setSlotStatus(`Triggering ${slot} notification...`);
+    playAppleHapticChime();
+
+    try {
+      const res = await triggerMandatorySlotTestPush(slot, syncPasscode);
+      if (res.success) {
+        setSlotStatus(`Delivered: ${res.title || "Notification sent!"}`);
+      } else {
+        setSlotStatus(`Notice: ${res.message}`);
+      }
+    } catch (err) {
+      setSlotStatus(`Error: ${String(err)}`);
+    } finally {
+      setSlotTesting(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Header with Live Test Action */}
@@ -60,14 +103,14 @@ export const PushPlanViewer: React.FC<PushPlanViewerProps> = ({
             <Bell className="w-4 h-4 stroke-[2.2]" />
           </div>
           <div>
-            <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-50 flex items-center gap-1.5">
-              <span>Nov &amp; Dec Push Schedule</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 font-semibold">
-                Daily 4-Hour Checks
+            <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-50 flex items-center gap-1.5 flex-wrap">
+              <span>Independent Push Notifications</span>
+              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-300 dark:border-emerald-800">
+                Works When App Is Closed
               </span>
             </h3>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Each day includes your 1h college subject unit, ML &amp; Rust goals
+              Mandatory alerts at <strong>7:00 AM</strong>, <strong>12:30 PM</strong>, <strong>5:30 PM</strong> &amp; <strong>9:00 PM</strong> + 4h wake calculator
             </p>
           </div>
         </div>
@@ -79,14 +122,14 @@ export const PushPlanViewer: React.FC<PushPlanViewerProps> = ({
           className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
         >
           <Send className="w-3.5 h-3.5" />
-          <span>{isSendingTest ? "Sending..." : "Test Notification"}</span>
+          <span>{isSendingTest ? "Sending..." : "Test Push"}</span>
         </button>
       </div>
 
-      {pushStatus && (
+      {(pushStatus || slotStatus) && (
         <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs font-mono text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
-          <CheckCircle2 className="w-3.5 h-3.5 text-blue-500" />
-          <span>{pushStatus}</span>
+          <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+          <span>{slotStatus || pushStatus}</span>
         </div>
       )}
 
@@ -95,9 +138,9 @@ export const PushPlanViewer: React.FC<PushPlanViewerProps> = ({
         <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2.5">
           <Smartphone className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <p className="font-semibold text-amber-950 dark:text-amber-100">iPhone / iPad Web Push Setup</p>
+            <p className="font-semibold text-amber-950 dark:text-amber-100">iPhone / iPad Independent Push Setup</p>
             <p className="text-[11px] leading-relaxed text-amber-900/90 dark:text-amber-200/90">
-              Apple requires saving this app to your Home Screen: Tap Safari&apos;s <strong>Share</strong> button (square with arrow up) ➔ <strong>&apos;Add to Home Screen&apos;</strong>, then open Check me from your Home Screen to receive notifications.
+              Apple requires saving this app to your Home Screen: Tap Safari&apos;s <strong>Share</strong> button (square with arrow up) ➔ <strong>&apos;Add to Home Screen&apos;</strong>, then open Check me from your Home Screen to receive notifications even when the app is completely closed.
             </p>
           </div>
         </div>
@@ -212,56 +255,122 @@ export const PushPlanViewer: React.FC<PushPlanViewerProps> = ({
           )}
         </div>
 
-        {/* 3 Scheduled Notifications for this Day */}
-        <div className="space-y-2.5 text-xs">
-          {/* 1. Morning Notification */}
-          <div className="p-3 rounded-xl bg-zinc-50/80 dark:bg-zinc-900/40 border border-zinc-200/70 dark:border-zinc-800/70 space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-bold text-zinc-500">
+        {/* 4 Mandatory Scheduled Notifications + Calculator */}
+        <div className="space-y-3 text-xs">
+          {/* Slot 1: 7:00 AM Mandatory Morning Routine */}
+          <div className="p-3 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/70 dark:border-blue-900/50 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold">
               <span className="flex items-center gap-1 text-blue-600 dark:text-blue-400">
                 <Clock className="w-3.5 h-3.5" />
-                <span>Morning Points Allotment (7:00 AM)</span>
+                <span>1. Mandatory: 7:00 AM Morning Points Allotment</span>
               </span>
-              <span className="text-[10px] text-zinc-400">Apple Push Alert</span>
+              <button
+                type="button"
+                onClick={() => handleTestSlot("7am")}
+                disabled={slotTesting === "7am"}
+                className="px-2 py-0.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-medium transition-colors"
+              >
+                {slotTesting === "7am" ? "Testing..." : "Test 7 AM"}
+              </button>
             </div>
             <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-              {currentPlan.morningBrief.title}
+              {currentPlan.sevenAmBrief.title}
             </p>
             <p className="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
-              {currentPlan.morningBrief.body}
+              {currentPlan.sevenAmBrief.body}
             </p>
           </div>
 
-          {/* 2. Midday 4-Hour Check */}
-          <div className="p-3 rounded-xl bg-zinc-50/80 dark:bg-zinc-900/40 border border-zinc-200/70 dark:border-zinc-800/70 space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-bold text-zinc-500">
+          {/* Slot 2: 12:30 PM Mandatory Midday Check */}
+          <div className="p-3 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/50 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold">
               <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
                 <Clock className="w-3.5 h-3.5" />
-                <span>Midday Lagging Check (1:30 PM)</span>
+                <span>2. Mandatory: 12:30 PM Midday Check-in &amp; First Half</span>
               </span>
-              <span className="text-[10px] text-zinc-400">Lag Prevention</span>
+              <button
+                type="button"
+                onClick={() => handleTestSlot("1230pm")}
+                disabled={slotTesting === "1230pm"}
+                className="px-2 py-0.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-medium transition-colors"
+              >
+                {slotTesting === "1230pm" ? "Testing..." : "Test 12:30 PM"}
+              </button>
             </div>
             <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-              {currentPlan.afternoonCheck.title}
+              {currentPlan.twelveThirtyCheck.title}
             </p>
             <p className="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
-              {currentPlan.afternoonCheck.body}
+              {currentPlan.twelveThirtyCheck.body}
             </p>
           </div>
 
-          {/* 3. Evening Wrap-up */}
-          <div className="p-3 rounded-xl bg-zinc-50/80 dark:bg-zinc-900/40 border border-zinc-200/70 dark:border-zinc-800/70 space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-bold text-zinc-500">
+          {/* Slot 3: 5:30 PM Mandatory College 1h Check */}
+          <div className="p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-900/50 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold">
               <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400">
                 <Clock className="w-3.5 h-3.5" />
-                <span>Evening Wrap-up &amp; Vrat (8:30 PM)</span>
+                <span>3. Mandatory: 5:30 PM College Study &amp; Sitting Target</span>
               </span>
-              <span className="text-[10px] text-zinc-400">Streak Defense</span>
+              <button
+                type="button"
+                onClick={() => handleTestSlot("530pm")}
+                disabled={slotTesting === "530pm"}
+                className="px-2 py-0.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-medium transition-colors"
+              >
+                {slotTesting === "530pm" ? "Testing..." : "Test 5:30 PM"}
+              </button>
             </div>
             <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-              {currentPlan.eveningFinalCheck.title}
+              {currentPlan.fiveThirtyCheck.title}
             </p>
             <p className="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
-              {currentPlan.eveningFinalCheck.body}
+              {currentPlan.fiveThirtyCheck.body}
+            </p>
+          </div>
+
+          {/* Slot 4: 9:00 PM Mandatory Night Wrap-up */}
+          <div className="p-3 rounded-xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/70 dark:border-purple-900/50 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold">
+              <span className="flex items-center gap-1 text-purple-600 dark:text-purple-400">
+                <Clock className="w-3.5 h-3.5" />
+                <span>4. Mandatory: 9:00 PM Night Wrap-up &amp; Streak Defense</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => handleTestSlot("9pm")}
+                disabled={slotTesting === "9pm"}
+                className="px-2 py-0.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[10px] font-medium transition-colors"
+              >
+                {slotTesting === "9pm" ? "Testing..." : "Test 9:00 PM"}
+              </button>
+            </div>
+            <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+              {currentPlan.ninePmCheck.title}
+            </p>
+            <p className="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
+              {currentPlan.ninePmCheck.body}
+            </p>
+          </div>
+
+          {/* 5. Dynamic Wake Calculator ("on it calculato") */}
+          <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold">
+              <span className="flex items-center gap-1 text-zinc-700 dark:text-zinc-300">
+                <Calculator className="w-3.5 h-3.5 text-indigo-500" />
+                <span>Dynamic Post-Wake Calculator (Every 4 Hours)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => handleTestSlot("calculator")}
+                disabled={slotTesting === "calculator"}
+                className="px-2 py-0.5 rounded-lg bg-zinc-800 dark:bg-zinc-200 hover:bg-zinc-900 text-white dark:text-zinc-900 text-[10px] font-medium transition-colors"
+              >
+                {slotTesting === "calculator" ? "Testing..." : "Test Calculator"}
+              </button>
+            </div>
+            <p className="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
+              In addition to the 4 mandatory fixed checkpoints, the wake calculator evaluates your exact wake time and pushes alerts at 4h, 8h, and 12h intervals with your exact remaining targets.
             </p>
           </div>
         </div>

@@ -1,49 +1,59 @@
-name: Study Tracker 4-Hour Post-Wake Reminders & Push
+name: Independent Push Alerts (7 AM, 12:30 PM, 5:30 PM, 9 PM) & 4-Hour Calculator
 
 on:
   schedule:
-    # Runs hourly to evaluate 4-hour post-wake intervals dynamically
+    # 1. Mandatory 7:00 AM IST (01:30 UTC) - Morning 100-pt Allotment & Daily Pulse
+    - cron: '30 1 * * *'
+    # 2. Mandatory 12:30 PM IST (07:00 UTC) - Midday Check-in & First Half Review
+    - cron: '0 7 * * *'
+    # 3. Mandatory 5:30 PM IST (12:00 UTC) - Evening College 1h & Deep Sitting Target
+    - cron: '0 12 * * *'
+    # 4. Mandatory 9:00 PM IST (15:30 UTC) - Night Wrap-up & Streak Defense
+    - cron: '30 15 * * *'
+    # 5. Dynamic 4-Hour Wake Calculator Check (Hourly)
     - cron: '0 * * * *'
   workflow_dispatch:
     inputs:
+      slot:
+        description: 'Notification slot to trigger (auto, 7am, 1230pm, 530pm, 9pm, or calculator)'
+        required: false
+        default: 'auto'
       force:
-        description: 'Force send notification immediately (bypass 4-hour wake check)'
+        description: 'Force send notification immediately (bypass time/duplicate checks)'
         required: false
         type: boolean
         default: true
 
 jobs:
-  trigger-study-reminder:
+  dispatch-study-reminder:
     runs-on: ubuntu-latest
     steps:
-      - name: Send Direct Phone Push Reminder
+      - name: Send Independent Push Alert
         run: |
-          echo "Triggering 4-hour post-wake study reminder endpoint..."
-          APP_URL="${{ secrets.APP_URL || vars.APP_URL }}"
+          echo "Dispatched study tracker background alert runner..."
+          APP_URL="${{ secrets.APP_URL || vars.APP_URL || 'https://check-me.vercel.app' }}"
           CRON_SECRET="${{ secrets.CRON_SECRET || vars.CRON_SECRET || 'TRACKER-2026' }}"
+          SLOT="${{ inputs.slot || 'auto' }}"
           FORCE_FLAG="${{ inputs.force || false }}"
-
-          if [ -z "$APP_URL" ]; then
-            echo "ERROR: APP_URL is not set in GitHub Repository Secrets or Variables."
-            echo "Please go to Repository Settings -> Secrets and variables -> Actions and add APP_URL (e.g. https://your-domain.vercel.app)."
-            exit 1
-          fi
 
           # Strip trailing slash if present
           APP_URL="${APP_URL%/}"
 
-          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$APP_URL/api/reminders/trigger" \
+          echo "Target App URL: $APP_URL"
+          echo "Slot: $SLOT | Force: $FORCE_FLAG"
+
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$APP_URL/api/reminders/trigger?slot=$SLOT&secret=$CRON_SECRET" \
             -H "Authorization: Bearer $CRON_SECRET" \
+            -H "x-cron-secret: $CRON_SECRET" \
             -H "Content-Type: application/json" \
-            -d "{\"force\": $FORCE_FLAG}")
+            -d "{\"force\": $FORCE_FLAG, \"slot\": \"$SLOT\"}")
 
           HTTP_BODY=$(echo "$RESPONSE" | sed '$d')
           HTTP_STATUS=$(echo "$RESPONSE" | tail -n 1)
 
-          echo "Status: $HTTP_STATUS"
-          echo "Response: $HTTP_BODY"
+          echo "HTTP Status: $HTTP_STATUS"
+          echo "Server Response: $HTTP_BODY"
 
           if [ "$HTTP_STATUS" -ne 200 ]; then
-            echo "Failed to trigger reminder endpoint! HTTP status: $HTTP_STATUS"
-            exit 1
+            echo "::warning ::Endpoint returned HTTP $HTTP_STATUS. If using a custom Vercel domain, set APP_URL in Repository Settings -> Secrets and variables -> Actions."
           fi

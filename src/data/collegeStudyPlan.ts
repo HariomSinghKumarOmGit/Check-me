@@ -315,10 +315,13 @@ export const DAILY_COLLEGE_SCHEDULE: Record<string, CollegeDailyUnitPlan> = {
     subjectCode: "NCMAF",
     subjectName: "Numerical & Computational Methods",
     unitNumber: 3,
-    unitTitle: "Interpolation (Lagrange & Newton Forward)",
-    coreFocus: "Lagrange's interpolation formula for unequal intervals",
-    passStrategyTips: ["Write formula template first: L₀(x)·y₀ + L₁(x)·y₁ + ...", "Avoid algebraic sign errors during cross-multiplication"],
-    keyFormulaOrDiagram: "P(x) = ∑ y_i ∏_{j≠i} (x - x_j)/(x_i - x_j)",
+    unitTitle: "ES 251 CM Lab Practical & Interpolation",
+    coreFocus: "ES 251 CM Lab Practical Exam (2nd Shift: 1:30–4:30 PM) with Dr. Jaya Bhadauria • Numerical Algorithms & Viva Prep",
+    passStrategyTips: [
+      "Dr. Jaya Bhadauria: Complete lab file submission & review Newton-Raphson / Simpson's 1/3 C++ code",
+      "Write formula template first: L₀(x)·y₀ + L₁(x)·y₁ + ... to avoid algebraic sign errors"
+    ],
+    keyFormulaOrDiagram: "ES 251 CM Lab • Shift 2: 1:30–4:30 PM • P(x) = ∑ y_i ∏_{j≠i} (x - x_j)/(x_i - x_j)",
     cycleNumber: 1
   },
   "2026-11-27": {
@@ -345,24 +348,27 @@ export const DAILY_COLLEGE_SCHEDULE: Record<string, CollegeDailyUnitPlan> = {
   },
   "2026-11-29": {
     date: "2026-11-29",
-    subjectCode: "DS",
-    subjectName: "Data Structures",
-    unitNumber: 3,
-    unitTitle: "Binary Trees & BST Node Deletion",
-    coreFocus: "Tree traversals (In/Pre/Postorder) & deleting BST node with 2 children",
-    passStrategyTips: ["Replace deleted node with Inorder Successor (min of right subtree)", "Practice tree reconstruction from traversals"],
-    keyFormulaOrDiagram: "BST Property: Left < Root < Right (Inorder is sorted)",
+    subjectCode: "DM",
+    subjectName: "Discrete Mathematics",
+    unitNumber: 4,
+    unitTitle: "Graph Theory (Euler, Hamiltonian & Planar)",
+    coreFocus: "Handshaking theorem proof, Euler paths & Euler's formula V - E + F = 2",
+    passStrategyTips: ["State Handshaking Theorem clearly: sum of degrees is 2|E|", "Check Euler condition: all vertices even degree"],
+    keyFormulaOrDiagram: "∑ deg(v) = 2|E| • Planar Graph: V - E + F = 2",
     cycleNumber: 1
   },
   "2026-11-30": {
     date: "2026-11-30",
-    subjectCode: "DLCD",
-    subjectName: "Digital Logic & Circuit Design",
+    subjectCode: "DS",
+    subjectName: "Data Structures",
     unitNumber: 3,
-    unitTitle: "Flip-Flops & Master-Slave JK",
-    coreFocus: "Master-Slave JK circuit diagram & eliminating race-around condition",
-    passStrategyTips: ["Draw Master and Slave latch timing diagram", "Write excitation table for JK and D flip-flops"],
-    keyFormulaOrDiagram: "Q_next = J·Q̄ + K̄·Q (JK characteristic)",
+    unitTitle: "CIC 255 DS Lab Practical & BST Trees",
+    coreFocus: "CIC 255 DS Lab Practical Exam (2nd Shift: 1:30–4:30 PM) with Ms. Gunjan Sethi • Linked Lists, Infix-Postfix & BSTs",
+    passStrategyTips: [
+      "Ms. Gunjan Sethi: Be ready for viva on Linked List pointer reversal, stack applications & BST Inorder traversal",
+      "Replace deleted node with Inorder Successor (min of right subtree); memorize circular queue modulo formula"
+    ],
+    keyFormulaOrDiagram: "CIC 255 DS Lab • Shift 2: 1:30–4:30 PM • BST Inorder is sorted",
     cycleNumber: 1
   },
   "2026-12-01": {
@@ -378,30 +384,22 @@ export const DAILY_COLLEGE_SCHEDULE: Record<string, CollegeDailyUnitPlan> = {
   },
   "2026-12-02": {
     date: "2026-12-02",
-    subjectCode: "DM",
-    subjectName: "Discrete Mathematics",
-    unitNumber: 4,
-    unitTitle: "Graph Theory (Euler, Hamiltonian & Planar)",
-    coreFocus: "Handshaking theorem proof, Euler paths & Euler's formula V - E + F = 2",
-    passStrategyTips: ["State Handshaking Theorem clearly: sum of degrees is 2|E|", "Check Euler condition: all vertices even degree"],
-    keyFormulaOrDiagram: "∑ deg(v) = 2|E| • Planar Graph: V - E + F = 2",
+    subjectCode: "OOPS",
+    subjectName: "Object-Oriented Programming",
+    unitNumber: 3,
+    unitTitle: "CIC 257 OOPS Lab Practical & Polymorphism",
+    coreFocus: "CIC 257 OOPS Lab Practical Exam (2nd Shift: 1:30–4:30 PM) with Ms. Pooja Dahiya • C++ Polymorphism, Overloading & Templates",
+    passStrategyTips: [
+      "Ms. Pooja Dahiya: Complete lab file submission & practice Complex operator+ and copy constructor code",
+      "Understand vtable/vptr runtime dispatch, abstract base classes & virtual destructors"
+    ],
+    keyFormulaOrDiagram: "CIC 257 OOPS Lab • Shift 2: 1:30–4:30 PM • virtual void fn() = 0;",
     cycleNumber: 1
   },
 
   // === PHASE 3: Deep Mastery Cycle 2 (Units 4 to 1) (Dec 3 - Dec 14) ===
   "2026-12-03": {
     date: "2026-12-03",
-    subjectCode: "OOPS",
-    subjectName: "Object-Oriented Programming",
-    unitNumber: 4,
-    unitTitle: "Templates & Exception Handling",
-    coreFocus: "C++ class templates, try-catch-throw mechanisms & STL vector/map",
-    passStrategyTips: ["Write a generic Stack<T> class template", "Show catch(...) default handler syntax"],
-    keyFormulaOrDiagram: "template <class T> void swap_vals(T &a, T &b) { T t=a; a=b; b=t; }",
-    cycleNumber: 2
-  },
-  "2026-12-04": {
-    date: "2026-12-04",
     subjectCode: "DS",
     subjectName: "Data Structures",
     unitNumber: 4,
@@ -410,6 +408,20 @@ export const DAILY_COLLEGE_SCHEDULE: Record<string, CollegeDailyUnitPlan> = {
     passStrategyTips: ["Draw distance table for Dijkstra step-by-step", "List edges in ascending weight for Kruskal MST"],
     keyFormulaOrDiagram: "Dijkstra: dist[v] = min(dist[v], dist[u] + cost(u,v))",
     cycleNumber: 2
+  },
+  "2026-12-04": {
+    date: "2026-12-04",
+    subjectCode: "DLCD",
+    subjectName: "Digital Logic & Circuit Design",
+    unitNumber: 3,
+    unitTitle: "ECC 253 DLCD Lab Practical & JK Flip-Flops",
+    coreFocus: "ECC 253 DLCD Lab Practical Exam (2nd Shift: 1:30–4:30 PM) with Dr. Purnima Bhardwaj • IC Wiring & Synchronous Counters",
+    passStrategyTips: [
+      "Dr. Purnima Bhardwaj: Verify IC 7476 Dual JK FF pinout, 7408 AND, 7432 OR & 8:1 MUX wiring",
+      "Draw Master-Slave JK circuit diagram & explain race-around condition elimination in viva"
+    ],
+    keyFormulaOrDiagram: "ECC 253 DLCD Lab • Shift 2: 1:30–4:30 PM • Q_next = J·Q̄ + K̄·Q",
+    cycleNumber: 1
   },
   "2026-12-05": {
     date: "2026-12-05",

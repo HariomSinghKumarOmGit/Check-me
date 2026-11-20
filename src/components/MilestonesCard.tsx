@@ -711,14 +711,19 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words flex items-center gap-2 flex-wrap">
                 <span>
                   {examToday
-                    ? `Today's Exam: ${examToday.code} (${examToday.subject})`
+                    ? `${examToday.type === "lab" ? "🔬 Lab Practical" : "Today's Exam"}: ${examToday.code} (${examToday.subject})`
                     : nextExam.event
-                    ? `Next Exam: ${nextExam.event.code} (${nextExam.daysRemaining === 1 ? "Tomorrow" : `in ${nextExam.daysRemaining}d`})`
+                    ? `${nextExam.event.type === "lab" ? "🔬 Next Lab Practical" : "Next Exam"}: ${nextExam.event.code} (${nextExam.daysRemaining === 1 ? "Tomorrow" : `in ${nextExam.daysRemaining}d`})`
                     : `Reminder: Exam in ${daysUntilExam} Days`}
                 </span>
                 {examToday && (
-                  <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-red-600 text-white uppercase flex-shrink-0">
-                    Today
+                  <span className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded text-white uppercase flex-shrink-0 ${examToday.type === "lab" ? "bg-purple-600" : "bg-red-600"}`}>
+                    {examToday.type === "lab" ? (examToday.shift || "Shift 2: 1:30-4:30 PM") : "Today"}
+                  </span>
+                )}
+                {!examToday && nextExam.event && nextExam.event.shift && (
+                  <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
+                    {nextExam.event.shift}
                   </span>
                 )}
               </h3>

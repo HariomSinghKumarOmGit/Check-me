@@ -1,4 +1,4 @@
-import { StudyState, DailyTrackingRecord } from "@/types/tracker";
+import { StudyState, DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
 import { isBeforeDec1 } from "./scoring";
 import {
   formatDateKey,
@@ -40,6 +40,38 @@ export function createDefaultRecord(date: string, startDateStr: string = "2026-1
     rustDayNum = 2;
   }
 
+  // Prepopulate specific tasks for official Lab Practicals (2nd Shift: 1:30 PM - 4:30 PM)
+  const defaultMilestones: CustomMilestoneItem[] = [];
+  if (date === "2026-11-26") {
+    defaultMilestones.push({
+      id: "lab-task-2026-11-26",
+      title: "🔬 ES 251: CM Lab Practical (2nd Shift: 1:30 PM – 4:30 PM)",
+      subtitle: "Dr. Jaya Bhadauria • Numerical Algorithms, Simpson's 1/3 & Viva Prep",
+      completed: false
+    });
+  } else if (date === "2026-11-30") {
+    defaultMilestones.push({
+      id: "lab-task-2026-11-30",
+      title: "🔬 CIC 255: DS Lab Practical (2nd Shift: 1:30 PM – 4:30 PM)",
+      subtitle: "Ms. Gunjan Sethi • Linked Lists, BST, Infix-Postfix & Viva Prep",
+      completed: false
+    });
+  } else if (date === "2026-12-02") {
+    defaultMilestones.push({
+      id: "lab-task-2026-12-02",
+      title: "🔬 CIC 257: OOPS Lab Practical (2nd Shift: 1:30 PM – 4:30 PM)",
+      subtitle: "Ms. Pooja Dahiya • C++ Operator Overloading, Virtual Functions & Viva Prep",
+      completed: false
+    });
+  } else if (date === "2026-12-04") {
+    defaultMilestones.push({
+      id: "lab-task-2026-12-04",
+      title: "🔬 ECC 253: DLCD Lab Practical (2nd Shift: 1:30 PM – 4:30 PM)",
+      subtitle: "Dr. Purnima Bhardwaj • IC 7476/7408 Pinouts, Adders/Counters & Viva Prep",
+      completed: false
+    });
+  }
+
   return {
     date,
     mlCompleted: false,
@@ -63,7 +95,9 @@ export function createDefaultRecord(date: string, startDateStr: string = "2026-1
     gymCompleted: false,
     waterBottles: 0,
     dismissedExamReminder: false,
-    customMilestones: [],
+    wakeRemindersSent: [],
+    mandatoryRemindersSent: [],
+    customMilestones: defaultMilestones,
     updatedAt: new Date().toISOString()
   };
 }

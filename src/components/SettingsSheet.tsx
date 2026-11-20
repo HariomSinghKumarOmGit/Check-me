@@ -565,7 +565,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     Official Semester Datesheet Active
                   </p>
                   <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80 mt-0.5">
-                    Nov Midterms (16–20 Nov) • Practical Labs (26 Nov – 02 Dec) • Holidays (5 Dec) • Finals (16–26 Dec)
+                    Nov Midterms (16–20 Nov) • Practical Labs (26 Nov – 04 Dec, Shift 2) • Holidays (5 Dec) • Finals (16–26 Dec)
                   </p>
                 </div>
 
@@ -739,7 +739,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       )}
                     </h3>
                     <p className="text-[11px] text-zinc-500">
-                      Sends alerts to phone/desktop every 4 hours
+                      Independent alerts at 7 AM, 12:30 PM, 5:30 PM &amp; 9 PM + 4h wake calculator
                     </p>
                   </div>
                   <button
@@ -749,6 +749,30 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   >
                     {supportInfo?.permission === "granted" ? "Re-sync Push" : "Enable Push"}
                   </button>
+                </div>
+
+                <div className="p-3 rounded-xl bg-zinc-100/70 dark:bg-zinc-800/60 border border-zinc-200/60 dark:border-zinc-700/60 space-y-2 text-xs">
+                  <div className="font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-between">
+                    <span>Daily Push Schedule (Runs Independently)</span>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">IST (UTC+5:30)</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
+                    <div className="p-1.5 rounded-lg bg-white/70 dark:bg-black/30 border border-zinc-200/50 dark:border-zinc-700/50">
+                      🌅 <strong>07:00 AM</strong>: Points Allotment
+                    </div>
+                    <div className="p-1.5 rounded-lg bg-white/70 dark:bg-black/30 border border-zinc-200/50 dark:border-zinc-700/50">
+                      ⚡ <strong>12:30 PM</strong>: Midday Check
+                    </div>
+                    <div className="p-1.5 rounded-lg bg-white/70 dark:bg-black/30 border border-zinc-200/50 dark:border-zinc-700/50">
+                      📚 <strong>05:30 PM</strong>: College &amp; Sitting
+                    </div>
+                    <div className="p-1.5 rounded-lg bg-white/70 dark:bg-black/30 border border-zinc-200/50 dark:border-zinc-700/50">
+                      🌙 <strong>09:00 PM</strong>: Night Wrap-up
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    ⏰ <strong>Dynamic Calculator:</strong> Also calculates post-wake milestones every 4h and pushes remaining targets even when app is closed.
+                  </p>
                 </div>
 
                 {supportInfo?.needsHomeScreenInstall && (

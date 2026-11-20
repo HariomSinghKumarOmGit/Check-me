@@ -72,6 +72,7 @@ export interface DailyTrackingRecord {
   wakeRemindersSent?: number[];  // 4-hour intervals already notified today (e.g. [4, 8, 12, 16])
   lastWakeReminderSentAt?: string; // ISO string when last wake notification was sent
   wakeRemindersSentCount?: number; // Count of 4-hour wake reminders dispatched today
+  mandatoryRemindersSent?: string[]; // Mandatory scheduled times sent today: ["7am", "1230pm", "530pm", "9pm"]
 
   // Small Extra: College study (1 hour/day, skippable before 1 Dec, required from 1 Dec)
   collegeMinutes: number;

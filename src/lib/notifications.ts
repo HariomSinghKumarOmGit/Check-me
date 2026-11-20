@@ -412,6 +412,69 @@ export async function triggerComprehensiveTestPush(
   };
 }
 
+/**
+ * Trigger live test push for a specific mandatory checkpoint (7am, 1230pm, 530pm, 9pm) or calculator.
+ */
+export async function triggerMandatorySlotTestPush(
+  slot: "7am" | "1230pm" | "530pm" | "9pm" | "calculator",
+  passcode: string
+): Promise<{ success: boolean; message: string; title?: string; body?: string }> {
+  const regResult = await registerPushSubscription(passcode);
+  if (!regResult.success) {
+    return {
+      success: false,
+      message: regResult.error || "Please allow notification permission first."
+    };
+  }
+
+  try {
+    const subObj = regResult.subscription;
+    let subPayload = undefined;
+    if (subObj) {
+      const subJson = subObj.toJSON ? subObj.toJSON() : ({} as Record<string, unknown>);
+      let p256dh = (subJson.keys as { p256dh?: string })?.p256dh;
+      let auth = (subJson.keys as { auth?: string })?.auth;
+      if (!p256dh && "getKey" in subObj) {
+        p256dh = arrayBufferToBase64(subObj.getKey("p256dh"));
+      }
+      if (!auth && "getKey" in subObj) {
+        auth = arrayBufferToBase64(subObj.getKey("auth"));
+      }
+      subPayload = {
+        endpoint: subObj.endpoint,
+        keys: { p256dh: p256dh || "", auth: auth || "" }
+      };
+    }
+
+    const res = await fetch("/api/push/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slot, subscription: subPayload })
+    });
+    const data = await res.json();
+
+    if (res.ok && data.success) {
+      playAppleHapticChime();
+      return {
+        success: true,
+        message: `Delivered to ${data.sent} device(s)!`,
+        title: data.title,
+        body: data.body
+      };
+    }
+
+    return {
+      success: false,
+      message: data.error || "Failed to trigger slot push"
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: String(err)
+    };
+  }
+}
+
 export function playAppleHapticChime() {
   if (typeof window === "undefined") return;
   try {

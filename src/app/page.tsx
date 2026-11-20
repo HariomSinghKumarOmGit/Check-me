@@ -22,6 +22,7 @@ import { ExamCalendarModal } from "@/components/ExamCalendarModal";
 import { SleepTrackerModal } from "@/components/SleepTrackerModal";
 import { calculateDayHalves, clearSleepFromRecord, getWake4HourStatus } from "@/lib/sleepSchedule";
 import { showBrowserNotification, registerPushSubscription, getPushSupportInfo, playAppleHapticChime } from "@/lib/notifications";
+import { getMandatorySlotNotification, MandatoryPushSlot } from "@/data/pushNotificationsPlan";
 import { Bell, Check } from "lucide-react";
 
 export default function Home() {
@@ -270,14 +271,14 @@ export default function Home() {
     const res = await registerPushSubscription(passcode);
     if (res.success) {
       setShowPushBanner(false);
-      showBrowserNotification("⚡ Check me Phone Alerts Enabled", {
-        body: "You'll automatically receive alerts directly to your phone every 4 hours after you wake up!",
-        tag: "wake-phone-alerts-active"
+      showBrowserNotification("⚡ Check me Notifications Enabled", {
+        body: "Independent push alerts active! Reminders at 7 AM, 12:30 PM, 5:30 PM, 9 PM + wake calculator even when closed.",
+        tag: "phone-alerts-active"
       });
     }
   };
 
-  // Periodic check for First Half & 4-Hour Post-Wake reminders
+  // Periodic check for Mandatory Times (7 AM, 12:30 PM, 5:30 PM, 9 PM) & 4-Hour Post-Wake reminders
   useEffect(() => {
     if (!state) return;
     const checkWakeAndMidday = () => {
@@ -285,7 +286,36 @@ export default function Home() {
       const rec = state.dailyRecords[today];
       if (!rec) return;
 
-      // Check midday half-day notification
+      const now = new Date();
+      const currentH = now.getHours();
+      const currentM = now.getMinutes();
+      const mandatorySent = rec.mandatoryRemindersSent || [];
+
+      // 1. Mandatory 4 Fixed Times (7:00 AM, 12:30 PM, 5:30 PM, 9:00 PM)
+      let matchedSlot: MandatoryPushSlot | null = null;
+      if (currentH === 7 || (currentH === 6 && currentM >= 45) || (currentH === 8 && currentM <= 15)) {
+        matchedSlot = "7am";
+      } else if ((currentH === 12 && currentM >= 15) || (currentH === 13 && currentM <= 15)) {
+        matchedSlot = "1230pm";
+      } else if ((currentH === 17 && currentM >= 15) || (currentH === 18 && currentM <= 15)) {
+        matchedSlot = "530pm";
+      } else if ((currentH === 20 && currentM >= 45) || (currentH === 21 && currentM <= 45)) {
+        matchedSlot = "9pm";
+      }
+
+      if (matchedSlot && !mandatorySent.includes(matchedSlot)) {
+        const notif = getMandatorySlotNotification(today, matchedSlot, rec);
+        showBrowserNotification(notif.title, {
+          body: notif.body,
+          tag: notif.tag
+        });
+        playAppleHapticChime();
+        handleUpdateRecord({
+          mandatoryRemindersSent: [...mandatorySent, matchedSlot]
+        });
+      }
+
+      // 2. Check midday half-day notification
       if (!rec.firstHalfNotified) {
         const calc = calculateDayHalves(rec.sleepStartTime, rec.sleepEndTime, today);
         if (calc.isPastHalfTime && !(rec.firstHalfLog || rec.syllabusNotes)) {
@@ -297,7 +327,7 @@ export default function Home() {
         }
       }
 
-      // Check 4-hour post-wake intervals while awake
+      // 3. Dynamic 4-hour post-wake calculator while awake ("on it calculato")
       if (!state.activeSleep?.isSleeping) {
         const wakeStatus = getWake4HourStatus(rec, new Date());
         if (wakeStatus.isDue) {
@@ -486,10 +516,10 @@ export default function Home() {
               </div>
               <div>
                 <p className="font-bold text-zinc-900 dark:text-zinc-100">
-                  Enable 4-Hour Phone Notifications
+                  Enable Independent Push Notifications
                 </p>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Get reminders directly to your phone every 4h after waking up.
+                  Mandatory alerts at 7 AM, 12:30 PM, 5:30 PM, 9 PM + wake calculator.
                 </p>
               </div>
             </div>

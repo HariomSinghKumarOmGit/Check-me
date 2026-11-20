@@ -89,17 +89,28 @@ self.addEventListener("push", (event) => {
     },
     // Generate unique or timestamped tag so subsequent alerts are not swallowed on mobile
     tag: data.tag || `check-me-${Date.now()}`,
-    renotify: true
+    renotify: true,
+    requireInteraction: false,
+    silent: false
   };
 
   // Only attach vibrate on platforms where supported (iOS WebKit throws/ignores)
   if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-    options.vibrate = [120, 60, 120];
+    options.vibrate = [150, 80, 150];
   }
 
   event.waitUntil(
     self.registration.showNotification(data.title || "Check me", options)
   );
+});
+
+// Periodic Background Sync (runs in background on Android / Chromium when installed as PWA)
+self.addEventListener("periodicsync", (event) => {
+  if (event.tag === "check-me-reminders") {
+    event.waitUntil(
+      fetch("/api/reminders/trigger?slot=auto").catch(() => {})
+    );
+  }
 });
 
 // Notification click event

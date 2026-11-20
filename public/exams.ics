@@ -101,17 +101,83 @@ DESCRIPTION:4 hours left before DLCD Exam! Review K-maps & flip-flops.
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
-UID:nov-labs-2026@checkme.study
+UID:lab-cm-2026@checkme.study
 DTSTAMP:20261116T000000Z
-DTSTART;VALUE=DATE:20261126
-DTEND;VALUE=DATE:20261203
-SUMMARY:Lab Practical Exams Week (Nov 26 - Dec 2)
-DESCRIPTION:Practical lab examinations running for the entire week covering programming & hardware labs.
+DTSTART:20261126T133000
+DTEND:20261126T163000
+LOCATION:College Practical Lab
+SUMMARY:LAB PRACTICAL: ES 251 (Computational Methods Lab (CM Lab))
+DESCRIPTION:Practical Lab Exam & Viva for Computational Methods Lab (ES 251). Second Shift: 1:30 PM – 4:30 PM. Faculty: Dr. Jaya Bhadauria. • Shift: 2nd Shift (1:30 PM - 4:30 PM) • Faculty: Dr. Jaya Bhadauria • Study tips: Review numerical algorithms in C/Python/MATLAB (Bisection, Newton-Raphson, Gauss-Seidel), Prepare implementation of Simpson's 1/3 and Trapezoidal numerical integration rules, Be ready for viva questions on error analysis, quadratic convergence, and matrix diagonal dominance, Ensure practical lab record/file is complete and signed
 STATUS:CONFIRMED
 BEGIN:VALARM
 TRIGGER:-P1D
 ACTION:DISPLAY
-DESCRIPTION:Reminder: Lab practical exams start tomorrow!
+DESCRIPTION:Reminder: Tomorrow is LAB PRACTICAL: ES 251 (Computational Methods Lab (CM Lab))! Revise key topics.
+END:VALARM
+BEGIN:VALARM
+TRIGGER:-PT2H
+ACTION:DISPLAY
+DESCRIPTION:Final 2-hour check for LAB PRACTICAL: ES 251 (Computational Methods Lab (CM Lab))!
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:lab-ds-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261130T133000
+DTEND:20261130T163000
+LOCATION:College Practical Lab
+SUMMARY:LAB PRACTICAL: CIC 255 (Data Structures Lab (DS Lab))
+DESCRIPTION:Practical Lab Exam & Viva for Data Structures Lab (CIC 255). Second Shift: 1:30 PM – 4:30 PM. Faculty: Ms. Gunjan Sethi. • Shift: 2nd Shift (1:30 PM - 4:30 PM) • Faculty: Ms. Gunjan Sethi • Study tips: Practice pointer-based implementations of Singly and Doubly Linked Lists (reversal, deletion), Revise Stack applications: Infix to Postfix conversion & arithmetic expression evaluation, Prepare Binary Search Tree (BST) insertion, inorder traversal (sorted sequence), and deletion code, Be ready for viva on time and space complexities of QuickSort, MergeSort, and BST operations
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is LAB PRACTICAL: CIC 255 (Data Structures Lab (DS Lab))! Revise key topics.
+END:VALARM
+BEGIN:VALARM
+TRIGGER:-PT2H
+ACTION:DISPLAY
+DESCRIPTION:Final 2-hour check for LAB PRACTICAL: CIC 255 (Data Structures Lab (DS Lab))!
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:lab-oops-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261202T133000
+DTEND:20261202T163000
+LOCATION:College Practical Lab
+SUMMARY:LAB PRACTICAL: CIC 257 (Object Oriented Programming using C++ Lab (OOPS Lab))
+DESCRIPTION:Practical Lab Exam & Viva for Object Oriented Programming using C++ Lab (CIC 257). Second Shift: 1:30 PM – 4:30 PM. Faculty: Ms. Pooja Dahiya. • Shift: 2nd Shift (1:30 PM - 4:30 PM) • Faculty: Ms. Pooja Dahiya • Study tips: Practice operator overloading (+, <<, >>) and copy constructor with deep dynamic memory allocation, Revise runtime polymorphism: virtual functions, pure virtual functions & abstract classes (vtable & vptr), Implement file handling (ifstream/ofstream) and function/class templates in C++, Prepare viva on the Diamond problem, virtual inheritance, destructors order, and exception handling
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is LAB PRACTICAL: CIC 257 (Object Oriented Programming using C++ Lab (OOPS Lab))! Revise key topics.
+END:VALARM
+BEGIN:VALARM
+TRIGGER:-PT2H
+ACTION:DISPLAY
+DESCRIPTION:Final 2-hour check for LAB PRACTICAL: CIC 257 (Object Oriented Programming using C++ Lab (OOPS Lab))!
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:lab-dlcd-2026@checkme.study
+DTSTAMP:20261116T000000Z
+DTSTART:20261204T133000
+DTEND:20261204T163000
+LOCATION:College Practical Lab
+SUMMARY:LAB PRACTICAL: ECC 253 (Digital Logic and Computer Design Lab (DLCD Lab))
+DESCRIPTION:Practical Lab Exam & Viva for Digital Logic and Computer Design Lab (ECC 253). Second Shift: 1:30 PM – 4:30 PM. Faculty: Dr. Purnima Bhardwaj. • Shift: 2nd Shift (1:30 PM - 4:30 PM) • Faculty: Dr. Purnima Bhardwaj • Study tips: Verify IC pinouts & breadboard wiring: 7408 (AND), 7432 (OR), 7404 (NOT), 7400 (NAND), 7476 (Dual JK FF), Practice combinational circuit wiring: Half/Full Adder, 8:1 Multiplexer (IC 74151), 3:8 Decoder (IC 74138), Implement synchronous & asynchronous Mod-N counters and Shift Registers, Prepare viva on flip-flop excitation tables, race-around condition, setup/hold times, and TTL vs CMOS
+STATUS:CONFIRMED
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Tomorrow is LAB PRACTICAL: ECC 253 (Digital Logic and Computer Design Lab (DLCD Lab))! Revise key topics.
+END:VALARM
+BEGIN:VALARM
+TRIGGER:-PT2H
+ACTION:DISPLAY
+DESCRIPTION:Final 2-hour check for LAB PRACTICAL: ECC 253 (Digital Logic and Computer Design Lab (DLCD Lab))!
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
