@@ -62,20 +62,20 @@ export const TopReminder: React.FC<TopReminderProps> = ({
     }, 200);
   };
 
-  const isExamToday = Boolean(eventToday && eventToday.type !== "holiday");
-  const isHoliday = Boolean(eventToday && eventToday.type === "holiday");
   const isLab = Boolean(eventToday && eventToday.type === "lab");
+  const isHoliday = Boolean(eventToday && eventToday.type === "holiday");
+  const isExamToday = Boolean(eventToday && eventToday.type !== "holiday" && eventToday.type !== "lab");
 
   let badgeText = "Exam Reminder";
   let titleText = "Stay consistent with your goals";
   let subText = "Keep up the daily momentum!";
 
-  if (isExamToday && eventToday) {
-    badgeText = "Today's Exam";
+  if (isLab && eventToday) {
+    badgeText = "Today's Lab Practical (Shift 2: 1:30 - 4:30 PM)";
     titleText = `${eventToday.code} — ${eventToday.subject}`;
-    subText = eventToday.description;
-  } else if (isLab && eventToday) {
-    badgeText = "Practical Lab Week";
+    subText = `${eventToday.description}${eventToday.examiner ? ` • Examiner: ${eventToday.examiner}` : ""}`;
+  } else if (isExamToday && eventToday) {
+    badgeText = "Today's Exam";
     titleText = `${eventToday.code} — ${eventToday.subject}`;
     subText = eventToday.description;
   } else if (isHoliday) {

@@ -253,7 +253,7 @@ export const ExamCalendarModal: React.FC<ExamCalendarModalProps> = ({
                 typeLabel = "November Midterm";
               } else if (item.type === "lab") {
                 badgeColor = "bg-purple-100 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300";
-                typeLabel = "Lab Week";
+                typeLabel = item.shift ? `Lab Practical (${item.shift})` : "Lab Practical";
               } else if (item.type === "holiday") {
                 badgeColor = "bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300";
                 typeLabel = "Holidays";
@@ -302,6 +302,21 @@ export const ExamCalendarModal: React.FC<ExamCalendarModalProps> = ({
                         </span>
                         <span>{item.subject}</span>
                       </h4>
+
+                      {(item.timing || item.examiner) && (
+                        <div className="flex items-center gap-3 text-xs text-zinc-600 dark:text-zinc-400 mt-1 flex-wrap">
+                          {item.timing && (
+                            <span className="font-medium text-purple-600 dark:text-purple-400">
+                              🕒 {item.timing} {item.shift ? `(${item.shift.includes("Second") ? "Shift 2" : item.shift})` : ""}
+                            </span>
+                          )}
+                          {item.examiner && (
+                            <span>
+                              👤 Examiner: {item.examiner}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
                         {item.description}

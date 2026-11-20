@@ -6,6 +6,9 @@ export interface ExamScheduleEvent {
   date: string; // YYYY-MM-DD
   endDate?: string; // For multiday events like Lab week
   type: "midterm" | "lab" | "holiday" | "final";
+  shift?: string;
+  timing?: string;
+  examiner?: string;
   description: string;
   studyTips: string[];
   keyFormulaOrConcept?: string;
@@ -95,23 +98,85 @@ export const EXAM_SCHEDULE: ExamScheduleEvent[] = [
     highYieldTopics: ["4-Var K-Maps", "JK to D/T Conversions", "Mod-N Counters", "Multiplexers 8:1", "Decoders 3:8"]
   },
 
-  // --- Lab Practical Week ---
+  // --- Lab Practical Schedule (Shift 2: 1:30 PM - 4:30 PM) ---
   {
-    id: "nov-labs",
-    code: "LABS",
-    subject: "Lab Practical Exams",
-    fullName: "Semester Practical & Lab Exams",
+    id: "lab-cm",
+    code: "ES 251",
+    subject: "Computational Methods Lab",
+    fullName: "Computational Methods Lab (CM Lab)",
     date: "2026-11-26",
-    endDate: "2026-12-02",
     type: "lab",
-    description: "Practical lab examinations running for the entire week covering programming & hardware lab sessions.",
+    shift: "Second Shift (1:30 PM - 4:30 PM)",
+    timing: "1:30 PM - 4:30 PM",
+    examiner: "Dr. Jaya Bhadauria",
+    description: "Lab Practical Exam (Shift 2: 1:30 PM - 4:30 PM). Examiner: Dr. Jaya Bhadauria. Focus on numerical methods programs, root finding, interpolation & numerical integration.",
     studyTips: [
-      "Review lab manuals & previous code files",
-      "Test viva questions for DS and OOPs labs",
-      "Circuit verification & IC pinouts for DLCD lab"
+      "Revise C/Python implementation of Newton-Raphson, Bisection & Regula-Falsi",
+      "Review Simpson's 1/3, Trapezoidal rule & Gauss Elimination code",
+      "Ensure signed practical record/file is complete with sample outputs"
     ],
-    keyFormulaOrConcept: "Check pointer bounds in DS • Verify virtual function overrides in OOPs • IC pinouts: 7408, 7432, 7404, 7476",
-    highYieldTopics: ["DS Pointer Code", "OOPs Classes & Methods", "DLCD IC Wiring", "Viva Questions", "Lab Record Submission"]
+    keyFormulaOrConcept: "Newton-Raphson iteration • Simpson's 1/3 rule code • Gauss elimination pivoting",
+    highYieldTopics: ["Newton-Raphson Program", "Gauss Elimination", "Simpson's 1/3 Rule", "Viva Questions", "Lab Manual"]
+  },
+  {
+    id: "lab-ds",
+    code: "CIC 255",
+    subject: "Data Structures Lab",
+    fullName: "Data Structures Lab (DS Lab)",
+    date: "2026-11-30",
+    type: "lab",
+    shift: "Second Shift (1:30 PM - 4:30 PM)",
+    timing: "1:30 PM - 4:30 PM",
+    examiner: "Ms. Gunjan Sethi",
+    description: "Lab Practical Exam (Shift 2: 1:30 PM - 4:30 PM). Examiner: Ms. Gunjan Sethi. Practical coding & viva on core data structures and algorithms.",
+    studyTips: [
+      "Implement singly & doubly linked list operations (insertion, deletion, traversal)",
+      "Stack applications: Infix to Postfix expression conversion & evaluation",
+      "Binary search tree traversals (inorder, preorder, postorder) & insertion",
+      "Sorting implementations: QuickSort, MergeSort & HeapSort"
+    ],
+    keyFormulaOrConcept: "Pointer manipulation & boundary conditions • LIFO/FIFO mechanics • BST recursive traversal",
+    highYieldTopics: ["Linked Lists", "BST Operations", "Infix to Postfix", "Merge/QuickSort", "Viva & Record"]
+  },
+  {
+    id: "lab-oops",
+    code: "CIC 257",
+    subject: "OOP using C++ Lab",
+    fullName: "Object Oriented Programming using C++ Lab (OOPS Lab)",
+    date: "2026-12-02",
+    type: "lab",
+    shift: "Second Shift (1:30 PM - 4:30 PM)",
+    timing: "1:30 PM - 4:30 PM",
+    examiner: "Ms. Pooja Dahiya",
+    description: "Lab Practical Exam (Shift 2: 1:30 PM - 4:30 PM). Examiner: Ms. Pooja Dahiya. Practical coding & viva on C++ object-oriented paradigms.",
+    studyTips: [
+      "Operator overloading (+, ==, <<, >>) and copy constructor implementation",
+      "Runtime polymorphism using virtual functions & abstract base classes",
+      "Templates (function & class templates) and basic file handling (ifstream/ofstream)",
+      "Exception handling (try-catch-throw blocks)"
+    ],
+    keyFormulaOrConcept: "Virtual destructor syntax • Friend function declaration • File stream flags: ios::in | ios::out",
+    highYieldTopics: ["Virtual Functions & Vtable", "Operator Overloading", "Class Templates", "File I/O", "Viva & Lab Record"]
+  },
+  {
+    id: "lab-dlcd",
+    code: "ECC 253",
+    subject: "Digital Logic & Computer Design Lab",
+    fullName: "Digital Logic and Computer Design Lab (DLCD Lab)",
+    date: "2026-12-04",
+    type: "lab",
+    shift: "Second Shift (1:30 PM - 4:30 PM)",
+    timing: "1:30 PM - 4:30 PM",
+    examiner: "Dr. Purnima Bhardwaj",
+    description: "Lab Practical Exam (Shift 2: 1:30 PM - 4:30 PM). Examiner: Dr. Purnima Bhardwaj. Hardware breadboard implementation & circuit simulation.",
+    studyTips: [
+      "Verify pinouts for IC 7408 (AND), 7432 (OR), 7404 (NOT), 7486 (XOR), 7476 (JK FF)",
+      "Design and test Half/Full Adder and 4:1 / 8:1 Multiplexer circuits",
+      "Verify synchronous and asynchronous counter waveforms",
+      "Ensure clean breadboard wiring and signed experiment record"
+    ],
+    keyFormulaOrConcept: "IC 7400 NAND universal gate • JK FF truth table & race-around condition • Mod-N counter states",
+    highYieldTopics: ["Full Adder Circuit", "MUX 8:1 Implementation", "JK / D Flip-Flop", "Mod-10 Counter", "IC Pinouts & Viva"]
   },
 
   // --- College Holidays ---
@@ -287,7 +352,7 @@ export function generateICSContent(): string {
     const summary = event.type === "holiday"
       ? `College Holidays Start`
       : event.type === "lab"
-      ? `Lab Practical Exams Week`
+      ? `LAB PRACTICAL: ${event.code} (${event.subject})`
       : `EXAM: ${event.code} (${event.subject})`;
 
     lines.push("BEGIN:VEVENT");
@@ -300,6 +365,10 @@ export function generateICSContent(): string {
       const cleanEnd = endD.toISOString().slice(0, 10).replace(/-/g, "");
       lines.push(`DTSTART;VALUE=DATE:${cleanDate}`);
       lines.push(`DTEND;VALUE=DATE:${cleanEnd}`);
+    } else if (event.type === "lab") {
+      // Second shift: 1:30 PM to 4:30 PM (13:30 to 16:30)
+      lines.push(`DTSTART:${cleanDate}T133000`);
+      lines.push(`DTEND:${cleanDate}T163000`);
     } else {
       // 09:30 AM to 12:30 PM
       lines.push(`DTSTART:${cleanDate}T093000`);
@@ -307,7 +376,13 @@ export function generateICSContent(): string {
     }
 
     lines.push(`SUMMARY:${summary}`);
-    lines.push(`DESCRIPTION:${event.description} Study tips: ${event.studyTips.join(", ")}`);
+    const details = [
+      event.description,
+      event.shift ? `Shift: ${event.shift}` : "",
+      event.examiner ? `Examiner: ${event.examiner}` : "",
+      event.studyTips.length > 0 ? `Study tips: ${event.studyTips.join(", ")}` : ""
+    ].filter(Boolean).join(" | ");
+    lines.push(`DESCRIPTION:${details}`);
     lines.push(`STATUS:CONFIRMED`);
 
     // Add reminder alarms (1 day before + 4 hours before)

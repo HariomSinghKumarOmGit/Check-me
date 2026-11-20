@@ -41,7 +41,9 @@ export function generateDailyNotification(
 
   // Morning Title (7:00 AM Allotment Routine)
   let morningTitle = "🌅 7:00 AM Points Allotment & Daily Pulse (100 Pts)";
-  if (examToday && examToday.type !== "holiday") {
+  if (examToday && examToday.type === "lab") {
+    morningTitle = `🔬 TODAY'S LAB PRACTICAL (Shift 2: 1:30 PM): ${examToday.code} (${examToday.subject})`;
+  } else if (examToday && examToday.type !== "holiday") {
     morningTitle = `🚨 TODAY'S EXAM: ${examToday.code} (${examToday.subject}) • 7:00 AM Allotment`;
   } else if (lunarObs) {
     morningTitle = `${lunarObs.symbols.join(" ")} ${lunarObs.observance} • 7:00 AM Points Allotment`;
