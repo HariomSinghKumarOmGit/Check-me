@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
-import { getMLPlanForDay, getRustPlanForDay, NUMPY_PANDAS_DAYS, TOTAL_ML_DAYS } from "@/data/syllabus";
+import { getMLPlanForDay, getRustPlanForDay, NUMPY_PANDAS_DAYS, TOTAL_ML_DAYS, isMLActiveOnDate } from "@/data/syllabus";
 import { formatMinutesToHours, getDaysUntilExam, calculateDailyScore } from "@/lib/scoring";
 import { playAppleHapticChime } from "@/lib/notifications";
 import { formatDurationHM } from "@/lib/sleepSchedule";
@@ -65,6 +65,7 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
 }) => {
   const currentMLDay = record.mlDayNumber || 1;
   const currentRustDay = record.rustDayNumber || 1;
+  const isMLScheduled = isMLActiveOnDate(record.date);
   const mlPlan = getMLPlanForDay(currentMLDay);
   const rustPlan = getRustPlanForDay(currentRustDay);
 
@@ -251,6 +252,139 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
     }
   })();
 
+  const mlCardElement = (
+    <div
+      className={`w-full rounded-2xl transition-all border ${
+        record.mlCompleted
+          ? "bg-[#eff6ff] dark:bg-blue-950/30 border-blue-200/90 dark:border-blue-900/60 shadow-sm"
+          : !isMLScheduled
+          ? "bg-zinc-50/30 dark:bg-zinc-900/20 border-zinc-200/50 dark:border-zinc-800/50 opacity-75 hover:opacity-100"
+          : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border-zinc-200/70 dark:border-zinc-800/70"
+      }`}
+    >
+      <div
+        onClick={toggleML}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleML(); }}
+        className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer gap-2"
+      >
+        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+          <div
+            className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+              record.mlCompleted
+                ? "bg-[#1e3a8a] text-white shadow-sm"
+                : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
+            }`}
+          >
+            {record.mlCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                {mlHeaderTitle}
+              </h3>
+              {mlPlan?.badge && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                  {mlPlan.badge}
+                </span>
+              )}
+              {!isMLScheduled && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+                  Starts Dec 27
+                </span>
+              )}
+            </div>
+            <p className={`text-xs mt-0.5 font-medium break-words ${
+              record.mlCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
+            }`}>
+              {record.mlCompleted
+                ? `Done (+30 pts): ${mlDurationText}`
+                : !isMLScheduled
+                ? `Queued after Dec 26 exams • Target: ${mlDurationText}`
+                : `Target: ${mlDurationText}`}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {mlPlan?.videoUrl && (
+            <a
+              href={mlPlan.videoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              title={`Open ${mlPlan.title} on YouTube`}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold shadow-sm transition-all"
+            >
+              <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+              </svg>
+              <span className="hidden sm:inline">Watch</span>
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowMLDetails(!showMLDetails);
+            }}
+            title="View topics breakdown"
+            className="px-2 py-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors flex items-center gap-1 flex-shrink-0"
+          >
+            <span>{showMLDetails ? "Hide" : "Topics"}</span>
+          </button>
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+            30 pts
+          </span>
+        </div>
+      </div>
+
+      {/* Topics Preview / Breakdown to Prepare for Upcoming Days */}
+      {mlPlan && (
+        <div className={`px-4 pb-3.5 pt-0 text-xs border-t border-zinc-200/40 dark:border-zinc-800/40 mt-1 transition-all ${
+          showMLDetails ? "block" : isMLScheduled ? "hidden sm:block" : "hidden"
+        }`}>
+          <div className="pt-2.5 space-y-2 text-zinc-600 dark:text-zinc-300">
+            <div className="flex items-start gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-blue-500 mt-0.5 flex-shrink-0" />
+              <span className="break-words">
+                <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Topics to prepare:</strong> {mlPlan.topics}
+              </span>
+            </div>
+            {mlPlan.videoUrl && (
+              <div className="flex items-center gap-2 pt-0.5">
+                <a
+                  href={mlPlan.videoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400 hover:underline font-medium text-[11px]"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>{mlPlan.title}</span>
+                </a>
+                {mlPlan.playlistUrl && (
+                  <>
+                    <span className="text-zinc-300 dark:text-zinc-700">•</span>
+                    <a
+                      href={mlPlan.playlistUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 underline text-[11px]"
+                    >
+                      {mlPlan.phase === "foundation" ? "CampusX Foundation Playlist" : "CampusX 100 Days of ML Playlist"}
+                    </a>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="bg-white dark:bg-[#121214] rounded-3xl p-5 sm:p-6 shadow-sm border border-zinc-200/80 dark:border-zinc-800/80 space-y-5 transition-colors">
       {/* Title Header: Day in bold and Date in small grey */}
@@ -295,126 +429,8 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
 
       {/* Milestones List */}
       <div className="space-y-2.5">
-        {/* 1. Machine Learning */}
-        <div
-          className={`w-full rounded-2xl transition-all border ${
-            record.mlCompleted
-              ? "bg-[#eff6ff] dark:bg-blue-950/30 border-blue-200/90 dark:border-blue-900/60 shadow-sm"
-              : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border-zinc-200/70 dark:border-zinc-800/70"
-          }`}
-        >
-          <div
-            onClick={toggleML}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleML(); }}
-            className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer gap-2"
-          >
-            <div className="flex items-start gap-3.5 min-w-0 flex-1">
-              <div
-                className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
-                  record.mlCompleted
-                    ? "bg-[#1e3a8a] text-white shadow-sm"
-                    : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
-                }`}
-              >
-                {record.mlCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                    {mlHeaderTitle}
-                  </h3>
-                  {mlPlan?.badge && (
-                    <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                      {mlPlan.badge}
-                    </span>
-                  )}
-                </div>
-                <p className={`text-xs mt-0.5 font-medium break-words ${
-                  record.mlCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
-                }`}>
-                  {record.mlCompleted ? `Done (+30 pts): ${mlDurationText}` : `Target: ${mlDurationText}`}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 flex-shrink-0">
-              {mlPlan?.videoUrl && (
-                <a
-                  href={mlPlan.videoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  title={`Open ${mlPlan.title} on YouTube`}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold shadow-sm transition-all"
-                >
-                  <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-                    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-                  </svg>
-                  <span className="hidden sm:inline">Watch</span>
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowMLDetails(!showMLDetails);
-                }}
-                title="View topics breakdown"
-                className="px-2 py-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors flex items-center gap-1 flex-shrink-0"
-              >
-                <span>{showMLDetails ? "Hide" : "Topics"}</span>
-              </button>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                30 pts
-              </span>
-            </div>
-          </div>
-
-          {/* Topics Preview / Breakdown to Prepare for Upcoming Days */}
-          {mlPlan && (
-            <div className={`px-4 pb-3.5 pt-0 text-xs border-t border-zinc-200/40 dark:border-zinc-800/40 mt-1 transition-all ${
-              showMLDetails ? "block" : "hidden sm:block"
-            }`}>
-              <div className="pt-2.5 space-y-2 text-zinc-600 dark:text-zinc-300">
-                <div className="flex items-start gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-blue-500 mt-0.5 flex-shrink-0" />
-                  <span className="break-words">
-                    <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Topics to prepare:</strong> {mlPlan.topics}
-                  </span>
-                </div>
-                {mlPlan.videoUrl && (
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <a
-                      href={mlPlan.videoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400 hover:underline font-medium text-[11px]"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      <span>{mlPlan.title}</span>
-                    </a>
-                    {mlPlan.playlistUrl && (
-                      <>
-                        <span className="text-zinc-300 dark:text-zinc-700">•</span>
-                        <a
-                          href={mlPlan.playlistUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 underline text-[11px]"
-                        >
-                          {mlPlan.phase === "foundation" ? "CampusX Foundation Playlist" : "CampusX 100 Days of ML Playlist"}
-                        </a>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
+        {/* 1. Machine Learning (Active at top from Dec 27 onwards; moved to bottom before Dec 27) */}
+        {isMLScheduled && mlCardElement}
 
         {/* 2. Secondary Track / Rust Learning (10 pts) */}
         <div
@@ -799,6 +815,20 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             </button>
           </div>
         ))}
+
+        {/* ML / NumPy+Pandas queued for after Dec 26 exams — placed at bottom before Dec 27 */}
+        {!isMLScheduled && (
+          <div className="pt-2 space-y-2">
+            <div className="flex items-center gap-2">
+              <div className="h-px flex-1 bg-zinc-200/80 dark:bg-zinc-800/80" />
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                ML &amp; NumPy Playlist • Starts Dec 27
+              </span>
+              <div className="h-px flex-1 bg-zinc-200/80 dark:bg-zinc-800/80" />
+            </div>
+            {mlCardElement}
+          </div>
+        )}
       </div>
 
       {/* Add Custom Milestone Form Button */}

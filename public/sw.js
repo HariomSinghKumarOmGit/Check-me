@@ -1,5 +1,6 @@
 // Service Worker for Check me PWA & Mobile Web Push
-const CACHE_NAME = "check-me-pwa-v3";
+const CACHE_NAME = "check-me-pwa-v4";
+const CONFIG_CACHE = "check-me-sw-config";
 
 const ASSETS_TO_CACHE = [
   "/",
@@ -23,13 +24,45 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key !== CACHE_NAME && key !== CONFIG_CACHE) {
             return caches.delete(key);
           }
         })
       );
     }).then(() => self.clients.claim())
   );
+});
+
+async function saveSwConfig(config) {
+  try {
+    const cache = await caches.open(CONFIG_CACHE);
+    await cache.put("/__sw_config__", new Response(JSON.stringify(config), {
+      headers: { "Content-Type": "application/json" }
+    }));
+  } catch {
+    // ignore
+  }
+}
+
+async function getSwConfig() {
+  try {
+    const cache = await caches.open(CONFIG_CACHE);
+    const res = await cache.match("/__sw_config__");
+    if (res) {
+      return await res.json();
+    }
+  } catch {
+    // ignore
+  }
+  return { passcode: "TRACKER-2026" };
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SET_PASSCODE" && event.data.passcode) {
+    event.waitUntil(saveSwConfig({ passcode: event.data.passcode }));
+  } else if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 // Fetch event: network first, fallback to cache for offline support
@@ -91,7 +124,10 @@ self.addEventListener("push", (event) => {
     tag: data.tag || `check-me-${Date.now()}`,
     renotify: true,
     requireInteraction: false,
-    silent: false
+    silent: false,
+    actions: [
+      { action: "open", title: "Open Check me" }
+    ]
   };
 
   // Only attach vibrate on platforms where supported (iOS WebKit throws/ignores)
@@ -108,9 +144,64 @@ self.addEventListener("push", (event) => {
 self.addEventListener("periodicsync", (event) => {
   if (event.tag === "check-me-reminders") {
     event.waitUntil(
-      fetch("/api/reminders/trigger?slot=auto").catch(() => {})
+      (async () => {
+        const config = await getSwConfig();
+        const passcode = config?.passcode || "TRACKER-2026";
+        await fetch("/api/reminders/trigger?slot=auto", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-sync-passcode": passcode
+          },
+          body: JSON.stringify({ slot: "auto", force: false })
+        });
+      })().catch(() => {})
     );
   }
+});
+
+// Automatically re-subscribe if Chrome/browser rotates or expires push subscription in background
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        let applicationServerKey = event.oldSubscription?.options?.applicationServerKey;
+        if (!applicationServerKey) {
+          const keyRes = await fetch("/api/push/subscribe");
+          const keyData = await keyRes.json();
+          if (keyData?.publicKey) {
+            const cleanKey = keyData.publicKey.trim();
+            const padding = "=".repeat((4 - (cleanKey.length % 4)) % 4);
+            const base64 = (cleanKey + padding).replace(/-/g, "+").replace(/_/g, "/");
+            const rawData = atob(base64);
+            const outputArray = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; ++i) {
+              outputArray[i] = rawData.charCodeAt(i);
+            }
+            applicationServerKey = outputArray;
+          }
+        }
+        const newSub = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey
+        });
+        const subJson = newSub.toJSON ? newSub.toJSON() : {};
+        await fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subscription: {
+              endpoint: newSub.endpoint,
+              expirationTime: newSub.expirationTime || null,
+              keys: subJson.keys || {}
+            }
+          })
+        });
+      } catch {
+        // Ignore if user revoked permission
+      }
+    })()
+  );
 });
 
 // Notification click event

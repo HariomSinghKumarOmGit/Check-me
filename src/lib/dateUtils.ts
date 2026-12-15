@@ -52,3 +52,36 @@ export function getDayOfWeekName(dateStr: string): string {
     return "";
   }
 }
+
+/**
+ * Returns current date, hour, minute, and formatted time string in IST (Asia/Kolkata).
+ * Guarantees consistent scheduling regardless of server hosting region (UTC/US/EU).
+ */
+export function getISTNow(d: Date = new Date()): {
+  dateStr: string;
+  hour: number;
+  minute: number;
+  timeStr: string;
+} {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+  const parts = formatter.formatToParts(d);
+  const m: Record<string, string> = {};
+  for (const p of parts) {
+    m[p.type] = p.value;
+  }
+  const dateStr = `${m.year}-${m.month}-${m.day}`;
+  const rawHour = parseInt(m.hour || "0", 10);
+  const hour = rawHour === 24 ? 0 : rawHour;
+  const minute = parseInt(m.minute || "0", 10);
+  const timeStr = `${hour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")} IST`;
+
+  return { dateStr, hour, minute, timeStr };
+}

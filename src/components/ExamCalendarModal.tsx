@@ -80,6 +80,15 @@ export const ExamCalendarModal: React.FC<ExamCalendarModalProps> = ({
     return true;
   });
 
+  // Put current & upcoming events first, and move old/completed events to the really bottom
+  const upcomingEvents = filteredEvents.filter(
+    (ev) => ev.date >= currentDateStr || Boolean(ev.endDate && ev.endDate >= currentDateStr)
+  );
+  const pastEvents = filteredEvents.filter(
+    (ev) => ev.date < currentDateStr && (!ev.endDate || ev.endDate < currentDateStr)
+  );
+  const orderedEvents = [...upcomingEvents, ...pastEvents];
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
       {/* Backdrop */}
@@ -238,12 +247,13 @@ export const ExamCalendarModal: React.FC<ExamCalendarModalProps> = ({
             </button>
           </div>
 
-          {/* Events List */}
+          {/* Events List (Upcoming first, Post-Exam ML Timeline, Old/Past at really bottom) */}
           <div className="space-y-2.5">
-            {filteredEvents.map((item) => {
-              const isPast = item.date < currentDateStr && !item.endDate;
+            {orderedEvents.map((item, idx) => {
+              const isPast = item.date < currentDateStr && (!item.endDate || item.endDate < currentDateStr);
               const isToday = item.date === currentDateStr;
               const isLabWeek = Boolean(item.endDate);
+              const isFirstPast = pastEvents.length > 0 && idx === upcomingEvents.length;
 
               let badgeColor = "bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300";
               let typeLabel = "Exam";
@@ -263,8 +273,37 @@ export const ExamCalendarModal: React.FC<ExamCalendarModalProps> = ({
               }
 
               return (
+                <React.Fragment key={item.id}>
+                  {isFirstPast && (
+                    <>
+                      {activeTab !== "november" && (
+                        <div className="p-3.5 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">
+                              Post-Exam ML Timeline
+                            </span>
+                            <span className="text-xs font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                              2026-12-27 onwards
+                            </span>
+                          </div>
+                          <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                            NumPy, Pandas, Matplotlib &amp; Seaborn → AAML
+                          </h4>
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                            Phase 1 (Days 1–15): Dec 27 – Jan 10 (NumPy &amp; Pandas Playlist) • Phase 2 (Days 16–33): Jan 11 – Jan 28 (AAML Core)
+                          </p>
+                        </div>
+                      )}
+                      <div className="pt-3 pb-1 flex items-center gap-2">
+                        <div className="h-px flex-1 bg-zinc-200/80 dark:bg-zinc-800/80" />
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                          Old / Completed Timeline
+                        </span>
+                        <div className="h-px flex-1 bg-zinc-200/80 dark:bg-zinc-800/80" />
+                      </div>
+                    </>
+                  )}
                 <div
-                  key={item.id}
                   className={`p-3.5 rounded-2xl border transition-all ${
                     isToday
                       ? "bg-blue-50/80 dark:bg-blue-950/30 border-blue-300 dark:border-blue-800 shadow-sm ring-1 ring-blue-500/30"
@@ -339,6 +378,7 @@ export const ExamCalendarModal: React.FC<ExamCalendarModalProps> = ({
                     </div>
                   )}
                 </div>
+                </React.Fragment>
               );
             })}
           </div>

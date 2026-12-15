@@ -38,18 +38,21 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onResetAllData,
   onOpenDatesheet
 }) => {
-  // Generate 6 weeks (42 days) covering past & upcoming future weeks
-  const weeks = buildWeeklyHistory(dailyRecords, startDate, todayDateStr, 6);
+  // Generate 11 weeks (Nov 16 through late Jan 2027) covering exam period & post-Dec 26 ML timeline
+  const weeks = buildWeeklyHistory(dailyRecords, startDate, todayDateStr, 11);
   const overallStreak = calculateStreak(dailyRecords, todayDateStr);
 
-  // Expanded weeks state (default expand week 1, 2, 3)
-  const [expandedWeeks, setExpandedWeeks] = useState<Record<number, boolean>>({
-    1: true,
-    2: true,
-    3: true,
-    4: false,
-    5: false,
-    6: false
+  // Partition current/upcoming weeks first, and push old/past weeks to the very bottom
+  const activeAndUpcomingWeeks = weeks.filter((w) => w.endDate >= todayDateStr);
+  const pastWeeks = weeks.filter((w) => w.endDate < todayDateStr);
+
+  // Expanded weeks state: default expand current week & next 2 upcoming weeks; past weeks collapsed
+  const [expandedWeeks, setExpandedWeeks] = useState<Record<number, boolean>>(() => {
+    const initial: Record<number, boolean> = {};
+    activeAndUpcomingWeeks.slice(0, 3).forEach((w) => {
+      initial[w.weekNumber] = true;
+    });
+    return initial;
   });
 
   const toggleWeek = (weekNum: number) => {
@@ -212,15 +215,27 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <span className="font-medium text-zinc-600 dark:text-zinc-400">Streak: {overallStreak}d</span>
         </div>
 
-        {/* Stacked Weeks in ONE SINGLE COLUMN */}
+        {/* Stacked Weeks in ONE SINGLE COLUMN (Current & Upcoming first, Old Weeks at really bottom) */}
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          {weeks.map((week) => {
+          {[...activeAndUpcomingWeeks, ...pastWeeks].map((week, idx) => {
             const isExpanded = Boolean(expandedWeeks[week.weekNumber]);
+            const isFirstPastWeek = pastWeeks.length > 0 && idx === activeAndUpcomingWeeks.length;
             return (
-              <div
-                key={week.weekNumber}
-                className="rounded-2xl border border-zinc-200/70 dark:border-zinc-800/70 bg-zinc-50/30 dark:bg-zinc-900/20 overflow-hidden"
-              >
+              <React.Fragment key={week.weekNumber}>
+                {isFirstPastWeek && (
+                  <div className="pt-3 pb-1 flex items-center gap-2">
+                    <div className="h-px flex-1 bg-zinc-200/80 dark:bg-zinc-800/80" />
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                      Past Weeks (Old)
+                    </span>
+                    <div className="h-px flex-1 bg-zinc-200/80 dark:bg-zinc-800/80" />
+                  </div>
+                )}
+                <div
+                  className={`rounded-2xl border border-zinc-200/70 dark:border-zinc-800/70 bg-zinc-50/30 dark:bg-zinc-900/20 overflow-hidden ${
+                    week.endDate < todayDateStr ? "opacity-75" : ""
+                  }`}
+                >
                 {/* Week Header Row */}
                 <button
                   type="button"
@@ -272,7 +287,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     })}
                   </div>
                 )}
-              </div>
+                </div>
+              </React.Fragment>
             );
           })}
         </div>

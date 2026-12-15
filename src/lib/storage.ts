@@ -1,5 +1,5 @@
 import { StudyState, DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
-import { isBeforeDec1 } from "./scoring";
+import { getMLDayForDate } from "@/data/syllabus";
 import {
   formatDateKey,
   parseDateKey,
@@ -21,17 +21,12 @@ export {
 export const LOCAL_STORAGE_KEY = "check_me_study_data_doc_v1";
 
 export function createDefaultRecord(date: string, startDateStr: string = "2026-11-16"): DailyTrackingRecord {
-  // Phase 1 (15-Day NumPy + Pandas + Matplotlib + Seaborn) starts on 2026-11-17 (Day 1)
+  // Phase 1 (15-Day NumPy + Pandas + Matplotlib + Seaborn) starts on 2026-12-27 (after Dec 26 final exam)
   // Day 16-33 continues the extended AAML Machine Learning syllabus
   let mlDayNum = 1;
   let rustDayNum = 2;
   try {
-    if (date >= "2026-11-17") {
-      const mlDiff = getDaysDiff("2026-11-17", date);
-      mlDayNum = Math.min(33, Math.max(1, mlDiff + 1));
-    } else {
-      mlDayNum = 1;
-    }
+    mlDayNum = getMLDayForDate(date);
 
     const diffDays = getDaysDiff(startDateStr, date);
     rustDayNum = Math.min(20, Math.max(1, diffDays + 2));
@@ -175,7 +170,7 @@ export function loadSavedState(): StudyState {
       merged.dailyRecords[today] = createDefaultRecord(today);
     }
 
-    // Harmonize syllabusNotes <-> firstHalfLog and sittingNotes <-> secondHalfLog
+    // Harmonize syllabusNotes <-> firstHalfLog, sittingNotes <-> secondHalfLog, and post-Dec 26 ML timeline
     Object.keys(merged.dailyRecords).forEach((dKey) => {
       const rec = merged.dailyRecords[dKey];
       if (rec) {
@@ -183,6 +178,9 @@ export function loadSavedState(): StudyState {
         if (!rec.syllabusNotes && rec.firstHalfLog) rec.syllabusNotes = rec.firstHalfLog;
         if (!rec.secondHalfLog && rec.sittingNotes) rec.secondHalfLog = rec.sittingNotes;
         if (!rec.sittingNotes && rec.secondHalfLog) rec.sittingNotes = rec.secondHalfLog;
+        if (!rec.mlCompleted) {
+          rec.mlDayNumber = getMLDayForDate(dKey);
+        }
       }
     });
 

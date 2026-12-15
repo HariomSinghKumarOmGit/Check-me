@@ -742,13 +742,23 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       Independent alerts at 7 AM, 12:30 PM, 5:30 PM &amp; 9 PM + 4h wake calculator
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleEnablePush}
-                    className="text-xs px-3 py-1.5 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
-                  >
-                    {supportInfo?.permission === "granted" ? "Re-sync Push" : "Enable Push"}
-                  </button>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleSendTestPush}
+                      disabled={isSendingTestPush}
+                      className="text-xs px-2.5 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 font-medium hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors disabled:opacity-50"
+                    >
+                      {isSendingTestPush ? "Sending..." : "Test Push"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleEnablePush}
+                      className="text-xs px-3 py-1.5 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
+                    >
+                      {supportInfo?.permission === "granted" ? "Re-sync Push" : "Enable Push"}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="p-3 rounded-xl bg-zinc-100/70 dark:bg-zinc-800/60 border border-zinc-200/60 dark:border-zinc-700/60 space-y-2 text-xs">

@@ -1,5 +1,5 @@
 import { DailyTrackingRecord } from "@/types/tracker";
-import { getMLPlanForDay } from "@/data/syllabus";
+import { getMLPlanForDay, isMLActiveOnDate } from "@/data/syllabus";
 import { calculateDailyScore } from "./scoring";
 import { getExamEventOnDate, getNextUpcomingExam } from "@/data/examSchedule";
 import { getCollegePlanForDate } from "@/data/collegeStudyPlan";
@@ -38,8 +38,8 @@ export function buildPendingReminderText(record: DailyTrackingRecord): { title: 
     examUrgentPrefix = `⏳ Exam ${nextExam.daysRemaining === 1 ? "Tomorrow" : "in 2 days"}: ${nextExam.event.code} (${nextExam.event.subject})${tipPreview}`;
   }
 
-  // 1. ML Learning (30 pts)
-  if (!record.mlCompleted) {
+  // 1. ML Learning (30 pts) — only active from Dec 27 onwards (after exams)
+  if (isMLActiveOnDate(record.date) && !record.mlCompleted) {
     const plan = getMLPlanForDay(record.mlDayNumber);
     const detail = plan ? ` (Vids ${plan.startVid}-${plan.endVid})` : "";
     pending.push(`ML Learning pending${detail} [30 pts]`);

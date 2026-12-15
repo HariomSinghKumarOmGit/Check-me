@@ -7,7 +7,8 @@ import {
   getCalculatorWakeNotification,
   MandatoryPushSlot
 } from "@/data/pushNotificationsPlan";
-import { getTodayDateString, createDefaultRecord } from "@/lib/storage";
+import { createDefaultRecord } from "@/lib/storage";
+import { getISTNow } from "@/lib/dateUtils";
 import { getWake4HourStatus } from "@/lib/sleepSchedule";
 
 export async function POST(request: NextRequest) {
@@ -68,8 +69,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const todayStr = getTodayDateString();
-    const todayRecord = doc?.state?.dailyRecords?.[todayStr] || createDefaultRecord(todayStr);
+    const todayStr = getISTNow().dateStr;
+    const todayRecord = doc?.state?.dailyRecords?.[todayStr] || createDefaultRecord(todayStr, doc?.state?.settings?.startDate);
 
     let title = "⚡ Check me Test Notification";
     let bodyText = "Apple-like push notifications are live and working across your devices!";

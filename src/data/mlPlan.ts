@@ -3,8 +3,11 @@ import { MLDayPlan } from "@/types/tracker";
 export const NUMPY_PANDAS_PLAYLIST_URL = "https://www.youtube.com/playlist?list=PLEkC1_DzbPc6cFLC1uoDco7bszPKy4DnP";
 export const AAML_PLAYLIST_URL = "https://www.youtube.com/playlist?list=PLKnIA16_RmvbeWZnhQRWRSrQeikmiUVci";
 
-// Phase 1: 15-Day NumPy + Pandas + Matplotlib + Seaborn Foundation (1 video per day from Nov 17 to Dec 01)
-// Phase 2: Days 16-33: Applied AI & ML (AAML) 100 Days of Machine Learning Extended Plan (resuming from Video 12 onwards)
+// ML & NumPy/Pandas starts after the final exam on Dec 26, 2026
+export const ML_START_DATE = "2026-12-27";
+
+// Phase 1: 15-Day NumPy + Pandas + Matplotlib + Seaborn Foundation (1 video per day from Dec 27, 2026 to Jan 10, 2027)
+// Phase 2: Days 16-33: Applied AI & ML (AAML) 100 Days of Machine Learning Extended Plan (Jan 11 to Jan 28, 2027)
 export const ML_20_DAY_PLAN: MLDayPlan[] = [
   // --- Phase 1: NumPy, Pandas, Matplotlib, Seaborn Foundation ---
   {

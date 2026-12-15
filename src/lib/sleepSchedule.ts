@@ -29,6 +29,7 @@ export interface DayHalvesCalculation {
 export function formatTimeAMPM(date: Date): string {
   try {
     return date.toLocaleTimeString("en-US", {
+      timeZone: "Asia/Kolkata",
       hour: "numeric",
       minute: "2-digit",
       hour12: true
@@ -49,8 +50,14 @@ export function formatDurationHM(minutes: number): string {
   return `${h}h ${m < 10 ? `0${m}` : m}m`;
 }
 
+function makeISTDate(dateStr: string, hour: number, minute: number): Date {
+  const hh = String(hour).padStart(2, "0");
+  const mm = String(minute).padStart(2, "0");
+  return new Date(`${dateStr}T${hh}:${mm}:00+05:30`);
+}
+
 /**
- * Parse an ISO string or time string into a valid Date on dateStr
+ * Parse an ISO string or time string into a valid Date on dateStr (IST)
  */
 export function parseDateTimeOrFallback(
   timeInput: string | undefined,
@@ -58,10 +65,8 @@ export function parseDateTimeOrFallback(
   defaultHour: number,
   defaultMinute: number
 ): Date {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  
   if (!timeInput) {
-    return new Date(y, m - 1, d, defaultHour, defaultMinute, 0);
+    return makeISTDate(dateStr, defaultHour, defaultMinute);
   }
 
   // If ISO string
@@ -78,11 +83,11 @@ export function parseDateTimeOrFallback(
     const hour = parseInt(parts[0], 10);
     const minute = parseInt(parts[1], 10);
     if (!isNaN(hour) && !isNaN(minute)) {
-      return new Date(y, m - 1, d, hour, minute, 0);
+      return makeISTDate(dateStr, hour, minute);
     }
   }
 
-  return new Date(y, m - 1, d, defaultHour, defaultMinute, 0);
+  return makeISTDate(dateStr, defaultHour, defaultMinute);
 }
 
 /**
@@ -100,15 +105,11 @@ export function calculateDayHalves(
   const now = new Date();
   const dateStr = targetDateStr || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
-  // Default bedtime: 11:30 PM previous night (23:30)
-  // Default wake time: 7:00 AM target date (07:00)
-  const [y, m, d] = dateStr.split("-").map(Number);
-  
   let wakeDate: Date;
   if (sleepEndInput) {
     wakeDate = parseDateTimeOrFallback(sleepEndInput, dateStr, 7, 0);
   } else {
-    wakeDate = new Date(y, m - 1, d, 7, 0, 0);
+    wakeDate = makeISTDate(dateStr, 7, 0);
   }
 
   let bedDate: Date;
@@ -120,10 +121,8 @@ export function calculateDayHalves(
       bedDate = new Date(bedDate.getTime() - 24 * 60 * 60 * 1000);
     }
   } else {
-    // Previous night 11:30 PM
-    const prevDay = new Date(y, m - 1, d, 23, 30, 0);
-    prevDay.setDate(prevDay.getDate() - 1);
-    bedDate = prevDay;
+    // Previous night 11:30 PM IST
+    bedDate = new Date(makeISTDate(dateStr, 23, 30).getTime() - 24 * 60 * 60 * 1000);
   }
 
   // Calculate sleep duration in minutes
@@ -263,13 +262,12 @@ export interface Wake4HourStatus {
  */
 export function getWake4HourStatus(record: DailyTrackingRecord, now = new Date()): Wake4HourStatus {
   const dateStr = record.date;
-  const [y, m, d] = dateStr.split("-").map(Number);
 
   let wakeTime: Date;
   if (record.sleepEndTime) {
     wakeTime = parseDateTimeOrFallback(record.sleepEndTime, dateStr, 7, 0);
   } else {
-    wakeTime = new Date(y, m - 1, d, 7, 0, 0);
+    wakeTime = makeISTDate(dateStr, 7, 0);
   }
 
   const elapsedMs = now.getTime() - wakeTime.getTime();

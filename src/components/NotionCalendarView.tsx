@@ -17,7 +17,7 @@ import { DailyTrackingRecord, StudyState } from "@/types/tracker";
 import { LUNAR_OBSERVANCES_2026, LunarObservance, getLunarObservance } from "@/data/lunarCalendar";
 import { calculateDailyScore } from "@/lib/scoring";
 import { formatDateKey, parseDateKey, formatNiceDate, getDayOfWeekName, getDaysDiff } from "@/lib/dateUtils";
-import { getMLPlanForDay } from "@/data/syllabus";
+import { getMLPlanForDay, getMLDayForDate } from "@/data/syllabus";
 
 interface NotionCalendarViewProps {
   selectedDate: string;
@@ -34,10 +34,11 @@ export const NotionCalendarView: React.FC<NotionCalendarViewProps> = ({
   onUpdateRecord,
   onNavigateToTrackerDate
 }) => {
-  // Calendar month state: 10 = Nov 2026 (0-indexed: 10 is Nov), 11 = Dec 2026
-  const [currentYear, setCurrentYear] = useState<number>(2026);
-  const [currentMonth, setCurrentMonth] = useState<number>(10); // November (0-based)
-  const [inspectDate, setInspectDate] = useState<string>(selectedDate || "2026-11-16");
+  // Default calendar to selectedDate's month/year (e.g., Dec 2026)
+  const initialDate = parseDateKey(selectedDate || formatDateKey(new Date()));
+  const [currentYear, setCurrentYear] = useState<number>(initialDate.getFullYear());
+  const [currentMonth, setCurrentMonth] = useState<number>(initialDate.getMonth());
+  const [inspectDate, setInspectDate] = useState<string>(selectedDate || formatDateKey(new Date()));
 
   const monthNames = [
     "January", "February", "March", "April", "May", "June",
@@ -140,7 +141,7 @@ export const NotionCalendarView: React.FC<NotionCalendarViewProps> = ({
   const selectedObservance = getLunarObservance(inspectDate);
   const activeRecord = dailyRecords[inspectDate];
   const scoreInfo = activeRecord ? calculateDailyScore(activeRecord) : null;
-  const calculatedMLDay = activeRecord?.mlDayNumber || (inspectDate >= "2026-11-17" ? Math.min(33, Math.max(1, getDaysDiff("2026-11-17", inspectDate) + 1)) : 1);
+  const calculatedMLDay = activeRecord?.mlDayNumber || getMLDayForDate(inspectDate);
   const inspectMLPlan = getMLPlanForDay(calculatedMLDay);
   const todayStr = formatDateKey(new Date());
 
@@ -179,20 +180,6 @@ export const NotionCalendarView: React.FC<NotionCalendarViewProps> = ({
                 type="button"
                 onClick={() => {
                   setCurrentYear(2026);
-                  setCurrentMonth(10); // Nov
-                }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                  currentMonth === 10 && currentYear === 2026
-                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                    : "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                }`}
-              >
-                Nov 2026
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCurrentYear(2026);
                   setCurrentMonth(11); // Dec
                 }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
@@ -202,6 +189,34 @@ export const NotionCalendarView: React.FC<NotionCalendarViewProps> = ({
                 }`}
               >
                 Dec 2026
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentYear(2027);
+                  setCurrentMonth(0); // Jan
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  currentMonth === 0 && currentYear === 2027
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    : "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                }`}
+              >
+                Jan 2027
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentYear(2026);
+                  setCurrentMonth(10); // Nov
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  currentMonth === 10 && currentYear === 2026
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    : "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                }`}
+              >
+                Nov 2026
               </button>
             </div>
 

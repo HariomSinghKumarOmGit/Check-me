@@ -7,7 +7,7 @@
 import { getCollegePlanForDate } from "./collegeStudyPlan";
 import { getExamEventOnDate, getNextUpcomingExam } from "./examSchedule";
 import { getLunarObservance } from "./lunarCalendar";
-import { getMLPlanForDay, getRustPlanForDay } from "./syllabus";
+import { getMLPlanForDay, getRustPlanForDay, isMLActiveOnDate } from "./syllabus";
 import { DailyTrackingRecord } from "@/types/tracker";
 import { calculateDailyScore } from "@/lib/scoring";
 import { buildPendingReminderText } from "@/lib/reminderUtils";
@@ -109,7 +109,9 @@ export function getMandatorySlotNotification(
       }
 
       const bodyParts = [
-        `ML Learning: Day ${record?.mlDayNumber || 1}${mlPlan ? ` (${mlPlan.title})` : ""} [30 pts]`,
+        isMLActiveOnDate(dateStr)
+          ? `ML Learning: Day ${record?.mlDayNumber || 1}${mlPlan ? ` (${mlPlan.title})` : ""} [30 pts]`
+          : `ML / NumPy Playlist: Starts Dec 27 (Post-Exams)`,
         `Sit Empty 4-6h [40 pts]`,
         `Rust Learning [10 pts]`,
         `College 1h: ${collegePlan.subjectCode} Unit ${collegePlan.unitNumber} [10 pts]`,

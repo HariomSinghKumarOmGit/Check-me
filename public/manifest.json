@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "Check me",
   "short_name": "Check me",
   "description": "Daily tracker, milestones and 4-hour study reminders",
@@ -8,6 +9,7 @@
   "orientation": "portrait",
   "background_color": "#09090b",
   "theme_color": "#09090b",
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icons/icon-192.png",

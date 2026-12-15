@@ -1,4 +1,5 @@
 import { DailyTrackingRecord, DailyScoreResult, WeekScoreSummary } from "@/types/tracker";
+import { getMLDayForDate } from "@/data/syllabus";
 import {
   parseDateKey,
   formatDateKey,
@@ -192,11 +193,7 @@ export function buildWeeklyHistory(
       const dayDate = parseDateKey(dateStr);
 
       const diffDays = getDaysDiff(startDateStr, dateStr);
-      let calculatedMLDay = 1;
-      if (dateStr >= "2026-11-17") {
-        const mlDiff = getDaysDiff("2026-11-17", dateStr);
-        calculatedMLDay = Math.min(33, Math.max(1, mlDiff + 1));
-      }
+      const calculatedMLDay = getMLDayForDate(dateStr);
       const calculatedRustDay = Math.min(20, Math.max(1, diffDays + 2));
 
       const record = records[dateStr] || {

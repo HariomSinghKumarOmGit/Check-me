@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getStoredDocument, saveStoredDocument } from "@/lib/serverStore";
 import { sendWebPushToSubscriptions } from "@/lib/pushServer";
 import { createDefaultRecord, createInitialState } from "@/lib/storage";
+import { getISTNow } from "@/lib/dateUtils";
 import { getWake4HourStatus } from "@/lib/sleepSchedule";
 import {
   getMandatorySlotNotification,
@@ -10,56 +11,25 @@ import {
 } from "@/data/pushNotificationsPlan";
 
 const CRON_SECRET = process.env.CRON_SECRET || process.env.SYNC_PASSCODE || process.env.AUTH_SECRET;
+const SYNC_PASSCODE = process.env.SYNC_PASSCODE || process.env.AUTH_SECRET;
 
 function isAuthorized(request: NextRequest): boolean {
-  if (!CRON_SECRET) {
+  if (!CRON_SECRET && !SYNC_PASSCODE) {
     return true;
   }
   const authHeader = request.headers.get("authorization") || "";
   const token = authHeader.replace(/^Bearer\s+/i, "").trim();
   const cronSecretHeader = request.headers.get("x-cron-secret") || "";
+  const syncPasscodeHeader = request.headers.get("x-sync-passcode") || "";
   const querySecret = request.nextUrl.searchParams.get("secret") || "";
   const userAgent = request.headers.get("user-agent") || "";
   const isVercelCron = userAgent.toLowerCase().includes("vercel-cron");
 
   return (
-    token === CRON_SECRET ||
-    cronSecretHeader === CRON_SECRET ||
-    querySecret === CRON_SECRET ||
+    (CRON_SECRET && (token === CRON_SECRET || cronSecretHeader === CRON_SECRET || querySecret === CRON_SECRET)) ||
+    (SYNC_PASSCODE && syncPasscodeHeader === SYNC_PASSCODE) ||
     isVercelCron
   );
-}
-
-/**
- * Returns current date, hour, minute, and formatted time string in IST (Asia/Kolkata).
- * Guarantees correct timing regardless of server hosting region (UTC/US/EU).
- */
-function getISTNow(d: Date = new Date()): {
-  dateStr: string;
-  hour: number;
-  minute: number;
-  timeStr: string;
-} {
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
-  });
-  const parts = formatter.formatToParts(d);
-  const m: Record<string, string> = {};
-  for (const p of parts) {
-    m[p.type] = p.value;
-  }
-  const dateStr = `${m.year}-${m.month}-${m.day}`;
-  const hour = parseInt(m.hour || "0", 10);
-  const minute = parseInt(m.minute || "0", 10);
-  const timeStr = `${hour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")} IST`;
-
-  return { dateStr, hour, minute, timeStr };
 }
 
 export async function GET(request: NextRequest) {
@@ -114,7 +84,7 @@ async function handleReminderTrigger(request: NextRequest) {
     });
   }
 
-  const todayRecord = state.dailyRecords[dateStr] || createDefaultRecord(dateStr);
+  const todayRecord = state.dailyRecords[dateStr] || createDefaultRecord(dateStr, state.settings?.startDate);
   const mandatorySent = todayRecord.mandatoryRemindersSent || [];
   const wakeStatus = getWake4HourStatus(todayRecord, new Date());
 

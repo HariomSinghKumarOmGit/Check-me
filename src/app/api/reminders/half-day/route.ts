@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getStoredDocument, saveStoredDocument } from "@/lib/serverStore";
 import { sendWebPushToSubscriptions } from "@/lib/pushServer";
-import { getTodayDateString, createDefaultRecord } from "@/lib/storage";
+import { createDefaultRecord } from "@/lib/storage";
+import { getISTNow } from "@/lib/dateUtils";
 import { calculateDayHalves } from "@/lib/sleepSchedule";
 
 const CRON_SECRET = process.env.CRON_SECRET || process.env.SYNC_PASSCODE || process.env.AUTH_SECRET;
@@ -35,8 +36,8 @@ async function handleHalfDayTrigger(request: NextRequest) {
   const state = doc.state;
   const subscriptions = state.pushSubscriptions || [];
 
-  const todayStr = getTodayDateString();
-  const record = state.dailyRecords[todayStr] || createDefaultRecord(todayStr);
+  const todayStr = getISTNow().dateStr;
+  const record = state.dailyRecords[todayStr] || createDefaultRecord(todayStr, state.settings?.startDate);
 
   const calc = calculateDayHalves(record.sleepStartTime, record.sleepEndTime, todayStr);
 

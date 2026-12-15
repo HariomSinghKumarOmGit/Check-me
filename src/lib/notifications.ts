@@ -1,6 +1,85 @@
 // Mobile & Desktop Push Notification and Audio/Haptic Chime Engine
 
 const FALLBACK_VAPID_PUBLIC = "BP3t5ZGFmKN4n4GyOAsKQ5rv2lBTUJ3_WxrXzIwDoJoaTYtoBacuRiS2k0uhunC5wW-CV6BV3XNseVH3GLOEnjQ";
+const VAPID_CACHE_KEY = "check_me_vapid_public_key";
+
+export function syncPasscodeToServiceWorker(passcode: string): void {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    const msg = { type: "SET_PASSCODE", passcode: passcode || "TRACKER-2026" };
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage(msg);
+    }
+    navigator.serviceWorker.ready
+      .then((reg) => reg.active?.postMessage(msg))
+      .catch(() => {});
+  } catch {
+    // ignore
+  }
+}
+
+export async function prefetchServerVapidKey(): Promise<string> {
+  if (typeof window === "undefined") return FALLBACK_VAPID_PUBLIC;
+  try {
+    const res = await fetch("/api/push/subscribe", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.publicKey) {
+        localStorage.setItem(VAPID_CACHE_KEY, data.publicKey);
+        return data.publicKey;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return localStorage.getItem(VAPID_CACHE_KEY) || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || FALLBACK_VAPID_PUBLIC;
+}
+
+export async function registerPeriodicBackgroundSync(
+  registration?: ServiceWorkerRegistration
+): Promise<boolean> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return false;
+  try {
+    const reg =
+      registration ||
+      (await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000))
+      ]));
+    if (!reg || !("periodicSync" in reg)) return false;
+
+    const periodicSync = (reg as unknown as {
+      periodicSync: {
+        register: (tag: string, options: { minInterval: number }) => Promise<void>;
+        getTags: () => Promise<string[]>;
+      };
+    }).periodicSync;
+
+    if ("permissions" in navigator) {
+      try {
+        const status = await navigator.permissions.query({
+          name: "periodic-background-sync" as PermissionName
+        });
+        if (status.state !== "granted") {
+          return false;
+        }
+      } catch {
+        // Some Chromium versions don't expose periodic-background-sync in permissions.query
+      }
+    }
+
+    const tags = await periodicSync.getTags().catch(() => [] as string[]);
+    if (!tags.includes("check-me-reminders")) {
+      await periodicSync.register("check-me-reminders", {
+        minInterval: 30 * 60 * 1000 // 30 minutes (Chrome adjusts to site engagement)
+      });
+    }
+    return true;
+  } catch {
+    // Expected when not installed as a PWA or in unsupported browsers
+    return false;
+  }
+}
 
 export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const cleanKey = base64String.trim().replace(/['"]/g, "");
@@ -234,7 +313,7 @@ export async function registerPushSubscription(
       };
     }
 
-    // 2. Ensure Service Worker is registered
+    // 2. Ensure Service Worker is registered & passcode is synced for background checks
     let reg = await navigator.serviceWorker.getRegistration();
     if (!reg) {
       reg = await navigator.serviceWorker.register("/sw.js");
@@ -249,30 +328,42 @@ export async function registerPushSubscription(
       return { success: false, error: "PushManager is not available in your browser." };
     }
 
+    syncPasscodeToServiceWorker(passcode);
+    registerPeriodicBackgroundSync(activeReg).catch(() => {});
+
+    const vapidKey =
+      (typeof window !== "undefined" ? localStorage.getItem(VAPID_CACHE_KEY) : null) ||
+      process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
+      FALLBACK_VAPID_PUBLIC;
+
     let subscription = await activeReg.pushManager.getSubscription();
 
-    if (!subscription) {
-      // Use client-available VAPID key to avoid an async network round-trip that cancels user gesture on iOS
-      let vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || FALLBACK_VAPID_PUBLIC;
-
-      // Fallback if needed
-      if (!vapidKey) {
-        try {
-          const res = await fetch("/api/push/subscribe");
-          const data = await res.json();
-          vapidKey = data.publicKey;
-        } catch {
-          // ignore
+    // If an existing subscription used an outdated VAPID key, refresh it
+    if (subscription && subscription.options?.applicationServerKey) {
+      try {
+        const currentKeyB64 = arrayBufferToBase64(subscription.options.applicationServerKey);
+        if (currentKeyB64 && currentKeyB64 !== vapidKey.replace(/=+$/, "")) {
+          await subscription.unsubscribe();
+          subscription = null;
         }
+      } catch {
+        // ignore comparison errors
+      }
+    }
+
+    if (!subscription) {
+      let resolvedKey = vapidKey;
+      if (!resolvedKey) {
+        resolvedKey = await prefetchServerVapidKey();
       }
 
-      if (!vapidKey) {
+      if (!resolvedKey) {
         return { success: false, error: "Missing public VAPID key from server." };
       }
 
       subscription = await activeReg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey)
+        applicationServerKey: urlBase64ToUint8Array(resolvedKey)
       });
     }
 

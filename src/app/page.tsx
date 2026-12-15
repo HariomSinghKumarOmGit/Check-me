@@ -21,7 +21,15 @@ import { BottomBar } from "@/components/BottomBar";
 import { ExamCalendarModal } from "@/components/ExamCalendarModal";
 import { SleepTrackerModal } from "@/components/SleepTrackerModal";
 import { calculateDayHalves, clearSleepFromRecord, getWake4HourStatus } from "@/lib/sleepSchedule";
-import { showBrowserNotification, registerPushSubscription, getPushSupportInfo, playAppleHapticChime } from "@/lib/notifications";
+import {
+  showBrowserNotification,
+  registerPushSubscription,
+  getPushSupportInfo,
+  playAppleHapticChime,
+  prefetchServerVapidKey,
+  syncPasscodeToServiceWorker,
+  registerPeriodicBackgroundSync
+} from "@/lib/notifications";
 import { getMandatorySlotNotification, MandatoryPushSlot } from "@/data/pushNotificationsPlan";
 import { Bell, Check } from "lucide-react";
 
@@ -62,16 +70,23 @@ export default function Home() {
       }
     }
 
-    // Register Service Worker for offline PWA & Web Push
+    // Register Service Worker for offline PWA, Web Push & Periodic Background Sync
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker
         .register("/sw.js")
-        .then(() => console.log("SW registered"))
+        .then((reg) => {
+          reg.update().catch(() => {});
+          syncPasscodeToServiceWorker(loaded.settings?.syncPasscode || "TRACKER-2026");
+          if (Notification.permission === "granted") {
+            registerPeriodicBackgroundSync(reg).catch(() => {});
+          }
+        })
         .catch((err) => console.warn("SW registration error:", err));
     }
 
-    // Auto-check push subscription & show prompt if ungranted
+    // Auto-check push subscription & prefetch server VAPID key
     if (typeof window !== "undefined") {
+      prefetchServerVapidKey().catch(() => {});
       const support = getPushSupportInfo();
       if (support.permission === "granted") {
         registerPushSubscription(loaded.settings?.syncPasscode || "TRACKER-2026").catch(() => {});
@@ -278,13 +293,20 @@ export default function Home() {
     }
   };
 
+  // Keep a ref to latest state & persistState so background interval/visibility listeners don't churn
+  const latestStateRef = useRef<StudyState | null>(null);
+  latestStateRef.current = state;
+
   // Periodic check for Mandatory Times (7 AM, 12:30 PM, 5:30 PM, 9 PM) & 4-Hour Post-Wake reminders
   useEffect(() => {
     if (!state) return;
+
     const checkWakeAndMidday = () => {
+      const currentState = latestStateRef.current;
+      if (!currentState) return;
+
       const today = getTodayDateString();
-      const rec = state.dailyRecords[today];
-      if (!rec) return;
+      const rec = currentState.dailyRecords[today] || createDefaultRecord(today, currentState.settings?.startDate);
 
       const now = new Date();
       const currentH = now.getHours();
@@ -303,6 +325,8 @@ export default function Home() {
         matchedSlot = "9pm";
       }
 
+      const recordUpdates: Partial<DailyTrackingRecord> = {};
+
       if (matchedSlot && !mandatorySent.includes(matchedSlot)) {
         const notif = getMandatorySlotNotification(today, matchedSlot, rec);
         showBrowserNotification(notif.title, {
@@ -310,9 +334,7 @@ export default function Home() {
           tag: notif.tag
         });
         playAppleHapticChime();
-        handleUpdateRecord({
-          mandatoryRemindersSent: [...mandatorySent, matchedSlot]
-        });
+        recordUpdates.mandatoryRemindersSent = [...mandatorySent, matchedSlot];
       }
 
       // 2. Check midday half-day notification
@@ -323,12 +345,12 @@ export default function Home() {
             body: "Time for your midday review! Tap to log your accomplishments.",
             tag: "midday-reminder"
           });
-          handleUpdateRecord({ firstHalfNotified: true });
+          recordUpdates.firstHalfNotified = true;
         }
       }
 
       // 3. Dynamic 4-hour post-wake calculator while awake ("on it calculato")
-      if (!state.activeSleep?.isSleeping) {
+      if (!currentState.activeSleep?.isSleeping) {
         const wakeStatus = getWake4HourStatus(rec, new Date());
         if (wakeStatus.isDue) {
           const hour = wakeStatus.currentMilestoneHour;
@@ -338,20 +360,46 @@ export default function Home() {
           });
           playAppleHapticChime();
 
-          const updatedSent = Array.from(new Set([...(rec.wakeRemindersSent || []), hour]));
-          handleUpdateRecord({
-            wakeRemindersSent: updatedSent,
-            lastWakeReminderSentAt: new Date().toISOString(),
-            wakeRemindersSentCount: (rec.wakeRemindersSentCount || 0) + 1
-          });
+          recordUpdates.wakeRemindersSent = Array.from(new Set([...(rec.wakeRemindersSent || []), hour]));
+          recordUpdates.lastWakeReminderSentAt = new Date().toISOString();
+          recordUpdates.wakeRemindersSentCount = (rec.wakeRemindersSentCount || 0) + 1;
         }
+      }
+
+      if (Object.keys(recordUpdates).length > 0) {
+        const nextRec: DailyTrackingRecord = {
+          ...rec,
+          ...recordUpdates,
+          updatedAt: new Date().toISOString()
+        };
+        const nextState: StudyState = {
+          ...currentState,
+          dailyRecords: {
+            ...currentState.dailyRecords,
+            [today]: nextRec
+          }
+        };
+        persistState(nextState, true);
+      }
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        checkWakeAndMidday();
       }
     };
 
     checkWakeAndMidday();
     const interval = setInterval(checkWakeAndMidday, 60000);
-    return () => clearInterval(interval);
-  }, [state, handleUpdateRecord]);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+    };
+  }, [Boolean(state), persistState]);
 
   // Date navigation helpers (timezone-safe)
   const changeDateByDelta = (deltaDays: number) => {
