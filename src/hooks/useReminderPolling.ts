@@ -1,90 +1,58 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { StudyState, DailyTrackingRecord } from "@/types/tracker";
+import { StudyState, DailyTrackingRecord, CustomScheduledTimer } from "@/types/tracker";
 import { createDefaultRecord, getTodayDateString } from "@/lib/storage";
-import { calculateDayHalves, getWake4HourStatus } from "@/lib/sleepSchedule";
-import { showBrowserNotification, playAppleHapticChime } from "@/lib/notifications";
-import { getMandatorySlotNotification, MandatoryPushSlot } from "@/data/pushNotificationsPlan";
+import { calculateSixDailyAlarms, DailyAlarmSlot, formatTimeAMPM } from "@/lib/sleepSchedule";
+import { playAppleHapticChime, showBrowserNotification } from "@/lib/notifications";
 
 export function useReminderPolling(
   state: StudyState | null,
-  persistState: (newState: StudyState, immediateCloudSync?: boolean) => void
+  persistState: (newState: StudyState, immediateCloudSync?: boolean) => void,
+  onTriggerAlarm?: (alarm: DailyAlarmSlot) => void
 ) {
   const latestStateRef = useRef<StudyState | null>(null);
   latestStateRef.current = state;
 
+  const onTriggerAlarmRef = useRef(onTriggerAlarm);
+  onTriggerAlarmRef.current = onTriggerAlarm;
+
   useEffect(() => {
     if (!state) return;
 
-    const checkWakeAndMidday = () => {
+    const checkDailyAlarms = () => {
       const currentState = latestStateRef.current;
       if (!currentState) return;
 
+      // Don't fire alarms while actively marked as sleeping
+      if (currentState.activeSleep?.isSleeping) return;
+
       const today = getTodayDateString();
-      const rec = currentState.dailyRecords[today] || createDefaultRecord(today, currentState.settings?.startDate);
+      const rec =
+        currentState.dailyRecords[today] ||
+        createDefaultRecord(today, currentState.settings?.startDate);
 
-      const now = new Date();
-      const currentH = now.getHours();
-      const currentM = now.getMinutes();
-      const mandatorySent = rec.mandatoryRemindersSent || [];
+      const triggered = rec.alarmsTriggeredToday || [];
+      const alarms = calculateSixDailyAlarms(
+        rec.sleepStartTime,
+        rec.sleepEndTime,
+        today,
+        new Date()
+      );
 
-      let matchedSlot: MandatoryPushSlot | null = null;
-      if (currentH === 7 || (currentH === 6 && currentM >= 45) || (currentH === 8 && currentM <= 15)) {
-        matchedSlot = "7am";
-      } else if ((currentH === 12 && currentM >= 15) || (currentH === 13 && currentM <= 15)) {
-        matchedSlot = "1230pm";
-      } else if ((currentH === 17 && currentM >= 15) || (currentH === 18 && currentM <= 15)) {
-        matchedSlot = "530pm";
-      } else if ((currentH === 20 && currentM >= 45) || (currentH === 21 && currentM <= 45)) {
-        matchedSlot = "9pm";
-      }
+      // Find the first due alarm that hasn't been triggered yet today
+      const dueAlarm = alarms.find(
+        (slot) => slot.isDue && !triggered.includes(slot.id)
+      );
 
-      const recordUpdates: Partial<DailyTrackingRecord> = {};
-
-      if (matchedSlot && !mandatorySent.includes(matchedSlot)) {
-        const notif = getMandatorySlotNotification(today, matchedSlot, rec);
-        showBrowserNotification(notif.title, {
-          body: notif.body,
-          tag: notif.tag
-        });
-        playAppleHapticChime();
-        recordUpdates.mandatoryRemindersSent = [...mandatorySent, matchedSlot];
-      }
-
-      if (!rec.firstHalfNotified) {
-        const calc = calculateDayHalves(rec.sleepStartTime, rec.sleepEndTime, today);
-        if (calc.isPastHalfTime && !(rec.firstHalfLog || rec.syllabusNotes)) {
-          showBrowserNotification("📝 Daily Midday Check-in", {
-            body: "Time for your midday review! Tap to log your accomplishments.",
-            tag: "midday-reminder"
-          });
-          recordUpdates.firstHalfNotified = true;
-        }
-      }
-
-      if (!currentState.activeSleep?.isSleeping) {
-        const wakeStatus = getWake4HourStatus(rec, new Date());
-        if (wakeStatus.isDue) {
-          const hour = wakeStatus.currentMilestoneHour;
-          showBrowserNotification(`⏰ ${hour}h Wake Reminder`, {
-            body: `You've been awake for ${hour} hours! Tap to review your pending daily goals.`,
-            tag: `wake-alert-${hour}`
-          });
-          playAppleHapticChime();
-
-          recordUpdates.wakeRemindersSent = Array.from(new Set([...(rec.wakeRemindersSent || []), hour]));
-          recordUpdates.lastWakeReminderSentAt = new Date().toISOString();
-          recordUpdates.wakeRemindersSentCount = (rec.wakeRemindersSentCount || 0) + 1;
-        }
-      }
-
-      if (Object.keys(recordUpdates).length > 0) {
+      if (dueAlarm) {
+        // Mark triggered immediately so it doesn't double-fire
         const nextRec: DailyTrackingRecord = {
           ...rec,
-          ...recordUpdates,
+          alarmsTriggeredToday: [...triggered, dueAlarm.id],
           updatedAt: new Date().toISOString()
         };
+
         const nextState: StudyState = {
           ...currentState,
           dailyRecords: {
@@ -93,17 +61,122 @@ export function useReminderPolling(
           }
         };
         persistState(nextState, true);
+
+        // Show persistent OS notification
+        showBrowserNotification(dueAlarm.title, {
+          body: dueAlarm.body,
+          tag: `alarm-${dueAlarm.id}-${today}`,
+          requireInteraction: true
+        });
+
+        // Trigger in-app continuous buzzing alarm overlay (3m for reset, 30s for check-in)
+        onTriggerAlarmRef.current?.(dueAlarm);
+        return;
+      }
+
+      // Check user's custom scheduled timers from Settings
+      const customTimers = currentState.settings?.customTimers || [];
+      if (customTimers.length === 0) return;
+
+      const now = new Date();
+      const nowMs = now.getTime();
+      const CUSTOM_DUE_WINDOW_MS = 15 * 60 * 1000;
+
+      let matchedTimer: CustomScheduledTimer | null = null;
+      let matchedDate: Date | null = null;
+
+      for (const timer of customTimers) {
+        if (!timer.enabled) continue;
+        if (timer.lastTriggeredDate === today) continue;
+        if (!timer.timeHHMM || !timer.timeHHMM.includes(":")) continue;
+
+        const [hh, mm] = timer.timeHHMM.split(":").map((n) => parseInt(n, 10));
+        if (isNaN(hh) || isNaN(mm)) continue;
+
+        const scheduled = new Date(
+          `${today}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`
+        );
+        const diff = nowMs - scheduled.getTime();
+        if (diff >= 0 && diff <= CUSTOM_DUE_WINDOW_MS) {
+          matchedTimer = timer;
+          matchedDate = scheduled;
+          break;
+        }
+      }
+
+      if (!matchedTimer || !matchedDate) return;
+
+      const updatedTimers = customTimers.map((t) =>
+        t.id === matchedTimer!.id
+          ? {
+              ...t,
+              lastTriggeredDate: today,
+              enabled: t.repeatDaily ? t.enabled : false
+            }
+          : t
+      );
+
+      persistState(
+        {
+          ...currentState,
+          settings: {
+            ...currentState.settings,
+            customTimers: updatedTimers
+          }
+        },
+        true
+      );
+
+      const timeFormatted = formatTimeAMPM(matchedDate);
+      const title =
+        matchedTimer.mode === "buzz_3m"
+          ? `⏰ ${matchedTimer.label}`
+          : matchedTimer.mode === "buzz_30s"
+          ? `⚡ ${matchedTimer.label}`
+          : `🔔 ${matchedTimer.label}`;
+      const body =
+        matchedTimer.mode === "simple"
+          ? `Scheduled reminder for ${timeFormatted}.`
+          : `Scheduled timer (${timeFormatted}) — ${
+              matchedTimer.mode === "buzz_3m" ? "3-min reset alarm" : "30-sec check-in"
+            }.`;
+
+      showBrowserNotification(title, {
+        body,
+        tag: `custom-timer-${matchedTimer.id}-${today}`,
+        requireInteraction: matchedTimer.mode !== "simple"
+      });
+
+      if (matchedTimer.mode === "simple") {
+        playAppleHapticChime();
+      } else {
+        const customSlot: DailyAlarmSlot = {
+          id: "half1-check1",
+          type: matchedTimer.mode === "buzz_3m" ? "reset" : "checkin",
+          half: 1,
+          label: matchedTimer.label,
+          shortLabel: matchedTimer.label.slice(0, 10),
+          title,
+          body,
+          scheduledAt: matchedDate,
+          scheduledIso: matchedDate.toISOString(),
+          scheduledTimeStr: timeFormatted,
+          durationSeconds: matchedTimer.mode === "buzz_3m" ? 180 : 30,
+          isDue: true,
+          isPast: true
+        };
+        onTriggerAlarmRef.current?.(customSlot);
       }
     };
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
-        checkWakeAndMidday();
+        checkDailyAlarms();
       }
     };
 
-    checkWakeAndMidday();
-    const interval = setInterval(checkWakeAndMidday, 60000);
+    checkDailyAlarms();
+    const interval = setInterval(checkDailyAlarms, 15000); // Check every 15s for prompt alarm firing
     document.addEventListener("visibilitychange", handleVisibilityOrFocus);
     window.addEventListener("focus", handleVisibilityOrFocus);
 

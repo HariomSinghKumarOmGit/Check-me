@@ -29,7 +29,14 @@ export function getPublicVapidKey(): string {
 export async function sendWebPushToSubscriptions(
   subscriptions: PushSubscriptionItem[],
   title: string,
-  body: string
+  body: string,
+  extraPayload?: {
+    isAlarm?: boolean;
+    alarmSlot?: string;
+    requireInteraction?: boolean;
+    tag?: string;
+    actions?: Array<{ action: string; title: string }>;
+  }
 ): Promise<{ sent: number; failed: number; invalidEndpoints: string[] }> {
   configureVapid();
 
@@ -42,7 +49,8 @@ export async function sendWebPushToSubscriptions(
     body,
     icon: "/icons/icon-192.png",
     badge: "/icons/icon-192.png",
-    url: "/"
+    url: "/",
+    ...(extraPayload || {})
   });
 
   for (const sub of subscriptions) {

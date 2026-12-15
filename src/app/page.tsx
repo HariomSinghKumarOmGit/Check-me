@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { StudyState, DailyTrackingRecord, AppSettings } from "@/types/tracker";
+import { StudyState, DailyTrackingRecord, AppSettings, AlarmSlotId, WorkCheckinStatus } from "@/types/tracker";
 import {
   getTodayDateString,
   createDefaultRecord,
@@ -15,7 +15,9 @@ import { MilestonesCard } from "@/components/MilestonesCard";
 import { BottomBar } from "@/components/BottomBar";
 import { ExamCalendarModal } from "@/components/ExamCalendarModal";
 import { SleepTrackerModal } from "@/components/SleepTrackerModal";
-import { calculateDayHalves, clearSleepFromRecord } from "@/lib/sleepSchedule";
+import { AlarmOverlayModal } from "@/components/AlarmOverlayModal";
+import { WorkCheckinStrip } from "@/components/WorkCheckinStrip";
+import { calculateDayHalves, calculateSixDailyAlarms, clearSleepFromRecord, DailyAlarmSlot } from "@/lib/sleepSchedule";
 import { registerPushSubscription } from "@/lib/notifications";
 import { useStudySync } from "@/hooks/useStudySync";
 import { useReminderPolling } from "@/hooks/useReminderPolling";
@@ -36,12 +38,75 @@ export default function Home() {
   const [isDatesheetOpen, setIsDatesheetOpen] = useState(false);
   const [isSleepModalOpen, setIsSleepModalOpen] = useState(false);
   const [slideAnim, setSlideAnim] = useState<"left" | "right" | "">("");
+  const [activeAlarm, setActiveAlarm] = useState<DailyAlarmSlot | null>(null);
 
   // Swipe gesture tracking
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
 
-  useReminderPolling(state, persistState);
+  useReminderPolling(state, persistState, setActiveAlarm);
+
+  const handleDismissReset = useCallback(() => {
+    setActiveAlarm(null);
+  }, []);
+
+  const handleAnswerCheckin = useCallback(
+    (slotId: AlarmSlotId, status: WorkCheckinStatus) => {
+      setActiveAlarm(null);
+      if (!state) return;
+      const today = getTodayDateString();
+      const existing = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
+      const nextRec: DailyTrackingRecord = {
+        ...existing,
+        workCheckins: {
+          ...(existing.workCheckins || {}),
+          [slotId]: {
+            slotId,
+            status,
+            respondedAt: new Date().toISOString()
+          }
+        },
+        updatedAt: new Date().toISOString()
+      };
+      persistState(
+        {
+          ...state,
+          dailyRecords: {
+            ...state.dailyRecords,
+            [today]: nextRec
+          }
+        },
+        true
+      );
+    },
+    [state, persistState]
+  );
+
+  // Handle notification click deep-link (?alarm=<slotId>&action=<working|not_working|dismiss|open>)
+  useEffect(() => {
+    if (!state || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const alarmId = params.get("alarm") as AlarmSlotId | null;
+    const action = params.get("action");
+    if (!alarmId) return;
+
+    const today = getTodayDateString();
+    const rec = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
+    const alarms = calculateSixDailyAlarms(rec.sleepStartTime, rec.sleepEndTime, today);
+    const matched = alarms.find((a) => a.id === alarmId);
+
+    if (action === "working" || action === "not_working") {
+      handleAnswerCheckin(alarmId, action);
+    } else if (action === "dismiss") {
+      setActiveAlarm(null);
+    } else if (matched) {
+      setActiveAlarm(matched);
+    }
+
+    // Clean query string without reloading
+    const cleanUrl = window.location.pathname;
+    window.history.replaceState({}, "", cleanUrl);
+  }, [Boolean(state), handleAnswerCheckin]);
 
   const handleUpdateRecord = useCallback(
     (updates: Partial<DailyTrackingRecord>) => {
@@ -330,6 +395,7 @@ export default function Home() {
         onResetAllData={handleResetAllToZero}
         onStartSleep={handleStartSleep}
         onStopSleepAndStartDay={handleStopSleepAndStartDay}
+        onTriggerAlarm={setActiveAlarm}
       />
 
       {/* 4. Full Exam Datesheet & Calendar Modal */}
@@ -357,6 +423,12 @@ export default function Home() {
 
       {/* 5. Main Content Area: Clean & Minimal */}
       <main className="flex-1 w-full max-w-xl mx-auto px-4 py-4 sm:py-5 space-y-4">
+        <WorkCheckinStrip
+          dateStr={selectedDate}
+          record={currentRecord}
+          onTestAlarm={setActiveAlarm}
+        />
+
         {/* Swipe animation wrapper */}
         <div
           className={`transition-all duration-200 transform ${
@@ -397,6 +469,12 @@ export default function Home() {
         onGoToPrevDay={handleGoToPrevDay}
         onGoToNextDay={handleGoToNextDay}
         onGoToToday={handleGoToToday}
+      />
+      {/* 6. Active Continuous Buzzing Alarm Overlay (3m Reset / 30s Check-in) */}
+      <AlarmOverlayModal
+        alarm={activeAlarm}
+        onDismissReset={handleDismissReset}
+        onAnswerCheckin={handleAnswerCheckin}
       />
     </div>
   );

@@ -598,3 +598,116 @@ export function playAppleHapticChime() {
     // Ignore audio permission or autoplay restriction
   }
 }
+
+/**
+ * Starts a continuous buzzing alarm + vibration loop for `durationSeconds`
+ * (e.g. 180s for Reset-to-Work timers, 30s for Working-or-Not check-ins).
+ * Returns a `stop()` function to immediately silence and clean up the alarm.
+ */
+export function startContinuousAlarm(
+  durationSeconds: number,
+  onTick?: (remainingSeconds: number) => void,
+  onAutoStop?: () => void
+): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+
+  let stopped = false;
+  let remaining = Math.max(1, Math.round(durationSeconds));
+  let ctx: AudioContext | null = null;
+
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof window.AudioContext }).webkitAudioContext;
+
+  if (AudioCtx) {
+    try {
+      ctx = new AudioCtx();
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+    } catch {
+      ctx = null;
+    }
+  }
+
+  const triggerPulse = () => {
+    if (stopped) return;
+    try {
+      if ("vibrate" in navigator) {
+        navigator.vibrate([260, 110, 260]);
+      }
+    } catch {
+      // ignore
+    }
+
+    if (!ctx) return;
+    try {
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      const now = ctx.currentTime;
+
+      // Two-pulse urgent alarm buzz
+      [0, 0.28].forEach((offset) => {
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(880, now + offset);
+        osc.frequency.setValueAtTime(1046.5, now + offset + 0.08);
+
+        gain.gain.setValueAtTime(0.001, now + offset);
+        gain.gain.linearRampToValueAtTime(0.22, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.22);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.23);
+      });
+    } catch {
+      // ignore autoplay blocks
+    }
+  };
+
+  // Fire initial pulse immediately
+  triggerPulse();
+  onTick?.(remaining);
+
+  const intervalId = window.setInterval(() => {
+    if (stopped) return;
+    remaining -= 1;
+    if (remaining <= 0) {
+      stop();
+      onAutoStop?.();
+      return;
+    }
+    onTick?.(remaining);
+    triggerPulse();
+  }, 1000);
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    window.clearInterval(intervalId);
+    try {
+      if ("vibrate" in navigator) {
+        navigator.vibrate(0);
+      }
+    } catch {
+      // ignore
+    }
+    if (ctx) {
+      try {
+        ctx.close().catch(() => {});
+      } catch {
+        // ignore
+      }
+      ctx = null;
+    }
+  };
+
+  return stop;
+}

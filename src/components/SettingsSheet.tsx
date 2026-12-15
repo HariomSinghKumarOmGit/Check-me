@@ -20,13 +20,17 @@ import {
   RotateCcw,
   Check,
   Send,
-  Smartphone
+  Smartphone,
+  Plus,
+  Trash2,
+  Volume2,
+  AlarmClock
 } from "lucide-react";
-import { AppSettings, StudyState, DailyTrackingRecord } from "@/types/tracker";
+import { AppSettings, StudyState, DailyTrackingRecord, CustomScheduledTimer, CustomTimerMode } from "@/types/tracker";
 import { registerPushSubscription, triggerComprehensiveTestPush, playAppleHapticChime, showBrowserNotification, getPushSupportInfo, PushSupportInfo } from "@/lib/notifications";
 import { buildWeeklyHistory, calculateStreak, getDaysUntilExam } from "@/lib/scoring";
 import { getTodayDateString, createDefaultRecord } from "@/lib/storage";
-import { calculateDayHalves, formatDurationHM } from "@/lib/sleepSchedule";
+import { calculateDayHalves, calculateSixDailyAlarms, DailyAlarmSlot, formatDurationHM } from "@/lib/sleepSchedule";
 import { CircularRing } from "@/components/CircularRing";
 import { SyllabusSection } from "@/components/SyllabusSection";
 import { SittingSection } from "@/components/SittingSection";
@@ -49,6 +53,7 @@ interface SettingsSheetProps {
   initialTab?: "calendar" | "push" | "details" | "tweaks";
   onStartSleep?: () => void;
   onStopSleepAndStartDay?: () => void;
+  onTriggerAlarm?: (alarm: DailyAlarmSlot) => void;
 }
 
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({
@@ -65,7 +70,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onResetAllData,
   initialTab,
   onStartSleep,
-  onStopSleepAndStartDay
+  onStopSleepAndStartDay,
+  onTriggerAlarm
 }) => {
   const { settings, dailyRecords } = state;
   const [activeTab, setActiveTab] = useState<"calendar" | "push" | "details" | "tweaks">(initialTab || "tweaks");
@@ -83,6 +89,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [manualWakeTime, setManualWakeTime] = useState("07:00");
   const [sleepTestStatus, setSleepTestStatus] = useState<string>("");
   const [isTestingSleepPush, setIsTestingSleepPush] = useState(false);
+
+  // Custom scheduled timer builder state
+  const [newTimerLabel, setNewTimerLabel] = useState("Back to work");
+  const [newTimerTime, setNewTimerTime] = useState("15:00");
+  const [newTimerMode, setNewTimerMode] = useState<CustomTimerMode>("buzz_30s");
+  const [newTimerRepeat, setNewTimerRepeat] = useState(false);
 
   // Sync active tab if initialTab changes when opening
   React.useEffect(() => {
@@ -726,12 +738,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
               </div>
 
-              {/* Push Notifications */}
-              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-2.5">
-                <div className="flex items-center justify-between">
+              {/* Notifications & Custom Scheduled Timers */}
+              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
                     <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                      <span>4-Hour Reminder Notifications</span>
+                      <Bell className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Notifications &amp; Scheduled Timers</span>
                       {supportInfo?.permission === "granted" && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-semibold">
                           Active
@@ -739,7 +752,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       )}
                     </h3>
                     <p className="text-[11px] text-zinc-500">
-                      Independent alerts at 7 AM, 12:30 PM, 5:30 PM &amp; 9 PM + 4h wake calculator
+                      6 daily alarms (2 × 3m reset + 4 × 30s check-ins) + custom timers
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -749,7 +762,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       disabled={isSendingTestPush}
                       className="text-xs px-2.5 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 font-medium hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors disabled:opacity-50"
                     >
-                      {isSendingTestPush ? "Sending..." : "Test Push"}
+                      {isSendingTestPush ? "Sending..." : "Simple Push"}
                     </button>
                     <button
                       type="button"
@@ -761,28 +774,194 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-zinc-100/70 dark:bg-zinc-800/60 border border-zinc-200/60 dark:border-zinc-700/60 space-y-2 text-xs">
-                  <div className="font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-between">
-                    <span>Daily Push Schedule (Runs Independently)</span>
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">IST (UTC+5:30)</span>
+                {/* Quick Alarm / Notification Triggers */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      playAppleHapticChime();
+                      await showBrowserNotification("🔔 Quick Check-in", {
+                        body: "Simple notification test from Settings.",
+                        tag: `simple-test-${Date.now()}`
+                      });
+                      setPushStatus("Simple notification sent!");
+                    }}
+                    className="px-2 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-700/70 flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <Bell className="w-3 h-3 text-blue-500" />
+                    <span>Simple</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const alarms = calculateSixDailyAlarms(currentRecord.sleepStartTime, currentRecord.sleepEndTime, todayStr);
+                      const sample = alarms.find((a) => a.type === "checkin") || alarms[1];
+                      if (onTriggerAlarm && sample) {
+                        onTriggerAlarm(sample);
+                        onClose();
+                      }
+                    }}
+                    className="px-2 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <Volume2 className="w-3 h-3" />
+                    <span>30s Buzz</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const alarms = calculateSixDailyAlarms(currentRecord.sleepStartTime, currentRecord.sleepEndTime, todayStr);
+                      const sample = alarms.find((a) => a.type === "reset") || alarms[0];
+                      if (onTriggerAlarm && sample) {
+                        onTriggerAlarm(sample);
+                        onClose();
+                      }
+                    }}
+                    className="px-2 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-[11px] font-medium text-blue-700 dark:text-blue-300 hover:bg-blue-100/70 flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <AlarmClock className="w-3 h-3" />
+                    <span>3m Reset</span>
+                  </button>
+                </div>
+
+                {/* Add Custom Scheduled Timer */}
+                <div className="p-3 rounded-xl bg-white/80 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-700/70 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
+                      Add Scheduled Timer
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {[15, 30, 60].map((mins) => (
+                        <button
+                          key={mins}
+                          type="button"
+                          onClick={() => {
+                            const target = new Date(Date.now() + mins * 60 * 1000);
+                            const hh = String(target.getHours()).padStart(2, "0");
+                            const mm = String(target.getMinutes()).padStart(2, "0");
+                            setNewTimerTime(`${hh}:${mm}`);
+                          }}
+                          className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-zinc-100 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
+                        >
+                          +{mins === 60 ? "1h" : `${mins}m`}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
-                    <div className="p-1.5 rounded-lg bg-white/70 dark:bg-black/30 border border-zinc-200/50 dark:border-zinc-700/50">
-                      🌅 <strong>07:00 AM</strong>: Points Allotment
-                    </div>
-                    <div className="p-1.5 rounded-lg bg-white/70 dark:bg-black/30 border border-zinc-200/50 dark:border-zinc-700/50">
-                      ⚡ <strong>12:30 PM</strong>: Midday Check
-                    </div>
-                    <div className="p-1.5 rounded-lg bg-white/70 dark:bg-black/30 border border-zinc-200/50 dark:border-zinc-700/50">
-                      📚 <strong>05:30 PM</strong>: College &amp; Sitting
-                    </div>
-                    <div className="p-1.5 rounded-lg bg-white/70 dark:bg-black/30 border border-zinc-200/50 dark:border-zinc-700/50">
-                      🌙 <strong>09:00 PM</strong>: Night Wrap-up
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={newTimerLabel}
+                      onChange={(e) => setNewTimerLabel(e.target.value)}
+                      placeholder="Timer label (e.g. Back to DSA)"
+                      className="w-full text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100"
+                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="time"
+                        value={newTimerTime}
+                        onChange={(e) => setNewTimerTime(e.target.value)}
+                        className="flex-1 text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono"
+                      />
+                      <select
+                        value={newTimerMode}
+                        onChange={(e) => setNewTimerMode(e.target.value as CustomTimerMode)}
+                        className="text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2 py-1.5 text-zinc-900 dark:text-zinc-100"
+                      >
+                        <option value="buzz_30s">30s Buzz</option>
+                        <option value="buzz_3m">3m Reset</option>
+                        <option value="simple">Simple</option>
+                      </select>
                     </div>
                   </div>
-                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                    ⏰ <strong>Dynamic Calculator:</strong> Also calculates post-wake milestones every 4h and pushes remaining targets even when app is closed.
-                  </p>
+
+                  <div className="flex items-center justify-between pt-0.5">
+                    <label className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={newTimerRepeat}
+                        onChange={(e) => setNewTimerRepeat(e.target.checked)}
+                        className="rounded border-zinc-300 dark:border-zinc-600 text-blue-600"
+                      />
+                      <span>Repeat daily</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newTimerTime) return;
+                        const entry: CustomScheduledTimer = {
+                          id: `timer-${Date.now()}`,
+                          label: newTimerLabel.trim() || "Scheduled Reminder",
+                          timeHHMM: newTimerTime,
+                          mode: newTimerMode,
+                          enabled: true,
+                          repeatDaily: newTimerRepeat
+                        };
+                        const nextTimers = [...(settings.customTimers || []), entry];
+                        onUpdateSettings({ customTimers: nextTimers });
+                        setPushStatus(`Scheduled "${entry.label}" for ${entry.timeHHMM}`);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Timer</span>
+                    </button>
+                  </div>
+
+                  {/* List of Custom Scheduled Timers */}
+                  {(settings.customTimers || []).length > 0 && (
+                    <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-1.5">
+                      {(settings.customTimers || []).map((t) => (
+                        <div
+                          key={t.id}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/60 dark:border-zinc-700/50 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                                {t.timeHHMM}
+                              </span>
+                              <span className="truncate text-zinc-700 dark:text-zinc-300">
+                                {t.label}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-zinc-400">
+                              {t.mode === "buzz_3m" ? "3m Reset Buzz" : t.mode === "buzz_30s" ? "30s Buzz" : "Simple"} • {t.repeatDaily ? "Daily" : "Once"}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = (settings.customTimers || []).map((item) =>
+                                  item.id === t.id ? { ...item, enabled: !item.enabled } : item
+                                );
+                                onUpdateSettings({ customTimers: updated });
+                              }}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                                t.enabled
+                                  ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                  : "bg-zinc-200 dark:bg-zinc-700 text-zinc-500"
+                              }`}
+                            >
+                              {t.enabled ? "On" : "Off"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = (settings.customTimers || []).filter((item) => item.id !== t.id);
+                                onUpdateSettings({ customTimers: updated });
+                              }}
+                              className="p-1 text-zinc-400 hover:text-rose-500 transition-colors"
+                              aria-label="Delete timer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {supportInfo?.needsHomeScreenInstall && (

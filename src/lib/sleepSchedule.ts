@@ -1,4 +1,4 @@
-import { DailyTrackingRecord } from "@/types/tracker";
+import { AlarmSlotId, DailyTrackingRecord } from "@/types/tracker";
 
 /**
  * Sleep Schedule & Day Halves calculation utilities.
@@ -313,4 +313,132 @@ export function getWake4HourStatus(record: DailyTrackingRecord, now = new Date()
     milestones,
     sentCount: sentList.length
   };
+}
+
+export interface DailyAlarmSlot {
+  id: AlarmSlotId;
+  type: "reset" | "checkin";
+  half: 1 | 2;
+  label: string;
+  shortLabel: string;
+  title: string;
+  body: string;
+  scheduledAt: Date;
+  scheduledIso: string;
+  scheduledTimeStr: string;
+  durationSeconds: number; // 180 for reset, 30 for checkin
+  isDue: boolean;
+  isPast: boolean;
+}
+
+/**
+ * Computes the 6 daily alarm slots from the user's sleep/wake halves:
+ * - 2 Reset-to-Work 3-minute continuous alarms (1st half start, 2nd half start)
+ * - 4 Working-or-Not 30-second check-in alarms (2 in 1st half, 2 in 2nd half)
+ */
+export function calculateSixDailyAlarms(
+  sleepStartInput?: string,
+  sleepEndInput?: string,
+  targetDateStr?: string,
+  now: Date = new Date()
+): DailyAlarmSlot[] {
+  const halves = calculateDayHalves(sleepStartInput, sleepEndInput, targetDateStr);
+  const halfTimeDate = new Date(halves.halfTimeIso);
+  const wakeDate = new Date(halfTimeDate.getTime() - halves.halfAwakeMinutes * 60 * 1000);
+
+  const oneThirdMs = Math.round(halves.halfAwakeMinutes / 3) * 60 * 1000;
+  const twoThirdsMs = Math.round((2 * halves.halfAwakeMinutes) / 3) * 60 * 1000;
+  const nowMs = now.getTime();
+  const DUE_WINDOW_MS = 30 * 60 * 1000; // 30-minute window after scheduled time
+
+  const rawSlots: Array<{
+    id: AlarmSlotId;
+    type: "reset" | "checkin";
+    half: 1 | 2;
+    label: string;
+    shortLabel: string;
+    title: string;
+    body: string;
+    scheduledAt: Date;
+    durationSeconds: number;
+  }> = [
+    {
+      id: "half1-reset",
+      type: "reset",
+      half: 1,
+      label: "1st Half Reset to Work",
+      shortLabel: "H1 Reset",
+      title: "⏰ Reset to Work — 1st Half",
+      body: "1st half started! Buzzing for 3 min until you dismiss and start working.",
+      scheduledAt: wakeDate,
+      durationSeconds: 180
+    },
+    {
+      id: "half1-check1",
+      type: "checkin",
+      half: 1,
+      label: "1st Half Check-in #1",
+      shortLabel: "H1 #1",
+      title: "⚡ Working or Not? (1st Half #1)",
+      body: "Quick check-in: Are you working right now? Answer within 30s.",
+      scheduledAt: new Date(wakeDate.getTime() + oneThirdMs),
+      durationSeconds: 30
+    },
+    {
+      id: "half1-check2",
+      type: "checkin",
+      half: 1,
+      label: "1st Half Check-in #2",
+      shortLabel: "H1 #2",
+      title: "⚡ Working or Not? (1st Half #2)",
+      body: "Quick check-in: Are you still working? Answer within 30s.",
+      scheduledAt: new Date(wakeDate.getTime() + twoThirdsMs),
+      durationSeconds: 30
+    },
+    {
+      id: "half2-reset",
+      type: "reset",
+      half: 2,
+      label: "2nd Half Reset to Work",
+      shortLabel: "H2 Reset",
+      title: "⏰ Reset to Work — 2nd Half",
+      body: "2nd half started! Buzzing for 3 min until you dismiss and reset to work.",
+      scheduledAt: halfTimeDate,
+      durationSeconds: 180
+    },
+    {
+      id: "half2-check1",
+      type: "checkin",
+      half: 2,
+      label: "2nd Half Check-in #1",
+      shortLabel: "H2 #1",
+      title: "⚡ Working or Not? (2nd Half #1)",
+      body: "Quick check-in: Are you working right now? Answer within 30s.",
+      scheduledAt: new Date(halfTimeDate.getTime() + oneThirdMs),
+      durationSeconds: 30
+    },
+    {
+      id: "half2-check2",
+      type: "checkin",
+      half: 2,
+      label: "2nd Half Check-in #2",
+      shortLabel: "H2 #2",
+      title: "⚡ Working or Not? (2nd Half #2)",
+      body: "Final check-in: Are you working right now? Answer within 30s.",
+      scheduledAt: new Date(halfTimeDate.getTime() + twoThirdsMs),
+      durationSeconds: 30
+    }
+  ];
+
+  return rawSlots.map((slot) => {
+    const tMs = slot.scheduledAt.getTime();
+    const diff = nowMs - tMs;
+    return {
+      ...slot,
+      scheduledIso: slot.scheduledAt.toISOString(),
+      scheduledTimeStr: formatTimeAMPM(slot.scheduledAt),
+      isDue: diff >= 0 && diff <= DUE_WINDOW_MS,
+      isPast: diff >= 0
+    };
+  });
 }

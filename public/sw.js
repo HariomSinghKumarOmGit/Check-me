@@ -117,21 +117,22 @@ self.addEventListener("push", (event) => {
     icon: iconUrl,
     badge: badgeUrl,
     data: {
-      url: data.url || "/"
+      url: data.url || "/",
+      alarmSlot: data.alarmSlot || null
     },
     // Generate unique or timestamped tag so subsequent alerts are not swallowed on mobile
     tag: data.tag || `check-me-${Date.now()}`,
     renotify: true,
-    requireInteraction: false,
+    requireInteraction: Boolean(data.requireInteraction ?? data.isAlarm),
     silent: false,
-    actions: [
-      { action: "open", title: "Open Check me" }
-    ]
+    actions: Array.isArray(data.actions) && data.actions.length > 0
+      ? data.actions
+      : [{ action: "open", title: "Open Check me" }]
   };
 
   // Only attach vibrate on platforms where supported (iOS WebKit throws/ignores)
   if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-    options.vibrate = [150, 80, 150];
+    options.vibrate = data.isAlarm ? [300, 120, 300, 120, 400] : [150, 80, 150];
   }
 
   event.waitUntil(
@@ -206,13 +207,21 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 // Notification click event
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || "/";
+  const baseUrl = event.notification.data?.url || "/";
+  const alarmSlot = event.notification.data?.alarmSlot;
+  const action = event.action || "open";
+
+  let targetUrl = baseUrl;
+  if (alarmSlot) {
+    const sep = baseUrl.includes("?") ? "&" : "?";
+    targetUrl = `${baseUrl}${sep}alarm=${encodeURIComponent(alarmSlot)}&action=${encodeURIComponent(action)}`;
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ("focus" in client) {
-          if ("navigate" in client && targetUrl !== "/") {
+          if ("navigate" in client && (targetUrl !== "/" || alarmSlot)) {
             client.navigate(targetUrl);
           }
           return client.focus();

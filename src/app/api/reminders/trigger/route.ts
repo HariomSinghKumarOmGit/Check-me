@@ -3,7 +3,7 @@ import { getStoredDocument, saveStoredDocument } from "@/lib/serverStore";
 import { sendWebPushToSubscriptions } from "@/lib/pushServer";
 import { createDefaultRecord, createInitialState } from "@/lib/storage";
 import { getISTNow } from "@/lib/dateUtils";
-import { getWake4HourStatus } from "@/lib/sleepSchedule";
+import { calculateSixDailyAlarms, DailyAlarmSlot, getWake4HourStatus } from "@/lib/sleepSchedule";
 import {
   getMandatorySlotNotification,
   getCalculatorWakeNotification,
@@ -90,8 +90,9 @@ async function handleReminderTrigger(request: NextRequest) {
 
   // Determine which notification to dispatch
   let targetAction: {
-    type: "mandatory" | "calculator";
+    type: "alarm" | "mandatory" | "calculator";
     slot?: MandatoryPushSlot;
+    alarm?: DailyAlarmSlot;
     title: string;
     body: string;
     tag: string;
@@ -119,67 +120,49 @@ async function handleReminderTrigger(request: NextRequest) {
       milestoneHour: wakeStatus.currentMilestoneHour
     };
   } else {
-    // "auto" mode: evaluate mandatory schedules first, then wake calculator
-
-    // 1. Check Mandatory Time Windows (IST):
-    // 7:00 AM window: 06:30 - 08:30 IST
-    // 12:30 PM window: 12:00 - 13:45 IST
-    // 5:30 PM window: 17:00 - 18:45 IST
-    // 9:00 PM window: 20:30 - 22:30 IST
-    let matchedMandatorySlot: MandatoryPushSlot | null = null;
-
-    if (hour === 7 || (hour === 6 && minute >= 30) || (hour === 8 && minute <= 30)) {
-      matchedMandatorySlot = "7am";
-    } else if ((hour === 12 && minute >= 0) || (hour === 13 && minute <= 45)) {
-      matchedMandatorySlot = "1230pm";
-    } else if ((hour === 17 && minute >= 0) || (hour === 18 && minute <= 45)) {
-      matchedMandatorySlot = "530pm";
-    } else if ((hour === 20 && minute >= 30) || hour === 21 || (hour === 22 && minute <= 30)) {
-      matchedMandatorySlot = "9pm";
+    // "auto" mode: evaluate the 6 dynamic daily alarms (2 Reset-to-Work + 4 Working-or-Not check-ins)
+    if (state.activeSleep?.isSleeping && !force) {
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        reason: "User is currently sleeping. Daily alarms postponed.",
+        istTime: timeStr
+      });
     }
 
-    if (matchedMandatorySlot && (!mandatorySent.includes(matchedMandatorySlot) || force)) {
-      const notif = getMandatorySlotNotification(dateStr, matchedMandatorySlot, todayRecord);
+    const alarmsTriggered = todayRecord.alarmsTriggeredToday || [];
+    const alarms = calculateSixDailyAlarms(
+      todayRecord.sleepStartTime,
+      todayRecord.sleepEndTime,
+      dateStr,
+      new Date()
+    );
+
+    const dueAlarm = force
+      ? alarms.find((a) => !alarmsTriggered.includes(a.id)) || alarms[0]
+      : alarms.find((a) => a.isDue && !alarmsTriggered.includes(a.id));
+
+    if (dueAlarm) {
       targetAction = {
-        type: "mandatory",
-        slot: matchedMandatorySlot,
-        title: notif.title,
-        body: notif.body,
-        tag: notif.tag
+        type: "alarm",
+        alarm: dueAlarm,
+        title: dueAlarm.title,
+        body: dueAlarm.body,
+        tag: `alarm-${dueAlarm.id}-${dateStr}`
       };
     } else {
-      // 2. Evaluate Dynamic 4-Hour Post-Wake Calculator ("on it calculato")
-      if (state.activeSleep?.isSleeping && !force) {
-        return NextResponse.json({
-          success: true,
-          skipped: true,
-          reason: "User is currently sleeping. Wake alerts postponed.",
-          istTime: timeStr
-        });
-      }
-
-      if (wakeStatus.isDue || force) {
-        const notif = getCalculatorWakeNotification(todayRecord, wakeStatus);
-        targetAction = {
-          type: "calculator",
-          title: notif.title,
-          body: notif.body,
-          tag: notif.tag,
-          milestoneHour: wakeStatus.currentMilestoneHour
-        };
-      } else {
-        // Outside mandatory windows and calculator not yet due
-        return NextResponse.json({
-          success: true,
-          skipped: true,
-          reason: `No alert due at ${timeStr}. Next mandatory checkpoints: 7:00 AM, 12:30 PM, 5:30 PM, 9:00 PM IST. Next calculator milestone at ${wakeStatus.nextMilestoneTimeStr}.`,
-          istTime: timeStr,
-          mandatorySentToday: mandatorySent,
-          wakeTime: wakeStatus.wakeTimeStr,
-          nextCalculatorDueAt: wakeStatus.nextMilestoneTimeStr,
-          elapsedHoursSinceWake: Math.round(wakeStatus.elapsedHours * 10) / 10
-        });
-      }
+      const nextAlarm = alarms.find((a) => !a.isPast);
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        reason: `No alarm due at ${timeStr}. ${
+          nextAlarm
+            ? `Next alarm: ${nextAlarm.label} at ${nextAlarm.scheduledTimeStr}.`
+            : "All 6 daily alarms completed for today."
+        }`,
+        istTime: timeStr,
+        alarmsTriggeredToday: alarmsTriggered
+      });
     }
   }
 
@@ -193,15 +176,38 @@ async function handleReminderTrigger(request: NextRequest) {
   }
 
   // Dispatch Web Push directly to all device subscriptions
+  const extraPayload =
+    targetAction.type === "alarm" && targetAction.alarm
+      ? {
+          isAlarm: true,
+          alarmSlot: targetAction.alarm.id,
+          requireInteraction: true,
+          tag: targetAction.tag,
+          actions:
+            targetAction.alarm.type === "checkin"
+              ? [
+                  { action: "working", title: "Yes, Working" },
+                  { action: "not_working", title: "Not Working" }
+                ]
+              : [{ action: "dismiss", title: "Dismiss & Start Working" }]
+        }
+      : { tag: targetAction.tag };
+
   const { sent, failed, invalidEndpoints } = await sendWebPushToSubscriptions(
     subscriptions,
     targetAction.title,
-    targetAction.body
+    targetAction.body,
+    extraPayload
   );
 
   // Update records if sent
   if (sent > 0) {
-    if (targetAction.type === "mandatory" && targetAction.slot) {
+    if (targetAction.type === "alarm" && targetAction.alarm) {
+      const existingAlarms = todayRecord.alarmsTriggeredToday || [];
+      if (!existingAlarms.includes(targetAction.alarm.id)) {
+        todayRecord.alarmsTriggeredToday = [...existingAlarms, targetAction.alarm.id];
+      }
+    } else if (targetAction.type === "mandatory" && targetAction.slot) {
       if (!mandatorySent.includes(targetAction.slot)) {
         todayRecord.mandatoryRemindersSent = [...mandatorySent, targetAction.slot];
       }
@@ -227,7 +233,13 @@ async function handleReminderTrigger(request: NextRequest) {
 
   return NextResponse.json({
     success: true,
-    message: `Independent push alert sent (${targetAction.type === "mandatory" ? `Mandatory ${targetAction.slot}` : "Dynamic Wake Calculator"})`,
+    message: `Independent push alert sent (${
+      targetAction.type === "alarm" && targetAction.alarm
+        ? `6-Alarm: ${targetAction.alarm.label}`
+        : targetAction.type === "mandatory"
+        ? `Mandatory ${targetAction.slot}`
+        : "Dynamic Wake Calculator"
+    })`,
     sent,
     failed,
     actionType: targetAction.type,

@@ -33,6 +33,22 @@ export interface GymLogEntry {
   notes: string;
 }
 
+export type AlarmSlotId =
+  | "half1-reset"
+  | "half1-check1"
+  | "half1-check2"
+  | "half2-reset"
+  | "half2-check1"
+  | "half2-check2";
+
+export type WorkCheckinStatus = "working" | "not_working" | "missed";
+
+export interface WorkCheckinEntry {
+  slotId: AlarmSlotId;
+  status: WorkCheckinStatus;
+  respondedAt: string; // ISO timestamp
+}
+
 export interface CustomMilestoneItem {
   id: string;
   title: string;
@@ -73,6 +89,8 @@ export interface DailyTrackingRecord {
   lastWakeReminderSentAt?: string; // ISO string when last wake notification was sent
   wakeRemindersSentCount?: number; // Count of 4-hour wake reminders dispatched today
   mandatoryRemindersSent?: string[]; // Mandatory scheduled times sent today: ["7am", "1230pm", "530pm", "9pm"]
+  alarmsTriggeredToday?: AlarmSlotId[]; // 6 daily alarm slots already triggered today
+  workCheckins?: Partial<Record<AlarmSlotId, WorkCheckinEntry>>; // Responses for the 4 working-or-not check-ins
 
   // Small Extra: College study (1 hour/day, skippable before 1 Dec, required from 1 Dec)
   collegeMinutes: number;
@@ -96,6 +114,18 @@ export interface DailyTrackingRecord {
   updatedAt?: string;
 }
 
+export type CustomTimerMode = "simple" | "buzz_30s" | "buzz_3m";
+
+export interface CustomScheduledTimer {
+  id: string;
+  label: string;
+  timeHHMM: string; // "HH:mm" 24-hour format
+  mode: CustomTimerMode;
+  enabled: boolean;
+  repeatDaily: boolean;
+  lastTriggeredDate?: string; // YYYY-MM-DD
+}
+
 export interface AppSettings {
   theme: "system" | "light" | "dark";
   appName?: string;
@@ -106,6 +136,7 @@ export interface AppSettings {
   startDate: string; // default "2026-11-16"
   incomeGoal: string; // "₹2L" (only in Settings)
   syncPasscode: string;
+  customTimers?: CustomScheduledTimer[];
   weights: {
     ml: number;        // 30
     rust: number;      // 10

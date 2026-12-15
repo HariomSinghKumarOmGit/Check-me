@@ -90,6 +90,8 @@ export function createDefaultRecord(date: string, startDateStr: string = "2026-1
     dismissedExamReminder: false,
     wakeRemindersSent: [],
     mandatoryRemindersSent: [],
+    alarmsTriggeredToday: [],
+    workCheckins: {},
     customMilestones: defaultMilestones,
     updatedAt: new Date().toISOString()
   };
@@ -112,6 +114,7 @@ export function createInitialState(): StudyState {
       startDate: "2026-11-16",
       incomeGoal: "₹2L",
       syncPasscode: "TRACKER-2026",
+      customTimers: [],
       weights: {
         ml: 30,
         rust: 10,
