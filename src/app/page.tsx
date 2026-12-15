@@ -15,7 +15,6 @@ import {
 import { Header } from "@/components/Header";
 import { LeftSidebar } from "@/components/LeftSidebar";
 import { SettingsSheet } from "@/components/SettingsSheet";
-import { TopReminder } from "@/components/TopReminder";
 import { MilestonesCard } from "@/components/MilestonesCard";
 import { BottomBar } from "@/components/BottomBar";
 import { ExamCalendarModal } from "@/components/ExamCalendarModal";
@@ -31,7 +30,6 @@ import {
   registerPeriodicBackgroundSync
 } from "@/lib/notifications";
 import { getMandatorySlotNotification, MandatoryPushSlot } from "@/data/pushNotificationsPlan";
-import { Bell, Check, X } from "lucide-react";
 
 export default function Home() {
   const [state, setState] = useState<StudyState | null>(null);
@@ -42,7 +40,6 @@ export default function Home() {
   const [isSleepModalOpen, setIsSleepModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [slideAnim, setSlideAnim] = useState<"left" | "right" | "">("");
-  const [showPushBanner, setShowPushBanner] = useState<boolean>(false);
 
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -90,8 +87,6 @@ export default function Home() {
       const support = getPushSupportInfo();
       if (support.permission === "granted") {
         registerPushSubscription(loaded.settings?.syncPasscode || "TRACKER-2026").catch(() => {});
-      } else if (support.supported && support.permission === "default") {
-        setShowPushBanner(true);
       }
     }
   }, []);
@@ -278,20 +273,6 @@ export default function Home() {
     };
     persistState(nextState, true);
   }, [state, persistState]);
-
-  // Handler to enable phone notifications in 1 tap
-  const handleEnablePhoneNotifications = async () => {
-    playAppleHapticChime();
-    const passcode = state?.settings?.syncPasscode || "TRACKER-2026";
-    const res = await registerPushSubscription(passcode);
-    if (res.success) {
-      setShowPushBanner(false);
-      showBrowserNotification("⚡ Check me Notifications Enabled", {
-        body: "Independent push alerts active! Reminders at 7 AM, 12:30 PM, 5:30 PM, 9 PM + wake calculator even when closed.",
-        tag: "phone-alerts-active"
-      });
-    }
-  };
 
   // Keep a ref to latest state & persistState so background interval/visibility listeners don't churn
   const latestStateRef = useRef<StudyState | null>(null);
@@ -562,53 +543,6 @@ export default function Home() {
 
       {/* 5. Main Content Area: Clean & Minimal */}
       <main className="flex-1 w-full max-w-xl mx-auto px-4 py-4 sm:py-5 space-y-4">
-        {/* Quick Phone Push Notification Activation Banner (1-tap setup) */}
-        {showPushBanner && (
-          <div className="apple-card p-3.5 flex items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
-                <Bell className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-                  Enable Independent Push Notifications
-                </p>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Mandatory alerts at 7 AM, 12:30 PM, 5:30 PM, 9 PM + wake calculator.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-1 flex-shrink-0">
-              <button
-                type="button"
-                onClick={handleEnablePhoneNotifications}
-                className="min-h-[44px] px-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs transition-all duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] shadow-sm active:scale-[0.97]"
-              >
-                Enable
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowPushBanner(false)}
-                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
-                aria-label="Dismiss notification banner"
-                title="Dismiss banner"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Topmost Daily Reminder (Cuttable, reminds every day) */}
-        <TopReminder
-          examDate={state.settings.examDate}
-          reminderTitle={state.settings.examReminderTitle || "Prepare for DSA midterm"}
-          isDismissed={Boolean(currentRecord.dismissedExamReminder)}
-          onDismiss={() => handleUpdateRecord({ dismissedExamReminder: true })}
-          dateStr={selectedDate}
-          onOpenDatesheet={() => setIsDatesheetOpen(true)}
-        />
-
         {/* Swipe animation wrapper */}
         <div
           className={`transition-all duration-200 transform ${
@@ -619,7 +553,7 @@ export default function Home() {
               : "opacity-100 translate-x-0"
           }`}
         >
-          {/* Today's / Upcoming Milestones Card */}
+          {/* Today's Checklist & 1st/2nd Half Logs */}
           <MilestonesCard
             record={currentRecord}
             onUpdateRecord={handleUpdateRecord}
@@ -633,6 +567,10 @@ export default function Home() {
             onOpenDatesheet={() => setIsDatesheetOpen(true)}
             onOpenSleepTracker={() => setIsSleepModalOpen(true)}
             isSleeping={Boolean(state.activeSleep?.isSleeping)}
+            activeSleep={state.activeSleep}
+            onStartSleep={handleStartSleep}
+            onStopSleepAndStartDay={handleStopSleepAndStartDay}
+            onCancelActiveSleep={handleCancelActiveSleep}
             onDeleteSleepRecord={handleDeleteSleepRecord}
           />
         </div>

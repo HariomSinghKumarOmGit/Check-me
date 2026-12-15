@@ -9,6 +9,7 @@ import { DailyTrackingRecord } from "@/types/tracker";
 export interface DayHalvesCalculation {
   bedtimeStr: string;         // e.g. "11:30 PM"
   wakeTimeStr: string;        // e.g. "07:30 AM"
+  nextBedtimeStr: string;     // e.g. "11:30 PM"
   sleepDurationMinutes: number; // e.g. 480 (8 hours)
   sleepDurationFormatted: string; // e.g. "8h 00m"
   awakeDurationMinutes: number; // e.g. 960 (16 hours)
@@ -17,7 +18,7 @@ export interface DayHalvesCalculation {
   halfTimeStr: string;        // e.g. "03:30 PM"
   halfTimeIso: string;        // ISO string for scheduled alarm/notification
   firstHalfWindow: string;    // e.g. "7:30 AM – 3:30 PM"
-  secondHalfWindow: string;   // e.g. "3:30 PM – Bedtime"
+  secondHalfWindow: string;   // e.g. "3:30 PM – 11:30 PM"
   isPastHalfTime: boolean;    // true if current time has passed halfTime
   isPastBedtime: boolean;     // true if current time has passed expected bedtime
   progressPercentage: number; // 0 to 100% of waking day elapsed
@@ -159,6 +160,7 @@ export function calculateDayHalves(
   return {
     bedtimeStr: bedtimeFormatted,
     wakeTimeStr: wakeTimeFormatted,
+    nextBedtimeStr: nextBedtimeFormatted,
     sleepDurationMinutes,
     sleepDurationFormatted: formatDurationHM(sleepDurationMinutes),
     awakeDurationMinutes,
@@ -167,7 +169,7 @@ export function calculateDayHalves(
     halfTimeStr: halfTimeFormatted,
     halfTimeIso: halfTimeDate.toISOString(),
     firstHalfWindow: `${wakeTimeFormatted} – ${halfTimeFormatted}`,
-    secondHalfWindow: `${halfTimeFormatted} – Bedtime (${nextBedtimeFormatted})`,
+    secondHalfWindow: `${halfTimeFormatted} – ${nextBedtimeFormatted}`,
     isPastHalfTime,
     isPastBedtime,
     progressPercentage

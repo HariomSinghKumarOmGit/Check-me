@@ -332,28 +332,28 @@ export const SleepTrackerModal: React.FC<SleepTrackerModalProps> = ({
                 </div>
               </div>
 
-              {/* Metrics Grid */}
+              {/* Metrics Grid: 1st Half & 2nd Half of Day */}
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/5 space-y-0.5">
                   <span className="text-[10px] text-zinc-400 uppercase font-semibold">
-                    Midday Half-Check
+                    1st Half of Day
                   </span>
-                  <p className="font-bold text-amber-300">
-                    {dayHalves.halfTimeStr}
+                  <p className="font-bold text-amber-300 font-mono">
+                    {dayHalves.firstHalfWindow}
                   </p>
                   <p className="text-[10px] text-zinc-500">
-                    First half review target
+                    {formatDurationHM(dayHalves.halfAwakeMinutes)} span
                   </p>
                 </div>
                 <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/5 space-y-0.5">
                   <span className="text-[10px] text-zinc-400 uppercase font-semibold">
-                    Next 4-Hour Alert
+                    2nd Half of Day
                   </span>
-                  <p className="font-bold text-emerald-300">
-                    {wake4HourStatus.nextMilestoneTimeStr} (+{wake4HourStatus.nextMilestoneHour}h)
+                  <p className="font-bold text-emerald-300 font-mono">
+                    {dayHalves.secondHalfWindow}
                   </p>
                   <p className="text-[10px] text-zinc-500">
-                    Direct to phone lockscreen
+                    {formatDurationHM(dayHalves.awakeDurationMinutes - dayHalves.halfAwakeMinutes)} span
                   </p>
                 </div>
               </div>
