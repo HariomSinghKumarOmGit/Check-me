@@ -46,30 +46,38 @@ async function readFromGitHub(): Promise<{ state: StudyState; updatedAt: string;
 async function writeToGitHub(state: StudyState, updatedAt: string): Promise<boolean> {
   if (!GITHUB_TOKEN || !GITHUB_REPO) return false;
   try {
-    let sha: string | undefined;
-    const existing = await readFromGitHub();
-    if (existing?.sha) {
-      sha = existing.sha;
-    }
-
     const payload = JSON.stringify({ state, updatedAt }, null, 2);
     const contentBase64 = Buffer.from(payload).toString("base64");
 
-    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${GITHUB_FILE_PATH}`, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${GITHUB_TOKEN}`,
-        Accept: "application/vnd.github.v3+json",
-        "Content-Type": "application/json",
-        "User-Agent": "Personal-Study-Tracker"
-      },
-      body: JSON.stringify({
-        message: `Sync study tracker [${updatedAt}]`,
-        content: contentBase64,
-        sha
-      })
-    });
-    return res.ok;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const existing = await readFromGitHub();
+      if (attempt === 0 && existing?.state) {
+        const prevComparable = JSON.stringify({ ...existing.state, lastSyncedAt: undefined });
+        const nextComparable = JSON.stringify({ ...state, lastSyncedAt: undefined });
+        if (prevComparable === nextComparable) {
+          return true;
+        }
+      }
+
+      const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${GITHUB_FILE_PATH}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${GITHUB_TOKEN}`,
+          Accept: "application/vnd.github.v3+json",
+          "Content-Type": "application/json",
+          "User-Agent": "Personal-Study-Tracker"
+        },
+        body: JSON.stringify({
+          message: `Sync study tracker [${updatedAt}]`,
+          content: contentBase64,
+          sha: existing?.sha
+        })
+      });
+
+      if (res.ok) return true;
+      if (res.status !== 409) return false;
+    }
+    return false;
   } catch (err) {
     console.error("Error writing to GitHub:", err);
     return false;

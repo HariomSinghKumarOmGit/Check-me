@@ -6,7 +6,6 @@ export const metadata: Metadata = {
   description: "Daily tracker, milestones and study consistency",
   manifest: "/manifest.json",
   icons: {
-    icon: "/favicon.ico",
     apple: "/icons/icon-192.png"
   },
   appleWebApp: {
@@ -26,13 +25,25 @@ export const viewport: Viewport = {
   viewportFit: "cover"
 };
 
+const themeInitScript = `
+  try {
+    var raw = localStorage.getItem("check_me_study_data_doc_v1");
+    var theme = raw ? (JSON.parse(raw).settings && JSON.parse(raw).settings.theme) : "light";
+    var isDark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.classList.toggle("dark", Boolean(isDark));
+  } catch (e) {}
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="antialiased min-h-screen">
         {children}
       </body>

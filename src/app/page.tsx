@@ -3,10 +3,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { StudyState, DailyTrackingRecord, AppSettings } from "@/types/tracker";
 import {
-  loadSavedState,
-  saveStateLocally,
-  syncStateToBackend,
-  fetchStateFromBackend,
   getTodayDateString,
   createDefaultRecord,
   addDaysToDateStr
@@ -19,96 +15,33 @@ import { MilestonesCard } from "@/components/MilestonesCard";
 import { BottomBar } from "@/components/BottomBar";
 import { ExamCalendarModal } from "@/components/ExamCalendarModal";
 import { SleepTrackerModal } from "@/components/SleepTrackerModal";
-import { calculateDayHalves, clearSleepFromRecord, getWake4HourStatus } from "@/lib/sleepSchedule";
-import {
-  showBrowserNotification,
-  registerPushSubscription,
-  getPushSupportInfo,
-  playAppleHapticChime,
-  prefetchServerVapidKey,
-  syncPasscodeToServiceWorker,
-  registerPeriodicBackgroundSync
-} from "@/lib/notifications";
-import { getMandatorySlotNotification, MandatoryPushSlot } from "@/data/pushNotificationsPlan";
+import { calculateDayHalves, clearSleepFromRecord } from "@/lib/sleepSchedule";
+import { registerPushSubscription } from "@/lib/notifications";
+import { useStudySync } from "@/hooks/useStudySync";
+import { useReminderPolling } from "@/hooks/useReminderPolling";
 
 export default function Home() {
-  const [state, setState] = useState<StudyState | null>(null);
+  const {
+    state,
+    isSyncing,
+    isOnline,
+    persistState,
+    handleManualSync,
+    handlePullSync
+  } = useStudySync();
+
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isDatesheetOpen, setIsDatesheetOpen] = useState(false);
   const [isSleepModalOpen, setIsSleepModalOpen] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [slideAnim, setSlideAnim] = useState<"left" | "right" | "">("");
-
-  const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Swipe gesture tracking
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
 
-  // 1. Initial State & Service Worker setup
-  useEffect(() => {
-    const loaded = loadSavedState();
-    setState(loaded);
-
-    // Apply theme
-    const theme = loaded.settings?.theme || "light";
-    const root = document.documentElement;
-    if (theme === "dark") {
-      root.classList.add("dark");
-    } else if (theme === "light") {
-      root.classList.remove("dark");
-    } else {
-      if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        root.classList.add("dark");
-      } else {
-        root.classList.remove("dark");
-      }
-    }
-
-    // Register Service Worker for offline PWA, Web Push & Periodic Background Sync
-    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-      navigator.serviceWorker
-        .register("/sw.js")
-        .then((reg) => {
-          reg.update().catch(() => {});
-          syncPasscodeToServiceWorker(loaded.settings?.syncPasscode || "TRACKER-2026");
-          if (Notification.permission === "granted") {
-            registerPeriodicBackgroundSync(reg).catch(() => {});
-          }
-        })
-        .catch((err) => console.warn("SW registration error:", err));
-    }
-
-    // Auto-check push subscription & prefetch server VAPID key
-    if (typeof window !== "undefined") {
-      prefetchServerVapidKey().catch(() => {});
-      const support = getPushSupportInfo();
-      if (support.permission === "granted") {
-        registerPushSubscription(loaded.settings?.syncPasscode || "TRACKER-2026").catch(() => {});
-      }
-    }
-  }, []);
-
-  // 2. State persistence (Optimistic local-first + debounced cloud sync)
-  const persistState = useCallback(
-    (newState: StudyState, immediateCloudSync = false) => {
-      setState(newState);
-      saveStateLocally(newState);
-
-      if (newState.settings?.syncPasscode) {
-        if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-        const delay = immediateCloudSync ? 0 : 2000;
-        syncTimeoutRef.current = setTimeout(async () => {
-          setIsSyncing(true);
-          await syncStateToBackend(newState, newState.settings.syncPasscode);
-          setIsSyncing(false);
-        }, delay);
-      }
-    },
-    []
-  );
+  useReminderPolling(state, persistState);
 
   const handleUpdateRecord = useCallback(
     (updates: Partial<DailyTrackingRecord>) => {
@@ -148,31 +81,6 @@ export default function Home() {
     },
     [state, persistState]
   );
-
-  const handleManualSync = async () => {
-    if (!state) return;
-    setIsSyncing(true);
-    await syncStateToBackend(state, state.settings.syncPasscode);
-    setIsSyncing(false);
-  };
-
-  const handleResetAllToZero = () => {
-    if (!state) return;
-    const confirmReset = window.confirm("Reset all tracking data and milestone progress to zero?");
-    if (!confirmReset) return;
-
-    const today = getTodayDateString();
-    const freshRecord = createDefaultRecord(today, state.settings?.startDate);
-    const freshState: StudyState = {
-      ...state,
-      activeSleep: null,
-      dailyRecords: {
-        [today]: freshRecord
-      }
-    };
-    persistState(freshState, true);
-    setSelectedDate(today);
-  };
 
   // 3. Sleep & Night Schedule handlers
   const handleStartSleep = useCallback(() => {
@@ -274,113 +182,24 @@ export default function Home() {
     persistState(nextState, true);
   }, [state, persistState]);
 
-  // Keep a ref to latest state & persistState so background interval/visibility listeners don't churn
-  const latestStateRef = useRef<StudyState | null>(null);
-  latestStateRef.current = state;
-
-  // Periodic check for Mandatory Times (7 AM, 12:30 PM, 5:30 PM, 9 PM) & 4-Hour Post-Wake reminders
-  useEffect(() => {
+  // Handler to reset all tracking data to zero
+  const handleResetAllToZero = () => {
     if (!state) return;
+    const confirmReset = window.confirm("Reset all tracking data and milestone progress to zero?");
+    if (!confirmReset) return;
 
-    const checkWakeAndMidday = () => {
-      const currentState = latestStateRef.current;
-      if (!currentState) return;
-
-      const today = getTodayDateString();
-      const rec = currentState.dailyRecords[today] || createDefaultRecord(today, currentState.settings?.startDate);
-
-      const now = new Date();
-      const currentH = now.getHours();
-      const currentM = now.getMinutes();
-      const mandatorySent = rec.mandatoryRemindersSent || [];
-
-      // 1. Mandatory 4 Fixed Times (7:00 AM, 12:30 PM, 5:30 PM, 9:00 PM)
-      let matchedSlot: MandatoryPushSlot | null = null;
-      if (currentH === 7 || (currentH === 6 && currentM >= 45) || (currentH === 8 && currentM <= 15)) {
-        matchedSlot = "7am";
-      } else if ((currentH === 12 && currentM >= 15) || (currentH === 13 && currentM <= 15)) {
-        matchedSlot = "1230pm";
-      } else if ((currentH === 17 && currentM >= 15) || (currentH === 18 && currentM <= 15)) {
-        matchedSlot = "530pm";
-      } else if ((currentH === 20 && currentM >= 45) || (currentH === 21 && currentM <= 45)) {
-        matchedSlot = "9pm";
-      }
-
-      const recordUpdates: Partial<DailyTrackingRecord> = {};
-
-      if (matchedSlot && !mandatorySent.includes(matchedSlot)) {
-        const notif = getMandatorySlotNotification(today, matchedSlot, rec);
-        showBrowserNotification(notif.title, {
-          body: notif.body,
-          tag: notif.tag
-        });
-        playAppleHapticChime();
-        recordUpdates.mandatoryRemindersSent = [...mandatorySent, matchedSlot];
-      }
-
-      // 2. Check midday half-day notification
-      if (!rec.firstHalfNotified) {
-        const calc = calculateDayHalves(rec.sleepStartTime, rec.sleepEndTime, today);
-        if (calc.isPastHalfTime && !(rec.firstHalfLog || rec.syllabusNotes)) {
-          showBrowserNotification("📝 Daily Midday Check-in", {
-            body: "Time for your midday review! Tap to log your accomplishments.",
-            tag: "midday-reminder"
-          });
-          recordUpdates.firstHalfNotified = true;
-        }
-      }
-
-      // 3. Dynamic 4-hour post-wake calculator while awake ("on it calculato")
-      if (!currentState.activeSleep?.isSleeping) {
-        const wakeStatus = getWake4HourStatus(rec, new Date());
-        if (wakeStatus.isDue) {
-          const hour = wakeStatus.currentMilestoneHour;
-          showBrowserNotification(`⏰ ${hour}h Wake Reminder`, {
-            body: `You've been awake for ${hour} hours! Tap to review your pending daily goals.`,
-            tag: `wake-alert-${hour}`
-          });
-          playAppleHapticChime();
-
-          recordUpdates.wakeRemindersSent = Array.from(new Set([...(rec.wakeRemindersSent || []), hour]));
-          recordUpdates.lastWakeReminderSentAt = new Date().toISOString();
-          recordUpdates.wakeRemindersSentCount = (rec.wakeRemindersSentCount || 0) + 1;
-        }
-      }
-
-      if (Object.keys(recordUpdates).length > 0) {
-        const nextRec: DailyTrackingRecord = {
-          ...rec,
-          ...recordUpdates,
-          updatedAt: new Date().toISOString()
-        };
-        const nextState: StudyState = {
-          ...currentState,
-          dailyRecords: {
-            ...currentState.dailyRecords,
-            [today]: nextRec
-          }
-        };
-        persistState(nextState, true);
+    const today = getTodayDateString();
+    const freshRecord = createDefaultRecord(today, state.settings?.startDate);
+    const freshState: StudyState = {
+      ...state,
+      activeSleep: null,
+      dailyRecords: {
+        [today]: freshRecord
       }
     };
-
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === "visible") {
-        checkWakeAndMidday();
-      }
-    };
-
-    checkWakeAndMidday();
-    const interval = setInterval(checkWakeAndMidday, 60000);
-    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
-    window.addEventListener("focus", handleVisibilityOrFocus);
-
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
-      window.removeEventListener("focus", handleVisibilityOrFocus);
-    };
-  }, [Boolean(state), persistState]);
+    persistState(freshState, true);
+    setSelectedDate(today);
+  };
 
   // Date navigation helpers (timezone-safe)
   const changeDateByDelta = (deltaDays: number) => {
@@ -409,13 +228,15 @@ export default function Home() {
         else if (isSidebarOpen) setIsSidebarOpen(false);
         return;
       }
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
         return;
       }
       if (e.key === "ArrowLeft") {
         handleGoToPrevDay();
       } else if (e.key === "ArrowRight") {
         handleGoToNextDay();
+      } else if (e.key === "t" || e.key === "T") {
+        handleGoToToday();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -473,6 +294,8 @@ export default function Home() {
         onOpenDatesheet={() => setIsDatesheetOpen(true)}
         onOpenSleepTracker={() => setIsSleepModalOpen(true)}
         isSleeping={Boolean(state.activeSleep?.isSleeping)}
+        isSyncing={isSyncing}
+        isOnline={isOnline}
       />
 
       {/* 2. Left Sidebar Drawer (stacks weeks in ONE SINGLE COLUMN & holds Settings icon & Crescent Moon icon) */}
@@ -502,16 +325,7 @@ export default function Home() {
         onUpdateSettings={handleUpdateSettings}
         onUpdateRecord={handleUpdateRecord}
         onManualSync={handleManualSync}
-        onPullSync={async (passcode) => {
-          setIsSyncing(true);
-          const res = await fetchStateFromBackend(passcode);
-          setIsSyncing(false);
-          if (res.success && res.state) {
-            persistState(res.state, false);
-            return true;
-          }
-          return false;
-        }}
+        onPullSync={handlePullSync}
         isSyncing={isSyncing}
         onResetAllData={handleResetAllToZero}
         onStartSleep={handleStartSleep}

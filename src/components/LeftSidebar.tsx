@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, ChevronDown, ChevronRight, Settings as SettingsIcon, RotateCcw, Calendar, Sparkles, Moon } from "lucide-react";
+import { X, ChevronDown, ChevronRight, Settings as SettingsIcon, RotateCcw, Calendar, Sparkles, Moon, Copy, Check } from "lucide-react";
 import { DailyTrackingRecord } from "@/types/tracker";
-import { buildWeeklyHistory, calculateStreak } from "@/lib/scoring";
+import { buildWeeklyHistory, calculateStreak, calculateBestStreak, formatMinutesToHours } from "@/lib/scoring";
 import { CircularRing } from "@/components/CircularRing";
 import { getExamEventOnDate } from "@/data/examSchedule";
 
@@ -41,6 +41,29 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   // Generate 11 weeks (Nov 16 through late Jan 2027) covering exam period & post-Dec 26 ML timeline
   const weeks = buildWeeklyHistory(dailyRecords, startDate, todayDateStr, 11);
   const overallStreak = calculateStreak(dailyRecords, todayDateStr);
+  const bestStreak = calculateBestStreak(dailyRecords);
+  const [copiedWeek, setCopiedWeek] = useState<number | null>(null);
+
+  const handleCopyWeek = (e: React.MouseEvent, week: (typeof weeks)[number]) => {
+    e.stopPropagation();
+    const totalSittingMins = week.days.reduce(
+      (sum, d) => sum + (dailyRecords[d.date]?.sittingMinutes || 0),
+      0
+    );
+    const lines = [
+      `## ${week.label} (${week.startDate} to ${week.endDate}) — ${week.averageScore}%`,
+      `- Sitting: ${formatMinutesToHours(totalSittingMins)} | Streak: ${overallStreak}d (Best: ${bestStreak}d)`,
+      ...week.days.map((d) => {
+        const rec = dailyRecords[d.date];
+        const note = rec?.syllabusNotes || rec?.sittingNotes || "";
+        return `- ${d.date}: ${d.score}%${note ? ` — ${note.replace(/\s+/g, " ").slice(0, 80)}` : ""}`;
+      })
+    ];
+    navigator.clipboard?.writeText(lines.join("\n")).then(() => {
+      setCopiedWeek(week.weekNumber);
+      setTimeout(() => setCopiedWeek((prev) => (prev === week.weekNumber ? null : prev)), 1500);
+    }).catch(() => {});
+  };
 
   // Partition current/upcoming weeks first, and push old/past weeks to the very bottom
   const activeAndUpcomingWeeks = weeks.filter((w) => w.endDate >= todayDateStr);
@@ -216,7 +239,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         {/* Subtitle / Instruction */}
         <div className="px-4 py-2 bg-zinc-50/60 dark:bg-zinc-900/40 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
           <span>Weekly Consistency</span>
-          <span className="font-medium text-zinc-600 dark:text-zinc-400">Streak: {overallStreak}d</span>
+          <span className="font-medium text-zinc-600 dark:text-zinc-400">
+            Streak: {overallStreak}d • Best: {bestStreak}d
+          </span>
         </div>
 
         {/* Stacked Weeks in ONE SINGLE COLUMN (Current & Upcoming first, Old Weeks at really bottom) */}
@@ -260,9 +285,27 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     </span>
                   </div>
 
-                  <span className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400">
-                    {week.averageScore}%
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      title="Copy weekly summary"
+                      onClick={(e) => handleCopyWeek(e, week)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") handleCopyWeek(e as unknown as React.MouseEvent, week);
+                      }}
+                      className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+                    >
+                      {copiedWeek === week.weekNumber ? (
+                        <Check className="w-3 h-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                    </span>
+                    <span className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400">
+                      {week.averageScore}%
+                    </span>
+                  </div>
                 </button>
 
                 {/* Days stacked in ONE SINGLE COLUMN */}

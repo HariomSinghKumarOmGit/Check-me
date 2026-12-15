@@ -21,9 +21,9 @@ Designed with a premium, sleek Apple aesthetic: generous whitespace, SF-style sy
        - Each track shows a checkbox, "Day X of 20", and a thin progress bar.
        - A free-text notes field for what was done and what didn't get done (*"Didn't in first half"*).
      - **Second Half: Sitting Hours (Deep Work)**:
-       - Start/Stop timer with live stopwatch and manual `+15m`, `+30m`, `+1h` controls.
+       - Manual `+15m`, `+30m`, `+1h`, and `-15m` quick-log controls.
        - Target: 4–6 hours is *"on target"*; 6–8 hours is *"incredible"*.
-       - Thin progress ring and progress bar toward 6 hours.
+       - Thin progress ring toward 4–6 hours.
        - A free-text notes field for focus takeaways and missed focus (*"Didn't in second half"*).
      - **Small Extras (single row each)**:
        - **College Study**: 1 hour/day (skippable before 1 Dec without penalty, becomes required from 1 Dec).
@@ -51,27 +51,28 @@ Designed with a premium, sleek Apple aesthetic: generous whitespace, SF-style sy
 
 ---
 
-## 📊 Weekly Scoring Formula
+## 📊 Scoring Formula (100 Points)
 
-- **Weights (from 1 Dec onwards)**:
-  - Sitting hours: **40%** ($\min(\text{hours} / 6, 1) \times 40\%$)
-  - Syllabus tasks: **40%** (20% Track A + 20% Track B)
-  - College study: **10%** ($\min(\text{hours} / 1, 1) \times 10\%$)
-  - Gym workout: **10%** (logged workout $= 10\%$)
-  - Total = **100%**
+- **Exam Focus Mode (through 26 Dec 2026)**:
+  - College Exam Whole Units: **90 pts** (4 units or college study completed)
+  - Drink Water (4 bottles = 2L): **10 pts**
+  - Total = **100 pts**
 
-- **Before 1 Dec**:
-  - Gym has no weight (0%). Its share (10%) moves to College and Syllabus proportionally:
-    - Sitting hours: **44.4%** ($40/90$)
-    - Syllabus tasks: **44.4%** ($40/90$)
-    - College study: **11.1%** ($10/90$, skippable without penalty)
+- **Post-Exam Point Allotment (27 Dec 2026 onwards)**:
+  - Sitting hours (4–6h baseline): **40 pts** ($\min(\text{minutes} / 240, 1) \times 40$)
+  - ML learning: **30 pts**
+  - Rust learning: **10 pts**
+  - College studies (60m target): **10 pts**
+  - Gym workout: **6 pts**
+  - Drink water (4 bottles = 2L): **4 pts**
+  - Total = **100 pts**
 
 - **Weekly Score**: Average of the 7 daily scores.
 - **Labels**:
   - Below 50%: **"Needs work"**
-  - 50%+ to 69.9%: **"Good"**
-  - 70%+ to 99.9%: **"Fabulous"**
-  - 100%: **"Peak - your absolute best"**
+  - 50% to 69.9%: **"Good"**
+  - 70% to 99.4%: **"Fabulous"**
+  - 99.5%+: **"Peak - your absolute best"**
 
 ---
 
@@ -137,7 +138,7 @@ All data is stored as a single JSON document read and written through `/api/sync
 - **Private GitHub Repo File** (Recommended): Set `GITHUB_TOKEN` and `GITHUB_REPO` in your env. Reads and writes `study-data.json` via GitHub API.
 - **Vercel Blob** (Alternative): Add a Vercel Blob store (`BLOB_READ_WRITE_TOKEN`).
 - **Local Filesystem Fallback**: If neither is set, data is automatically saved to `data/sync-store.json`.
-- Uses **last-write-wins with timestamps** and **local caching (localStorage)** with optimistic updates so the UI feels instant and functions completely offline.
+- Uses **per-date `updatedAt` merging** (so stale tabs don't overwrite newer daily logs), **10s debounced cloud sync**, and **local caching (`localStorage`)** with optimistic updates so the UI feels instant and functions offline.
 
 ---
 

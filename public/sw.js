@@ -1,11 +1,10 @@
 // Service Worker for Check me PWA & Mobile Web Push
-const CACHE_NAME = "check-me-pwa-v4";
+const CACHE_NAME = "check-me-pwa-v5";
 const CONFIG_CACHE = "check-me-sw-config";
 
 const ASSETS_TO_CACHE = [
   "/",
   "/manifest.json",
-  "/favicon.ico",
   "/icons/icon-192.png",
   "/icons/icon-512.png"
 ];

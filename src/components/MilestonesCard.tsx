@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Check,
   Plus,
@@ -156,9 +156,9 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
     onUpdateRecord({ gymCompleted: next });
   };
 
-  const cycleWaterBottles = () => {
+  const setWaterLevel = (level: number) => {
     playAppleHapticChime();
-    const next = waterBottles >= 4 ? 0 : waterBottles + 1;
+    const next = waterBottles === level ? level - 1 : level;
     if (next === 4) triggerConfetti();
     onUpdateRecord({ waterBottles: next });
   };
@@ -231,6 +231,40 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
   };
 
   const dailyScore = calculateDailyScore(record);
+
+  // Celebrate crossing 70% (Fabulous) or 100% (Peak) once per date
+  const celebratedTierRef = useRef<{ date: string; tier: number }>({
+    date: record.date,
+    tier: dailyScore.totalScore >= 100 ? 100 : dailyScore.totalScore >= 70 ? 70 : 0
+  });
+  useEffect(() => {
+    if (celebratedTierRef.current.date !== record.date) {
+      celebratedTierRef.current = {
+        date: record.date,
+        tier: dailyScore.totalScore >= 100 ? 100 : dailyScore.totalScore >= 70 ? 70 : 0
+      };
+      return;
+    }
+    const currentTier = dailyScore.totalScore >= 100 ? 100 : dailyScore.totalScore >= 70 ? 70 : 0;
+    if (currentTier > celebratedTierRef.current.tier) {
+      celebratedTierRef.current.tier = currentTier;
+      triggerConfetti();
+    }
+  }, [record.date, dailyScore.totalScore]);
+
+  // Evening points-to-next-tier nudge (after 8:30 PM local time on Today)
+  const nowDate = new Date();
+  const isEveningNudgeTime = isToday && (nowDate.getHours() > 20 || (nowDate.getHours() === 20 && nowDate.getMinutes() >= 30));
+  let eveningNudge: string | null = null;
+  if (isEveningNudgeTime && dailyScore.totalScore < 100) {
+    if (dailyScore.totalScore < 70) {
+      const needed = Math.round((70 - dailyScore.totalScore) * 10) / 10;
+      eveningNudge = `${needed} pts away from Fabulous (70%)`;
+    } else {
+      const needed = Math.round((100 - dailyScore.totalScore) * 10) / 10;
+      eveningNudge = `${needed} pts away from Peak (100%)`;
+    }
+  }
 
   const hasSleepData = Boolean(
     (record.sleepDurationMinutes && record.sleepDurationMinutes > 0) || record.sleepEndTime
@@ -521,35 +555,44 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
   return (
     <div className="bg-white dark:bg-[#121214] rounded-3xl p-5 sm:p-6 shadow-sm border border-zinc-200/80 dark:border-zinc-800/80 space-y-5 transition-colors">
       {/* Header: Day + Date + Compact Progress */}
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-            {getDayOfWeekName(record.date) || "Today"}
-          </h2>
-          <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-0.5">
-            {formattedDate}
-          </p>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+              {getDayOfWeekName(record.date) || "Today"}
+            </h2>
+            <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-0.5">
+              {formattedDate}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <div className="w-20 h-2 bg-zinc-200/80 dark:bg-zinc-800 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  dailyScore.totalScore >= 100
+                    ? "bg-emerald-500"
+                    : dailyScore.totalScore >= 70
+                    ? "bg-blue-600"
+                    : dailyScore.totalScore > 0
+                    ? "bg-amber-500"
+                    : "bg-transparent"
+                }`}
+                style={{ width: `${Math.min(100, dailyScore.totalScore)}%` }}
+              />
+            </div>
+            <span className="font-mono text-xs font-bold text-zinc-700 dark:text-zinc-300 tabular-nums">
+              {dailyScore.totalScore}%
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <div className="w-20 h-2 bg-zinc-200/80 dark:bg-zinc-800 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${
-                dailyScore.totalScore >= 100
-                  ? "bg-emerald-500"
-                  : dailyScore.totalScore >= 70
-                  ? "bg-blue-600"
-                  : dailyScore.totalScore > 0
-                  ? "bg-amber-500"
-                  : "bg-transparent"
-              }`}
-              style={{ width: `${Math.min(100, dailyScore.totalScore)}%` }}
-            />
+        {eveningNudge && (
+          <div className="px-3 py-1.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/50 text-[11px] font-medium text-amber-800 dark:text-amber-300 flex items-center justify-between">
+            <span>🌙 {eveningNudge}</span>
+            <span className="font-mono text-[10px] opacity-80">{dailyScore.label}</span>
           </div>
-          <span className="font-mono text-xs font-bold text-zinc-700 dark:text-zinc-300 tabular-nums">
-            {dailyScore.totalScore}%
-          </span>
-        </div>
+        )}
       </div>
 
       {/* 1-Tap Sleep / Wake & Day Halves Bar */}
@@ -824,16 +867,12 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
           </>
         )}
 
-        {/* Drink Water */}
+        {/* Drink Water (1-tap segmented pills) */}
         <div
-          onClick={cycleWaterBottles}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") cycleWaterBottles(); }}
-          className={`w-full p-3.5 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 border ${
+          className={`w-full p-3.5 rounded-2xl flex items-center justify-between text-left transition-all gap-2 border ${
             waterBottles >= 4
               ? "bg-[#eff6ff] dark:bg-blue-950/30 border-blue-200/90 dark:border-blue-900/60 shadow-sm"
-              : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border-zinc-200/70 dark:border-zinc-800/70"
+              : "bg-zinc-50/50 dark:bg-zinc-900/30 border-zinc-200/70 dark:border-zinc-800/70"
           }`}
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -852,11 +891,26 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               Drink Water (2L)
             </h3>
           </div>
-          <span className={`text-xs font-mono font-semibold flex-shrink-0 ${
-            waterBottles >= 4 ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
-          }`}>
-            {waterBottles}/4
-          </span>
+          <div className="flex items-center gap-1 flex-shrink-0" role="group" aria-label="Water bottles">
+            {[1, 2, 3, 4].map((level) => {
+              const filled = waterBottles >= level;
+              return (
+                <button
+                  key={level}
+                  type="button"
+                  onClick={() => setWaterLevel(level)}
+                  aria-label={`Set water to ${level} of 4 bottles`}
+                  className={`w-7 h-7 rounded-lg text-[11px] font-mono font-bold transition-all active:scale-95 ${
+                    filled
+                      ? "bg-blue-600 text-white shadow-sm"
+                      : "bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-300/70 dark:hover:bg-zinc-700"
+                  }`}
+                >
+                  {level}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Post-exam reminder if applicable */}

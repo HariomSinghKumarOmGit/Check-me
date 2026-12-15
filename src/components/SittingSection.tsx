@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { Play, Pause, Plus, Minus, RotateCcw } from "lucide-react";
+import React from "react";
+import { Minus } from "lucide-react";
 import { DailyTrackingRecord } from "@/types/tracker";
 import { playAppleHapticChime } from "@/lib/notifications";
 
@@ -14,48 +14,13 @@ export const SittingSection: React.FC<SittingSectionProps> = ({
   record,
   onUpdateRecord
 }) => {
-  const [isRunning, setIsRunning] = useState(false);
-  const [seconds, setSeconds] = useState(0);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-
   const sittingMinutes = record.sittingMinutes || 0;
   const targetMinutes = 240; // 4 hours baseline for 40 pts (4-6h target)
-
-  // Timer tick
-  useEffect(() => {
-    if (isRunning) {
-      timerRef.current = setInterval(() => {
-        setSeconds((prev) => {
-          if (prev >= 59) {
-            // Add 1 minute to record
-            onUpdateRecord({ sittingMinutes: (record.sittingMinutes || 0) + 1 });
-            return 0;
-          }
-          return prev + 1;
-        });
-      }, 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
-    }
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [isRunning, record.sittingMinutes, onUpdateRecord]);
-
-  const toggleTimer = () => {
-    playAppleHapticChime();
-    setIsRunning(!isRunning);
-  };
 
   const addMinutes = (mins: number) => {
     playAppleHapticChime();
     const next = Math.max(0, sittingMinutes + mins);
     onUpdateRecord({ sittingMinutes: next });
-  };
-
-  const resetTimerSeconds = () => {
-    setSeconds(0);
   };
 
   const insertNoteTemplate = (prefix: string) => {
@@ -138,12 +103,6 @@ export const SittingSection: React.FC<SittingSectionProps> = ({
               <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${status.color}`}>
                 {status.label}
               </span>
-              {isRunning && (
-                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-500 font-mono tabular-nums animate-pulse">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Live +{String(seconds).padStart(2, "0")}s
-                </span>
-              )}
             </div>
             <p className="text-[11px] text-zinc-500 mt-1">
               4-6h is on target • 6-8h is incredible
@@ -151,30 +110,8 @@ export const SittingSection: React.FC<SittingSectionProps> = ({
           </div>
         </div>
 
-        {/* Stopwatch & Manual Controls */}
+        {/* Manual Controls */}
         <div className="flex items-center gap-1.5">
-          {/* Start / Stop Timer Button */}
-          <button
-            onClick={toggleTimer}
-            className={`h-9 px-3.5 rounded-xl font-medium text-xs flex items-center gap-1.5 transition-all ${
-              isRunning
-                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 hairline-border hover:bg-amber-500/25"
-                : "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:opacity-90"
-            }`}
-          >
-            {isRunning ? (
-              <>
-                <Pause className="w-3.5 h-3.5 fill-current" />
-                <span>Pause</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>Start Focus</span>
-              </>
-            )}
-          </button>
-
           {/* Manual quick adds */}
           <button
             onClick={() => addMinutes(15)}

@@ -189,6 +189,40 @@ export function calculateStreak(
   return streak;
 }
 
+export function calculateBestStreak(records: Record<string, DailyTrackingRecord>): number {
+  const activeDates = Object.keys(records)
+    .filter((dateStr) => {
+      const rec = records[dateStr];
+      if (!rec) return false;
+      const score = calculateDailyScore(rec).totalScore;
+      return (
+        score > 0 ||
+        Boolean(rec.mlCompleted) ||
+        Boolean(rec.rustCompleted) ||
+        Boolean(rec.sittingCompleted) ||
+        (rec.sittingMinutes || 0) > 0 ||
+        Boolean(rec.collegeCompleted) ||
+        Boolean(rec.gymCompleted) ||
+        (rec.waterBottles || 0) > 0
+      );
+    })
+    .sort();
+
+  if (activeDates.length === 0) return 0;
+
+  let best = 1;
+  let current = 1;
+  for (let i = 1; i < activeDates.length; i++) {
+    if (getDaysDiff(activeDates[i - 1], activeDates[i]) === 1) {
+      current++;
+      if (current > best) best = current;
+    } else {
+      current = 1;
+    }
+  }
+  return best;
+}
+
 /**
  * Generate week-by-week calendar structure from a given startDate (default 2026-11-16)
  * covering at least 6 weeks (42 days) up to and including exam week.

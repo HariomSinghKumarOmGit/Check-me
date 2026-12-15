@@ -54,6 +54,25 @@ export async function POST(request: NextRequest) {
     }
     state.pushSubscriptions = mergedSubs;
 
+    // Merge dailyRecords per date using updatedAt so stale tabs don't overwrite newer records
+    const existingRecords = existingDoc?.state?.dailyRecords || {};
+    const incomingRecords = state.dailyRecords || {};
+    const mergedRecords: Record<string, (typeof incomingRecords)[string]> = { ...existingRecords };
+
+    for (const [dateKey, incomingRec] of Object.entries(incomingRecords)) {
+      const existingRec = existingRecords[dateKey];
+      if (!existingRec) {
+        mergedRecords[dateKey] = incomingRec;
+        continue;
+      }
+      const incomingTs = incomingRec.updatedAt ? Date.parse(incomingRec.updatedAt) : 0;
+      const existingTs = existingRec.updatedAt ? Date.parse(existingRec.updatedAt) : 0;
+      if (incomingTs >= existingTs) {
+        mergedRecords[dateKey] = incomingRec;
+      }
+    }
+    state.dailyRecords = mergedRecords;
+
     // Preserve activeSleep if present on server and not explicitly updated
     if (state.activeSleep === undefined && existingDoc?.state?.activeSleep) {
       state.activeSleep = existingDoc.state.activeSleep;
