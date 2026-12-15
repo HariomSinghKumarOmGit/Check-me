@@ -75,8 +75,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {/* Sidebar Panel - Left Drawer */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 sm:w-80 max-w-[85vw] bg-white dark:bg-[#121214] border-r border-zinc-200/80 dark:border-zinc-800/80 shadow-2xl flex flex-col transition-transform duration-300 ease-in-out ${
-          isOpen ? "translate-x-0" : "-translate-x-full"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Schedule and Calendar navigation"
+        aria-hidden={!isOpen}
+        className={`fixed inset-y-0 left-0 z-50 w-72 sm:w-80 max-w-[85vw] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-white dark:bg-[#121214] border-r border-zinc-200/80 dark:border-zinc-800/80 shadow-2xl flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+          isOpen ? "translate-x-0" : "-translate-x-full pointer-events-none"
         }`}
       >
         {/* Drawer Header with Title, Moon, Settings Symbol & Close Button */}
@@ -85,7 +89,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             Schedule &amp; Calendar
           </span>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-0.5">
             {/* Crescent moon icon adjacent to the setting icon */}
             <button
               type="button"
@@ -95,7 +99,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               }}
               title="Night Schedule & Sleep Tracker (Are you going to sleep?)"
               aria-label="Night Schedule & Sleep Tracker"
-              className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all ${
+              className={`min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-all ${
                 isSleeping
                   ? "bg-indigo-600 text-white shadow-sm animate-pulse"
                   : "text-indigo-600 dark:text-indigo-400 hover:text-indigo-950 dark:hover:text-indigo-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
@@ -113,7 +117,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               }}
               title="Open Settings & Details"
               aria-label="Open Settings"
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
             >
               <SettingsIcon className="w-4 h-4 stroke-[2]" />
             </button>
@@ -122,7 +126,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close drawer"
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
+              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
             >
               <X className="w-4 h-4 stroke-[2]" />
             </button>

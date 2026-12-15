@@ -1,5 +1,5 @@
 import { DailyTrackingRecord } from "@/types/tracker";
-import { getMLPlanForDay, isMLActiveOnDate } from "@/data/syllabus";
+import { getMLPlanForDay, isMLActiveOnDate, isPostExamDate } from "@/data/syllabus";
 import { calculateDailyScore } from "./scoring";
 import { getExamEventOnDate, getNextUpcomingExam } from "@/data/examSchedule";
 import { getCollegePlanForDate } from "@/data/collegeStudyPlan";
@@ -38,44 +38,61 @@ export function buildPendingReminderText(record: DailyTrackingRecord): { title: 
     examUrgentPrefix = `⏳ Exam ${nextExam.daysRemaining === 1 ? "Tomorrow" : "in 2 days"}: ${nextExam.event.code} (${nextExam.event.subject})${tipPreview}`;
   }
 
-  // 1. ML Learning (30 pts) — only active from Dec 27 onwards (after exams)
-  if (isMLActiveOnDate(record.date) && !record.mlCompleted) {
-    const plan = getMLPlanForDay(record.mlDayNumber);
-    const detail = plan ? ` (Vids ${plan.startVid}-${plan.endVid})` : "";
-    pending.push(`ML Learning pending${detail} [30 pts]`);
-  }
+  const postExam = isPostExamDate(record.date);
 
-  // 2. Rust Learning (10 pts)
-  if (!record.rustCompleted) {
-    pending.push(`Rust Learning pending [10 pts]`);
-  }
+  if (postExam) {
+    // 1. ML Learning (30 pts) — only active from Dec 27 onwards (after exams)
+    if (isMLActiveOnDate(record.date) && !record.mlCompleted) {
+      const plan = getMLPlanForDay(record.mlDayNumber);
+      const detail = plan ? ` (Vids ${plan.startVid}-${plan.endVid})` : "";
+      pending.push(`ML Learning pending${detail} [30 pts]`);
+    }
 
-  // 3. Sit Empty 4-6 hr (40 pts: 240m baseline)
-  const sitting = record.sittingMinutes || 0;
-  if (!record.sittingCompleted && sitting < 240) {
-    const remMins = 240 - sitting;
-    const h = Math.floor(remMins / 60);
-    const m = remMins % 60;
-    const timeStr = h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
-    pending.push(`Sit empty 4-6h: ${timeStr} left [40 pts]`);
-  }
+    // 2. Rust Learning (10 pts)
+    if (!record.rustCompleted) {
+      pending.push(`Rust Learning pending [10 pts]`);
+    }
 
-  // 4. College Study (10 pts: 60m target)
-  const collegePlan = getCollegePlanForDate(record.date);
-  if (!record.collegeCompleted && (record.collegeMinutes || 0) < 60) {
-    const leftMins = 60 - (record.collegeMinutes || 0);
-    pending.push(`College (${collegePlan.subjectCode}) ${leftMins}m left [10 pts]`);
-  }
+    // 3. Sit Empty 4-6 hr (40 pts: 240m baseline)
+    const sitting = record.sittingMinutes || 0;
+    if (!record.sittingCompleted && sitting < 240) {
+      const remMins = 240 - sitting;
+      const h = Math.floor(remMins / 60);
+      const m = remMins % 60;
+      const timeStr = h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+      pending.push(`Sit empty 4-6h: ${timeStr} left [40 pts]`);
+    }
 
-  // 5. Gym (6 pts)
-  if (!record.gymCompleted) {
-    pending.push("Gym pending [6 pts]");
-  }
+    // 4. College Study (10 pts: 60m target)
+    const collegePlan = getCollegePlanForDate(record.date);
+    if (!record.collegeCompleted && (record.collegeMinutes || 0) < 60) {
+      const leftMins = 60 - (record.collegeMinutes || 0);
+      pending.push(`College (${collegePlan.subjectCode}) ${leftMins}m left [10 pts]`);
+    }
 
-  // 6. Drink Water (4 pts: 4 bottles)
-  const water = record.waterBottles || 0;
-  if (water < 4) {
-    pending.push(`Water: ${4 - water} bottles left [4 pts]`);
+    // 5. Gym (6 pts)
+    if (!record.gymCompleted) {
+      pending.push("Gym pending [6 pts]");
+    }
+
+    // 6. Drink Water (4 pts: 4 bottles)
+    const water = record.waterBottles || 0;
+    if (water < 4) {
+      pending.push(`Water: ${4 - water} bottles left [4 pts]`);
+    }
+  } else {
+    // Exam Focus Mode (<= Dec 26): College Exam Whole Units (90 pts) + Water (10 pts)
+    const activeExam = examToday || nextExam.event;
+    const unitsDone = (record.examUnitsCompleted || []).length;
+    if (!record.collegeCompleted && unitsDone < 4) {
+      const code = activeExam ? activeExam.code : "Exam";
+      pending.push(`${code} Units: ${4 - unitsDone}/4 units left [90 pts]`);
+    }
+
+    const water = record.waterBottles || 0;
+    if (water < 4) {
+      pending.push(`Water: ${4 - water} bottles left [10 pts]`);
+    }
   }
 
   const scoreResult = calculateDailyScore(record);

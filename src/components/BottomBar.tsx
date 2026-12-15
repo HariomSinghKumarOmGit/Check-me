@@ -31,15 +31,18 @@ export const BottomBar: React.FC<BottomBarProps> = ({
   };
 
   return (
-    <footer className="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-5 px-4 flex justify-center">
-      <div className="pointer-events-auto bg-white/95 dark:bg-[#18181b]/95 backdrop-blur-xl border border-zinc-200/90 dark:border-zinc-800/90 shadow-[0_8px_30px_rgb(0,0,0,0.12)] rounded-full px-3 py-2 flex items-center gap-1.5 sm:gap-2 transition-all">
+    <footer className="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-[max(1.25rem,env(safe-area-inset-bottom))] px-4 flex justify-center">
+      <nav
+        aria-label="Day navigation"
+        className="pointer-events-auto bg-white/95 dark:bg-[#18181b]/95 backdrop-blur-xl border border-zinc-200/90 dark:border-zinc-800/90 shadow-[0_8px_30px_rgb(0,0,0,0.12)] rounded-full px-2 py-1.5 flex items-center gap-1.5 sm:gap-2 transition-all"
+      >
         {/* Previous Day Button */}
         <button
           type="button"
           onClick={onGoToPrevDay}
           title="Previous day (Past / swipe left-to-right)"
           aria-label="Previous day"
-          className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:scale-90 transition-all"
+          className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:scale-[0.93] transition-all duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
         >
           <ChevronLeft className="w-5 h-5 stroke-[2]" />
         </button>
@@ -49,7 +52,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           type="button"
           onClick={onGoToToday}
           title={isToday ? "Viewing Today" : "Click to return to Today"}
-          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-tight transition-all active:scale-95 ${
+          className={`min-h-[44px] flex items-center gap-1.5 px-4 rounded-full text-xs font-semibold tracking-tight tabular-nums transition-all duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] ${
             isToday
               ? "bg-blue-600 text-white shadow-sm"
               : isUpcoming
@@ -72,11 +75,11 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           onClick={onGoToNextDay}
           title="Upcoming day (Future / swipe right-to-left)"
           aria-label="Upcoming day"
-          className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:scale-90 transition-all"
+          className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:scale-[0.93] transition-all duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
         >
           <ChevronRight className="w-5 h-5 stroke-[2]" />
         </button>
-      </div>
+      </nav>
     </footer>
   );
 };

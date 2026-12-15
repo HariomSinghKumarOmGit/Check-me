@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
-import { getMLPlanForDay, getRustPlanForDay, NUMPY_PANDAS_DAYS, TOTAL_ML_DAYS, isMLActiveOnDate } from "@/data/syllabus";
+import { getMLPlanForDay, getRustPlanForDay, NUMPY_PANDAS_DAYS, TOTAL_ML_DAYS, isMLActiveOnDate, isPostExamDate } from "@/data/syllabus";
+import { getExamSubjectUnits } from "@/data/collegeStudyPlan";
 import { formatMinutesToHours, getDaysUntilExam, calculateDailyScore } from "@/lib/scoring";
 import { playAppleHapticChime } from "@/lib/notifications";
 import { formatDurationHM } from "@/lib/sleepSchedule";
@@ -65,6 +66,7 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
 }) => {
   const currentMLDay = record.mlDayNumber || 1;
   const currentRustDay = record.rustDayNumber || 1;
+  const isPostExam = isPostExamDate(record.date);
   const isMLScheduled = isMLActiveOnDate(record.date);
   const mlPlan = getMLPlanForDay(currentMLDay);
   const rustPlan = getRustPlanForDay(currentRustDay);
@@ -122,7 +124,24 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
     onUpdateRecord({
       collegeCompleted: next,
       collegeMinutes: next ? Math.max(60, record.collegeMinutes || 0) : 0,
-      collegeSkipped: false
+      collegeSkipped: false,
+      ...(!isPostExam ? { examUnitsCompleted: next ? [1, 2, 3, 4] : [] } : {})
+    });
+  };
+
+  const completedUnits = record.examUnitsCompleted || [];
+  const toggleExamUnit = (unitNum: number) => {
+    playAppleHapticChime();
+    const exists = completedUnits.includes(unitNum);
+    const nextUnits = exists
+      ? completedUnits.filter((u) => u !== unitNum)
+      : [...completedUnits, unitNum].sort((a, b) => a - b);
+    const allDone = nextUnits.length >= 4;
+    if (allDone) triggerConfetti();
+    onUpdateRecord({
+      examUnitsCompleted: nextUnits,
+      collegeCompleted: allDone,
+      collegeMinutes: allDone ? Math.max(60, record.collegeMinutes || 0) : nextUnits.length * 15
     });
   };
 
@@ -385,6 +404,223 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
     </div>
   );
 
+  const activeExamForUnits = examToday || nextExam.event;
+  const examSubjectData = getExamSubjectUnits(activeExamForUnits?.code);
+  const isAllUnitsDone = Boolean(record.collegeCompleted || completedUnits.length >= 4);
+
+  const rustCardElement = (
+    <div
+      className={`w-full rounded-2xl transition-all border ${
+        record.rustCompleted
+          ? "bg-[#eff6ff] dark:bg-blue-950/30 border-blue-200/90 dark:border-blue-900/60 shadow-sm"
+          : !isPostExam
+          ? "bg-zinc-50/30 dark:bg-zinc-900/20 border-zinc-200/50 dark:border-zinc-800/50 opacity-75 hover:opacity-100"
+          : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border-zinc-200/70 dark:border-zinc-800/70"
+      }`}
+    >
+      <div
+        onClick={toggleRust}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleRust(); }}
+        className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer gap-2"
+      >
+        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+          <div
+            className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+              record.rustCompleted
+                ? "bg-[#1e3a8a] text-white shadow-sm"
+                : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
+            }`}
+          >
+            {record.rustCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                {rustTitleText}
+              </h3>
+              {!isPostExam && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+                  Starts Dec 27
+                </span>
+              )}
+            </div>
+            <p className={`text-xs mt-0.5 font-medium break-words ${
+              record.rustCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
+            }`}>
+              {record.rustCompleted
+                ? "Completed (+10 pts)"
+                : !isPostExam
+                ? `Shifted after Dec 26 exams • ${rustSubtitleText}`
+                : rustSubtitleText}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowRustDetails(!showRustDetails);
+            }}
+            title="View lesson details"
+            className="px-2 py-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors flex items-center gap-1 flex-shrink-0"
+          >
+            <span>{showRustDetails ? "Hide" : "Lessons"}</span>
+          </button>
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+            10 pts
+          </span>
+        </div>
+      </div>
+
+      {/* Rust Lessons List to Prepare for Upcoming Days */}
+      {rustPlan && (
+        <div className={`px-4 pb-3.5 pt-0 text-xs border-t border-zinc-200/40 dark:border-zinc-800/40 mt-1 transition-all ${
+          showRustDetails ? "block" : isPostExam ? "hidden sm:block" : "hidden"
+        }`}>
+          <div className="pt-2 text-zinc-600 dark:text-zinc-300 space-y-1">
+            {rustPlan.lessons.map((lesson) => (
+              <div key={lesson.id} className="flex items-start gap-1.5">
+                <span className="font-mono text-[11px] text-zinc-400 flex-shrink-0 mt-0.5">
+                  [{lesson.timeRange}]
+                </span>
+                <span className="break-words">
+                  <strong className="font-semibold text-zinc-800 dark:text-zinc-200">{lesson.title}:</strong> {lesson.description}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const sittingCardElement = (
+    <div
+      className={`w-full rounded-2xl transition-all border ${
+        isSittingDone
+          ? "bg-[#eff6ff] dark:bg-blue-950/30 border-blue-200/90 dark:border-blue-900/60 shadow-sm"
+          : !isPostExam
+          ? "bg-zinc-50/30 dark:bg-zinc-900/20 border-zinc-200/50 dark:border-zinc-800/50 opacity-75 hover:opacity-100"
+          : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
+      }`}
+    >
+      <div
+        onClick={toggleSitting}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleSitting(); }}
+        className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer gap-2"
+      >
+        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+          <div
+            className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+              isSittingDone
+                ? "bg-[#1e3a8a] text-white shadow-sm"
+                : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
+            }`}
+          >
+            {isSittingDone && <Check className="w-4 h-4 stroke-[2.5]" />}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                Sit Empty 4-6 Hours (Deep Work)
+              </h3>
+              {!isPostExam && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+                  Starts Dec 27
+                </span>
+              )}
+            </div>
+            <p className={`text-xs mt-0.5 font-medium break-words ${
+              isSittingDone ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
+            }`}>
+              {formatMinutesToHours(sittingMinutes)} logged • {sittingMinutes >= 240 ? "Target 4-6h achieved (+40 pts)" : "Target 4-6h deep focus (240m baseline)"}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => addSittingMinutes(30)}
+              className="px-2 py-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-lg hairline-border bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
+              title="Add 30 minutes sitting"
+            >
+              +30m
+            </button>
+            <button
+              type="button"
+              onClick={() => addSittingMinutes(60)}
+              className="px-2 py-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-lg hairline-border bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
+              title="Add 1 hour sitting"
+            >
+              +1h
+            </button>
+          </div>
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+            40 pts
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  const gymCardElement = (
+    <div
+      onClick={toggleGym}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleGym(); }}
+      className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
+        record.gymCompleted
+          ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
+          : !isPostExam
+          ? "bg-zinc-50/30 dark:bg-zinc-900/20 border border-zinc-200/50 dark:border-zinc-800/50 opacity-75 hover:opacity-100"
+          : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
+      }`}
+    >
+      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+        <div
+          className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+            record.gymCompleted
+              ? "bg-[#1e3a8a] text-white shadow-sm"
+              : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
+          }`}
+        >
+          {record.gymCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+              Gym Workout
+            </h3>
+            {!isPostExam && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+                Starts Dec 27
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
+            Upper Body &amp; Cardio Training
+          </p>
+        </div>
+      </div>
+
+      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 flex-shrink-0">
+        6 pts
+      </span>
+    </div>
+  );
+
   return (
     <div className="bg-white dark:bg-[#121214] rounded-3xl p-5 sm:p-6 shadow-sm border border-zinc-200/80 dark:border-zinc-800/80 space-y-5 transition-colors">
       {/* Title Header: Day in bold and Date in small grey */}
@@ -429,225 +665,172 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
 
       {/* Milestones List */}
       <div className="space-y-2.5">
-        {/* 1. Machine Learning (Active at top from Dec 27 onwards; moved to bottom before Dec 27) */}
-        {isMLScheduled && mlCardElement}
-
-        {/* 2. Secondary Track / Rust Learning (10 pts) */}
-        <div
-          className={`w-full rounded-2xl transition-all border ${
-            record.rustCompleted
-              ? "bg-[#eff6ff] dark:bg-blue-950/30 border-blue-200/90 dark:border-blue-900/60 shadow-sm"
-              : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border-zinc-200/70 dark:border-zinc-800/70"
-          }`}
-        >
-          <div
-            onClick={toggleRust}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleRust(); }}
-            className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer gap-2"
-          >
-            <div className="flex items-start gap-3.5 min-w-0 flex-1">
+        {!isPostExam ? (
+          /* EXAM FOCUS MODE (<= Dec 26): College Exam Whole Units (90 pts) + Water (10 pts) */
+          <>
+            <div
+              className={`w-full rounded-2xl transition-all border ${
+                isAllUnitsDone
+                  ? "bg-[#eff6ff] dark:bg-blue-950/30 border-blue-200/90 dark:border-blue-900/60 shadow-sm"
+                  : examToday
+                  ? "bg-red-50/40 dark:bg-red-950/15 border-red-200/80 dark:border-red-900/50"
+                  : "bg-zinc-50/50 dark:bg-zinc-900/30 border-zinc-200/70 dark:border-zinc-800/70"
+              }`}
+            >
               <div
-                className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
-                  record.rustCompleted
-                    ? "bg-[#1e3a8a] text-white shadow-sm"
-                    : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
-                }`}
+                onClick={toggleCollege}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleCollege(); }}
+                className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer gap-2"
               >
-                {record.rustCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
+                <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                  <div
+                    className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+                      isAllUnitsDone
+                        ? "bg-[#1e3a8a] text-white shadow-sm"
+                        : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
+                    }`}
+                  >
+                    {isAllUnitsDone && <Check className="w-4 h-4 stroke-[2.5]" />}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                        {activeExamForUnits
+                          ? `Exam Focus: ${activeExamForUnits.code} — All 4 Units`
+                          : "College Exam: All 4 Units"}
+                      </h3>
+                      {examToday ? (
+                        <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-red-600 text-white uppercase">
+                          Exam Today
+                        </span>
+                      ) : activeExamForUnits ? (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                          {nextExam.daysRemaining === 1 ? "Tomorrow" : `in ${nextExam.daysRemaining}d`} ({activeExamForUnits.date.slice(5)})
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className={`text-xs mt-0.5 font-medium break-words ${
+                      isAllUnitsDone ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
+                    }`}>
+                      {examSubjectData.name} • {completedUnits.length}/4 Units covered ({Math.round((completedUnits.length / 4) * 90)}/90 pts)
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {onOpenDatesheet && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenDatesheet();
+                      }}
+                      title="Open full Exam Datesheet & Calendar"
+                      className="px-2.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors flex items-center gap-1 text-xs font-semibold"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Datesheet</span>
+                    </button>
+                  )}
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                    90 pts
+                  </span>
+                </div>
               </div>
 
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                  {rustTitleText}
-                </h3>
-                <p className={`text-xs mt-0.5 font-medium break-words ${
-                  record.rustCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
-                }`}>
-                  {record.rustCompleted ? "Completed (+10 pts)" : rustSubtitleText}
-                </p>
+              {/* All 4 Units Checklist */}
+              <div className="px-3.5 sm:px-4 pb-3.5 pt-2 border-t border-zinc-200/50 dark:border-zinc-800/50 space-y-2">
+                {examSubjectData.units.map((u) => {
+                  const isUnitDone = record.collegeCompleted || completedUnits.includes(u.unit);
+                  return (
+                    <div
+                      key={u.unit}
+                      onClick={() => toggleExamUnit(u.unit)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleExamUnit(u.unit); }}
+                      className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
+                        isUnitDone
+                          ? "bg-blue-50/70 dark:bg-blue-950/40 border-blue-200/80 dark:border-blue-800/60"
+                          : "bg-white/80 dark:bg-zinc-900/50 border-zinc-200/70 dark:border-zinc-800/70 hover:border-zinc-300 dark:hover:border-zinc-700"
+                      }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+                          isUnitDone
+                            ? "bg-blue-600 text-white"
+                            : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
+                        }`}
+                      >
+                        {isUnitDone && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-semibold ${isUnitDone ? "line-through text-zinc-400 dark:text-zinc-500" : "text-zinc-900 dark:text-zinc-100"}`}>
+                            Unit {u.unit}: {u.title}
+                          </span>
+                          <span className="text-[10px] font-mono text-zinc-400 flex-shrink-0">
+                            22.5 pts
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 break-words">
+                          {u.topics}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
+          </>
+        ) : (
+          /* POST-EXAM MODE (>= Dec 27): ML, Rust, Sitting, College, Gym */
+          <>
+            {isMLScheduled && mlCardElement}
+            {rustCardElement}
+            {sittingCardElement}
+            <div
+              onClick={toggleCollege}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleCollege(); }}
+              className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
+                record.collegeCompleted
+                  ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
+                  : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
+              }`}
+            >
+              <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                <div
+                  className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+                    record.collegeCompleted
+                      ? "bg-[#1e3a8a] text-white shadow-sm"
+                      : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
+                  }`}
+                >
+                  {record.collegeCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
+                </div>
 
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowRustDetails(!showRustDetails);
-                }}
-                title="View lesson details"
-                className="px-2 py-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors flex items-center gap-1 flex-shrink-0"
-              >
-                <span>{showRustDetails ? "Hide" : "Lessons"}</span>
-              </button>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
+                    College Studies
+                  </h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
+                    OS Notes Revision (1 Hour Target daily)
+                  </p>
+                </div>
+              </div>
+
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 flex-shrink-0">
                 10 pts
               </span>
             </div>
-          </div>
-
-          {/* Rust Lessons List to Prepare for Upcoming Days */}
-          {rustPlan && (
-            <div className={`px-4 pb-3.5 pt-0 text-xs border-t border-zinc-200/40 dark:border-zinc-800/40 mt-1 transition-all ${
-              showRustDetails ? "block" : "hidden sm:block"
-            }`}>
-              <div className="pt-2 text-zinc-600 dark:text-zinc-300 space-y-1">
-                {rustPlan.lessons.map((lesson) => (
-                  <div key={lesson.id} className="flex items-start gap-1.5">
-                    <span className="font-mono text-[11px] text-zinc-400 flex-shrink-0 mt-0.5">
-                      [{lesson.timeRange}]
-                    </span>
-                    <span className="break-words">
-                      <strong className="font-semibold text-zinc-800 dark:text-zinc-200">{lesson.title}:</strong> {lesson.description}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 3. Sit Empty 4-6 Hours (40 pts) */}
-        <div
-          className={`w-full rounded-2xl transition-all border ${
-            isSittingDone
-              ? "bg-[#eff6ff] dark:bg-blue-950/30 border-blue-200/90 dark:border-blue-900/60 shadow-sm"
-              : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
-          }`}
-        >
-          <div
-            onClick={toggleSitting}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleSitting(); }}
-            className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer gap-2"
-          >
-            <div className="flex items-start gap-3.5 min-w-0 flex-1">
-              <div
-                className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
-                  isSittingDone
-                    ? "bg-[#1e3a8a] text-white shadow-sm"
-                    : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
-                }`}
-              >
-                {isSittingDone && <Check className="w-4 h-4 stroke-[2.5]" />}
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                  Sit Empty 4-6 Hours (Deep Work)
-                </h3>
-                <p className={`text-xs mt-0.5 font-medium break-words ${
-                  isSittingDone ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
-                }`}>
-                  {formatMinutesToHours(sittingMinutes)} logged • {sittingMinutes >= 240 ? "Target 4-6h achieved (+40 pts)" : "Target 4-6h deep focus (240m baseline)"}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => addSittingMinutes(30)}
-                  className="px-2 py-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-lg hairline-border bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
-                  title="Add 30 minutes sitting"
-                >
-                  +30m
-                </button>
-                <button
-                  type="button"
-                  onClick={() => addSittingMinutes(60)}
-                  className="px-2 py-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-lg hairline-border bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
-                  title="Add 1 hour sitting"
-                >
-                  +1h
-                </button>
-              </div>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                40 pts
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* 4. Study for College (10 pts) */}
-        <div
-          onClick={toggleCollege}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleCollege(); }}
-          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
-            record.collegeCompleted
-              ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
-              : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
-          }`}
-        >
-          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div
-              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
-                record.collegeCompleted
-                  ? "bg-[#1e3a8a] text-white shadow-sm"
-                  : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
-              }`}
-            >
-              {record.collegeCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                College Studies
-              </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
-                OS Notes Revision (1 Hour Target daily)
-              </p>
-            </div>
-          </div>
-
-          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 flex-shrink-0">
-            10 pts
-          </span>
-        </div>
-
-        {/* 5. Go to Gym (6 pts) */}
-        <div
-          onClick={toggleGym}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleGym(); }}
-          className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer gap-2 ${
-            record.gymCompleted
-              ? "bg-[#eff6ff] dark:bg-blue-950/30 border border-blue-200/90 dark:border-blue-900/60 shadow-sm"
-              : "bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800/70"
-          }`}
-        >
-          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div
-              className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
-                record.gymCompleted
-                  ? "bg-[#1e3a8a] text-white shadow-sm"
-                  : "border-2 border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900"
-              }`}
-            >
-              {record.gymCompleted && <Check className="w-4 h-4 stroke-[2.5]" />}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
-                Gym Workout
-              </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium break-words">
-                Upper Body &amp; Cardio Training
-              </p>
-            </div>
-          </div>
-
-          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 flex-shrink-0">
-            6 pts
-          </span>
-        </div>
+            {gymCardElement}
+          </>
+        )}
 
         {/* 6. Drink Water (4 pts) */}
         <div
@@ -679,7 +862,7 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               <p className={`text-xs mt-0.5 font-medium break-words ${
                 waterBottles >= 4 ? "text-emerald-600 dark:text-emerald-400" : "text-blue-600 dark:text-blue-400"
               }`}>
-                {waterBottles}/4 Bottles logged (1 pt per bottle)
+                {waterBottles}/4 Bottles logged ({isPostExam ? "1 pt" : "2.5 pts"} per bottle)
               </p>
             </div>
           </div>
@@ -689,12 +872,13 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
               Tap to log +1
             </span>
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-              4 pts
+              {isPostExam ? "4 pts" : "10 pts"}
             </span>
           </div>
         </div>
 
-        {/* 6. Reminder: Exam Schedule & Upcoming Milestones */}
+        {/* 6. Reminder: Exam Schedule & Upcoming Milestones (shown in Post-Exam mode; in Exam mode it's already at top) */}
+        {isPostExam && (
         <div
           className={`w-full p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-left transition-all gap-2 ${
             isExamTaskChecked
@@ -768,6 +952,7 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
             </button>
           )}
         </div>
+        )}
 
         {/* Any custom milestones added by user */}
         {(record.customMilestones || []).map((item) => (
@@ -816,17 +1001,20 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
           </div>
         ))}
 
-        {/* ML / NumPy+Pandas queued for after Dec 26 exams — placed at bottom before Dec 27 */}
-        {!isMLScheduled && (
-          <div className="pt-2 space-y-2">
+        {/* Shifted After Dec 26 — placed at the really bottom before Dec 27 */}
+        {!isPostExam && (
+          <div className="pt-3 space-y-2.5">
             <div className="flex items-center gap-2">
               <div className="h-px flex-1 bg-zinc-200/80 dark:bg-zinc-800/80" />
               <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                ML &amp; NumPy Playlist • Starts Dec 27
+                Shifted After Dec 26 • Starts Dec 27
               </span>
               <div className="h-px flex-1 bg-zinc-200/80 dark:bg-zinc-800/80" />
             </div>
             {mlCardElement}
+            {rustCardElement}
+            {sittingCardElement}
+            {gymCardElement}
           </div>
         )}
       </div>

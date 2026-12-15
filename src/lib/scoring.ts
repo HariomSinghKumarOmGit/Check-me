@@ -1,5 +1,5 @@
 import { DailyTrackingRecord, DailyScoreResult, WeekScoreSummary } from "@/types/tracker";
-import { getMLDayForDate } from "@/data/syllabus";
+import { getMLDayForDate, getRustDayForDate, isPostExamDate } from "@/data/syllabus";
 import {
   parseDateKey,
   formatDateKey,
@@ -32,7 +32,38 @@ export function getScoreLabel(score: number): "Needs work" | "Good" | "Fabulous"
 }
 
 export function calculateDailyScore(record: DailyTrackingRecord): DailyScoreResult {
-  // Point allotment system:
+  const waterBottles = Math.max(0, record.waterBottles || 0);
+
+  // Exam Focus Mode (up to Dec 26, 2026): College Exam Whole Units (90 pts) + Water (10 pts) = 100 pts
+  if (!isPostExamDate(record.date)) {
+    let collegeScore = 0;
+    const unitsCount = Math.min(4, (record.examUnitsCompleted || []).length);
+    if (record.collegeCompleted || unitsCount >= 4) {
+      collegeScore = 90;
+    } else if (unitsCount > 0) {
+      collegeScore = Math.round((unitsCount / 4) * 90 * 10) / 10;
+    } else if ((record.collegeMinutes || 0) > 0) {
+      collegeScore = Math.min(90, Math.round(((record.collegeMinutes || 0) / 60) * 90 * 10) / 10);
+    }
+
+    const waterScore = Math.min(10, Math.round((Math.min(waterBottles, 4) / 4) * 10 * 10) / 10);
+    const totalScore = Math.min(100, Math.max(0, Math.round((collegeScore + waterScore) * 10) / 10));
+
+    return {
+      date: record.date,
+      mlScore: 0,
+      rustScore: 0,
+      sittingScore: 0,
+      collegeScore,
+      gymScore: 0,
+      waterScore,
+      syllabusScore: 0,
+      totalScore,
+      label: getScoreLabel(totalScore)
+    };
+  }
+
+  // Post-Exam Point Allotment System (Dec 27 onwards):
   // 1. ML learning: 30 points
   const mlScore = record.mlCompleted ? 30 : 0;
 
@@ -43,7 +74,6 @@ export function calculateDailyScore(record: DailyTrackingRecord): DailyScoreResu
   const gymScore = record.gymCompleted ? 6 : 0;
 
   // 4. Drink water (4 bottles = 2L): 4 points (1 pt per bottle)
-  const waterBottles = Math.max(0, record.waterBottles || 0);
   const waterScore = Math.min(4, Math.round((Math.min(waterBottles, 4) / 4) * 4 * 10) / 10);
 
   // 5. College studies: 10 points (60m target)
@@ -192,9 +222,8 @@ export function buildWeeklyHistory(
       const dateStr = addDaysToDateStr(weekStartStr, d);
       const dayDate = parseDateKey(dateStr);
 
-      const diffDays = getDaysDiff(startDateStr, dateStr);
       const calculatedMLDay = getMLDayForDate(dateStr);
-      const calculatedRustDay = Math.min(20, Math.max(1, diffDays + 2));
+      const calculatedRustDay = getRustDayForDate(dateStr);
 
       const record = records[dateStr] || {
         date: dateStr,

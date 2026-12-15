@@ -126,7 +126,7 @@ export const SittingSection: React.FC<SittingSectionProps> = ({
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-xs font-semibold font-mono text-zinc-900 dark:text-zinc-100">
+              <span className="text-xs font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
                 {hours}h {mins}m
               </span>
               <span className="text-[9px] text-zinc-400">of 4-6h</span>
@@ -139,7 +139,7 @@ export const SittingSection: React.FC<SittingSectionProps> = ({
                 {status.label}
               </span>
               {isRunning && (
-                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-500 font-mono animate-pulse">
+                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-500 font-mono tabular-nums animate-pulse">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   Live +{String(seconds).padStart(2, "0")}s
                 </span>

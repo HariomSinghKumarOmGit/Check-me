@@ -743,3 +743,13 @@ export function getCollegePlanForDate(dateStr: string): CollegeDailyUnitPlan {
     cycleNumber: 1
   };
 }
+
+export function getExamSubjectUnits(examCode?: string) {
+  const code = (examCode || "").toUpperCase();
+  if (code === "CM" || code === "NCMAF" || code === "ES 251") return COLLEGE_SUBJECTS.NCMAF;
+  if (code === "DM") return COLLEGE_SUBJECTS.DM;
+  if (code === "OOPS" || code === "CIC 257") return COLLEGE_SUBJECTS.OOPS;
+  if (code === "DS" || code === "CIC 255") return COLLEGE_SUBJECTS.DS;
+  if (code === "DLCD" || code === "ECC 253") return COLLEGE_SUBJECTS.DLCD;
+  return COLLEGE_SUBJECTS.NCMAF;
+}

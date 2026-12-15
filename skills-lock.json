@@ -1,0 +1,75 @@
+{
+  "skills": {
+    "Mobile App Design Standards": {
+      "commit": "83e4721da7d19f0094d5e2af155d77dc2d63889c",
+      "computedHash": "fb2788c088877ec0365b67c33dddb5112c34653e38d8783989bab9637708f6f2",
+      "skillPath": "SKILL.md",
+      "source": "awesome-skills/mobile-app-design",
+      "sourceType": "github"
+    },
+    "design-mobile-apps": {
+      "commit": "f47b51b1bccec1eb6394709edd0230db0c32863f",
+      "computedHash": "ef64eb13dcd896f2c264aced259581b42d67b907860f18e714ae0a6fb695aac9",
+      "skillPath": "skills/design-mobile-apps/SKILL.md",
+      "source": "designed-by-ai/skills",
+      "sourceType": "github"
+    },
+    "designing-minimal-game-rules": {
+      "commit": "23cc9763a2538f66eb0af1b727dcf877b44f07c6",
+      "computedHash": "a201774bf52c47179e6c43a15c125921456fe82f2fd52b0a4445c2d1f2e4f6b6",
+      "skillPath": ".agents/skills/designing-minimal-game-rules/SKILL.md",
+      "source": "abagames/agentic-gamedev-skills",
+      "sourceType": "github"
+    },
+    "ios-design": {
+      "computedHash": "bf6f8ac938352d92b8a1150f069c7c0a8ae4d9e18feccacc81862e2e7c72ebdb",
+      "source": "uizze.sh",
+      "sourceType": "well-known",
+      "sourceUrl": "https://uizze.sh/",
+      "wellKnownDigest": "sha256:ae3d720aa60c1655c3dae48bc07c448527e367ab24ed829020ba0a5f6268b691"
+    },
+    "minimal-design-system": {
+      "commit": "68c92ae8c407d33a21d4337119c7cd8f890a7c1d",
+      "computedHash": "7878e54fba11b11457f527992b9a3f178487015dc87bdf07d8c237407876f2eb",
+      "skillPath": "minimal-design-system/SKILL.md",
+      "source": "holger1411/minimal-design-system-skill",
+      "sourceType": "github"
+    },
+    "mobile-app-testing": {
+      "commit": "3f5182cfd739fc113f4af5244a1cf342ad7f7911",
+      "computedHash": "713c32024c88c494fcd2688da213d570027a78c9ff023b5f205058fdfbd91c62",
+      "skillPath": "skills/mobile-app-testing/SKILL.md",
+      "source": "aj-geddes/useful-ai-prompts",
+      "sourceType": "github"
+    },
+    "mobile-app-ui-design": {
+      "commit": "0ad61f025fc647417d4b8fb0ca786cb493c5156a",
+      "computedHash": "a7f5257845f24d24195d41dd2be378dc30843e5a50536ad0e96ebd2c65021341",
+      "skillPath": "SKILL.md",
+      "source": "ceorkm/mobile-app-ui-design",
+      "sourceType": "github"
+    },
+    "mobile-ios-design": {
+      "commit": "ec7a90c03fcb6a453bf79e14de611b23d04c1c53",
+      "computedHash": "5570323b61733522a95d857151be5114391694884c50ede155bdad620e018f20",
+      "skillPath": "plugins/ui-design/skills/mobile-ios-design/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "react-native-design": {
+      "commit": "ec7a90c03fcb6a453bf79e14de611b23d04c1c53",
+      "computedHash": "b2fd6aef0d35018c5d7eba1e5c5a3c538f762d5b0f3e8c84eb16e9b4c8c3a06f",
+      "skillPath": "plugins/ui-design/skills/react-native-design/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "ui-taste": {
+      "computedHash": "85da37a788dc4b5b63411e5681403d930b1077604a20497739fa05c8d21f01fc",
+      "source": "uizze.sh",
+      "sourceType": "well-known",
+      "sourceUrl": "https://uizze.sh/",
+      "wellKnownDigest": "sha256:f26d607ceb3f3a6fa8c98f8dbcb2b1aeb0392de1953e826bb8893d9e49983bf9"
+    }
+  },
+  "version": 2
+}

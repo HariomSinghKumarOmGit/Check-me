@@ -31,7 +31,7 @@ import {
   registerPeriodicBackgroundSync
 } from "@/lib/notifications";
 import { getMandatorySlotNotification, MandatoryPushSlot } from "@/data/pushNotificationsPlan";
-import { Bell, Check } from "lucide-react";
+import { Bell, Check, X } from "lucide-react";
 
 export default function Home() {
   const [state, setState] = useState<StudyState | null>(null);
@@ -418,9 +418,16 @@ export default function Home() {
     setSelectedDate(todayStr);
   };
 
-  // Keyboard navigation: Left Arrow = back day, Right Arrow = upcoming day
+  // Keyboard navigation: Escape closes modals/drawers; Left/Right arrows switch days
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (isSleepModalOpen) setIsSleepModalOpen(false);
+        else if (isDatesheetOpen) setIsDatesheetOpen(false);
+        else if (isSettingsOpen) setIsSettingsOpen(false);
+        else if (isSidebarOpen) setIsSidebarOpen(false);
+        return;
+      }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
       }
@@ -432,7 +439,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedDate]);
+  }, [selectedDate, isSleepModalOpen, isDatesheetOpen, isSettingsOpen, isSidebarOpen]);
 
   // Touch Swipe Gesture:
   // "right to left swipe goes in future, and left to right goes in past"
@@ -557,13 +564,13 @@ export default function Home() {
       <main className="flex-1 w-full max-w-xl mx-auto px-4 py-4 sm:py-5 space-y-4">
         {/* Quick Phone Push Notification Activation Banner (1-tap setup) */}
         {showPushBanner && (
-          <div className="p-3 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/10 border border-indigo-500/30 flex items-center justify-between gap-3 text-xs animate-fadeIn">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
-                <Bell className="w-3.5 h-3.5" />
+          <div className="apple-card p-3.5 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
+                <Bell className="w-4 h-4" />
               </div>
-              <div>
-                <p className="font-bold text-zinc-900 dark:text-zinc-100">
+              <div className="min-w-0">
+                <p className="font-semibold text-zinc-900 dark:text-zinc-100">
                   Enable Independent Push Notifications
                 </p>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -571,21 +578,22 @@ export default function Home() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 flex-shrink-0">
+            <div className="flex items-center gap-1 flex-shrink-0">
               <button
                 type="button"
                 onClick={handleEnablePhoneNotifications}
-                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-colors shadow-sm active:scale-95"
+                className="min-h-[44px] px-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs transition-all duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] shadow-sm active:scale-[0.97]"
               >
                 Enable
               </button>
               <button
                 type="button"
                 onClick={() => setShowPushBanner(false)}
-                className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors"
+                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
+                aria-label="Dismiss notification banner"
                 title="Dismiss banner"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
           </div>

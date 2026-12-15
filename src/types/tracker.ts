@@ -78,6 +78,7 @@ export interface DailyTrackingRecord {
   collegeMinutes: number;
   collegeCompleted: boolean;
   collegeSkipped?: boolean;
+  examUnitsCompleted?: number[]; // Unit numbers (1-4) completed for upcoming exam (<= Dec 26)
 
   // Small Extra: Gym (active from 1 Dec only, hidden before 1 Dec)
   gymCompleted: boolean;

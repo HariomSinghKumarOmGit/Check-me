@@ -1,5 +1,5 @@
 import { StudyState, DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
-import { getMLDayForDate } from "@/data/syllabus";
+import { getMLDayForDate, getRustDayForDate } from "@/data/syllabus";
 import {
   formatDateKey,
   parseDateKey,
@@ -27,12 +27,10 @@ export function createDefaultRecord(date: string, startDateStr: string = "2026-1
   let rustDayNum = 2;
   try {
     mlDayNum = getMLDayForDate(date);
-
-    const diffDays = getDaysDiff(startDateStr, date);
-    rustDayNum = Math.min(20, Math.max(1, diffDays + 2));
+    rustDayNum = getRustDayForDate(date);
   } catch {
     mlDayNum = 1;
-    rustDayNum = 2;
+    rustDayNum = 1;
   }
 
   // Prepopulate specific tasks for official Lab Practicals (2nd Shift: 1:30 PM - 4:30 PM)
@@ -180,6 +178,9 @@ export function loadSavedState(): StudyState {
         if (!rec.sittingNotes && rec.secondHalfLog) rec.sittingNotes = rec.secondHalfLog;
         if (!rec.mlCompleted) {
           rec.mlDayNumber = getMLDayForDate(dKey);
+        }
+        if (!rec.rustCompleted) {
+          rec.rustDayNumber = getRustDayForDate(dKey);
         }
       }
     });

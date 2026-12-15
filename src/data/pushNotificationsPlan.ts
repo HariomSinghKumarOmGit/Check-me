@@ -7,7 +7,7 @@
 import { getCollegePlanForDate } from "./collegeStudyPlan";
 import { getExamEventOnDate, getNextUpcomingExam } from "./examSchedule";
 import { getLunarObservance } from "./lunarCalendar";
-import { getMLPlanForDay, getRustPlanForDay, isMLActiveOnDate } from "./syllabus";
+import { getMLPlanForDay, getRustPlanForDay, isMLActiveOnDate, isPostExamDate } from "./syllabus";
 import { DailyTrackingRecord } from "@/types/tracker";
 import { calculateDailyScore } from "@/lib/scoring";
 import { buildPendingReminderText } from "@/lib/reminderUtils";
@@ -108,16 +108,23 @@ export function getMandatorySlotNotification(
         title = `${lunarObs.symbols.join(" ")} ${lunarObs.observance} • 7:00 AM Points Allotment`;
       }
 
-      const bodyParts = [
-        isMLActiveOnDate(dateStr)
-          ? `ML Learning: Day ${record?.mlDayNumber || 1}${mlPlan ? ` (${mlPlan.title})` : ""} [30 pts]`
-          : `ML / NumPy Playlist: Starts Dec 27 (Post-Exams)`,
-        `Sit Empty 4-6h [40 pts]`,
-        `Rust Learning [10 pts]`,
-        `College 1h: ${collegePlan.subjectCode} Unit ${collegePlan.unitNumber} [10 pts]`,
-        `Gym [6 pts]`,
-        `Water 4 bottles [4 pts]`
-      ];
+      const activeExam = examToday || nextExam.event;
+      const bodyParts = isPostExamDate(dateStr)
+        ? [
+            isMLActiveOnDate(dateStr)
+              ? `ML Learning: Day ${record?.mlDayNumber || 1}${mlPlan ? ` (${mlPlan.title})` : ""} [30 pts]`
+              : `ML / NumPy Playlist: Starts Dec 27 (Post-Exams)`,
+            `Sit Empty 4-6h [40 pts]`,
+            `Rust Learning [10 pts]`,
+            `College 1h: ${collegePlan.subjectCode} Unit ${collegePlan.unitNumber} [10 pts]`,
+            `Gym [6 pts]`,
+            `Water 4 bottles [4 pts]`
+          ]
+        : [
+            `Exam Focus: ${activeExam ? `${activeExam.code} (${activeExam.subject})` : collegePlan.subjectCode} — Cover All 4 Units [90 pts]`,
+            `Water 4 bottles (2L) [10 pts]`,
+            `ML, Rust, Sitting & Gym shifted to Dec 27`
+          ];
       if (examToday && examToday.type !== "holiday") {
         bodyParts.unshift(`Exam Focus: ${examToday.studyTips.slice(0, 2).join("; ")}`);
       }
