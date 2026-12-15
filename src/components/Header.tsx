@@ -23,7 +23,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-white/90 dark:bg-[#09090b]/90 backdrop-blur-md border-b border-zinc-100 dark:border-zinc-800/80 transition-colors">
       <div className="max-w-xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-        {/* Horizontal bars on left top + subtle sync status dot */}
+        {/* Horizontal bars on left top */}
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -33,24 +33,6 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <Menu className="w-5 h-5 stroke-[2]" />
           </button>
-
-          <span
-            title={!isOnline ? "Offline (saved locally)" : isSyncing ? "Syncing to cloud..." : "Synced"}
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-medium text-zinc-500 dark:text-zinc-400 bg-zinc-100/70 dark:bg-zinc-900/70 border border-zinc-200/60 dark:border-zinc-800/60 select-none"
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                !isOnline
-                  ? "bg-zinc-400"
-                  : isSyncing
-                  ? "bg-amber-500 animate-pulse"
-                  : "bg-emerald-500"
-              }`}
-            />
-            <span className="hidden sm:inline">
-              {!isOnline ? "Offline" : isSyncing ? "Syncing" : "Synced"}
-            </span>
-          </span>
         </div>
 
         <div className="flex items-center gap-2">
