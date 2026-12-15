@@ -158,12 +158,13 @@ export default function Home() {
   );
 
   const handleMoveCustomTaskToToday = useCallback(
-    (taskId: string) => {
+    (taskId: string, fromDate?: string) => {
       if (!state) return;
       const today = getTodayDateString();
-      if (selectedDate >= today) return;
+      const sourceDate = fromDate || selectedDate;
+      if (sourceDate >= today) return;
 
-      const sourceRec = state.dailyRecords[selectedDate];
+      const sourceRec = state.dailyRecords[sourceDate];
       if (!sourceRec) return;
       const taskToMove = (sourceRec.customMilestones || []).find((m) => m.id === taskId);
       if (!taskToMove) return;
@@ -195,7 +196,7 @@ export default function Home() {
         ...state,
         dailyRecords: {
           ...state.dailyRecords,
-          [selectedDate]: updatedSource,
+          [sourceDate]: updatedSource,
           [today]: updatedToday
         }
       };
@@ -403,6 +404,14 @@ export default function Home() {
 
   const todayStr = getTodayDateString();
   const currentRecord = state.dailyRecords[selectedDate] || createDefaultRecord(selectedDate, state.settings?.startDate);
+  const pastUnfinishedTasks = Object.entries(state.dailyRecords)
+    .filter(([dateKey]) => dateKey < todayStr)
+    .sort(([a], [b]) => b.localeCompare(a))
+    .flatMap(([dateKey, rec]) =>
+      (rec.customMilestones || [])
+        .filter((item) => !item.completed)
+        .map((item) => ({ date: dateKey, item }))
+    );
   const isSelectedToday = selectedDate === todayStr;
 
   return (
@@ -504,6 +513,7 @@ export default function Home() {
             defaultTaskOrder={state.settings.defaultTaskOrder}
             onUpdateDefaultTaskOrder={(order) => handleUpdateSettings({ defaultTaskOrder: order })}
             onMoveCustomTaskToToday={handleMoveCustomTaskToToday}
+            pastUnfinishedTasks={pastUnfinishedTasks}
             scheduledPriorities={state.settings.scheduledPriorities}
             examDate={state.settings.examDate}
             examReminderTitle={state.settings.examReminderTitle || "Prepare for DSA midterm"}
