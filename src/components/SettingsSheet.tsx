@@ -25,7 +25,8 @@ import {
   Trash2,
   Volume2,
   AlarmClock,
-  Star
+  Star,
+  ChevronDown
 } from "lucide-react";
 import { AppSettings, StudyState, DailyTrackingRecord, CustomScheduledTimer, CustomTimerMode, ScheduledPriority } from "@/types/tracker";
 import { addDaysToDateStr, formatNiceDate } from "@/lib/dateUtils";
@@ -58,6 +59,54 @@ interface SettingsSheetProps {
   onStopSleepAndStartDay?: () => void;
   onTriggerAlarm?: (alarm: DailyAlarmSlot) => void;
 }
+
+interface AccordionSectionProps {
+  title: string;
+  icon?: React.ReactNode;
+  badge?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+  className?: string;
+}
+
+const AccordionSection: React.FC<AccordionSectionProps> = ({
+  title,
+  icon,
+  badge,
+  defaultOpen = false,
+  children,
+  className = "border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30"
+}) => {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className={`rounded-2xl border overflow-hidden ${className}`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          {icon}
+          <span className="text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 truncate">
+            {title}
+          </span>
+          {badge && (
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0">
+              {badge}
+            </span>
+          )}
+        </div>
+        <ChevronDown
+          className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-200 ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+      {open && <div className="px-4 pb-4 pt-1 space-y-3">{children}</div>}
+    </div>
+  );
+};
 
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   isOpen,
@@ -92,6 +141,24 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [manualWakeTime, setManualWakeTime] = useState("07:00");
   const [sleepTestStatus, setSleepTestStatus] = useState<string>("");
   const [isTestingSleepPush, setIsTestingSleepPush] = useState(false);
+  const [savedIndicator, setSavedIndicator] = useState(false);
+  const savedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const triggerSaved = () => {
+    setSavedIndicator(true);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setSavedIndicator(false), 1800);
+  };
+
+  const updateSettings = (updates: Partial<AppSettings>) => {
+    onUpdateSettings(updates);
+    triggerSaved();
+  };
+
+  const updateRecord = (updates: Partial<DailyTrackingRecord>) => {
+    onUpdateRecord(updates);
+    triggerSaved();
+  };
 
   // Custom scheduled timer builder state
   const [newTimerLabel, setNewTimerLabel] = useState("Back to work");
@@ -137,7 +204,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const daysUntilExam = getDaysUntilExam(settings.examDate, selectedDate);
 
   const handleThemeChange = (theme: "system" | "light" | "dark") => {
-    onUpdateSettings({ theme });
+    updateSettings({ theme });
     const root = document.documentElement;
     if (theme === "dark") {
       root.classList.add("dark");
@@ -172,7 +239,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   };
 
   const handleRestoreReminder = () => {
-    onUpdateRecord({ dismissedExamReminder: false });
+    updateRecord({ dismissedExamReminder: false });
   };
 
   const isSleeping = Boolean(state.activeSleep?.isSleeping);
@@ -180,11 +247,11 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const sleepEnd = currentRecord.sleepEndTime;
   const sleepCalc = calculateDayHalves(sleepStart, sleepEnd, selectedDate);
 
-  const handleSaveSleepSchedule = () => {
-    playAppleHapticChime();
+  const handleSaveSleepSchedule = (bedtimeVal = manualBedtime, wakeVal = manualWakeTime) => {
+    if (!bedtimeVal || !wakeVal) return;
     const [by, bm, bd] = selectedDate.split("-").map(Number);
-    const [bH, bM] = manualBedtime.split(":").map(Number);
-    const [wH, wM] = manualWakeTime.split(":").map(Number);
+    const [bH, bM] = bedtimeVal.split(":").map(Number);
+    const [wH, wM] = wakeVal.split(":").map(Number);
 
     const bedDate = new Date(by, bm - 1, bd - 1, bH, bM, 0);
     const wakeDate = new Date(by, bm - 1, bd, wH, wM, 0);
@@ -192,14 +259,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     const diffMins = Math.round((wakeDate.getTime() - bedDate.getTime()) / (60 * 1000));
     const calc = calculateDayHalves(bedDate.toISOString(), wakeDate.toISOString(), selectedDate);
 
-    onUpdateRecord({
+    updateRecord({
       sleepStartTime: bedDate.toISOString(),
       sleepEndTime: wakeDate.toISOString(),
       sleepDurationMinutes: diffMins,
       halfTime: calc.halfTimeStr
     });
-    setSleepTestStatus("Schedule saved! Notification set.");
-    setTimeout(() => setSleepTestStatus(""), 3000);
   };
 
   const handleTestMiddayNotification = async () => {
@@ -226,10 +291,21 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         className="w-full max-w-xl max-h-[90vh] bg-white dark:bg-[#121214] rounded-t-3xl sm:rounded-3xl border border-zinc-200/80 dark:border-zinc-800/80 shadow-2xl flex flex-col overflow-hidden transition-all duration-300"
       >
         {/* Sheet Header */}
-        <div className="p-4 sm:p-5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+        <div className="p-4 sm:p-5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-              Details &amp; Settings
+            <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 flex items-center gap-2">
+              <span>Details &amp; Settings</span>
+              <span
+                aria-live="polite"
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all duration-300 flex items-center gap-1 ${
+                  savedIndicator
+                    ? "bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 opacity-100 scale-100"
+                    : "bg-zinc-100 dark:bg-zinc-800/80 text-zinc-400 dark:text-zinc-500 opacity-80 scale-95"
+                }`}
+              >
+                <Check className="w-2.5 h-2.5" />
+                <span>{savedIndicator ? "Saved" : "Auto-save"}</span>
+              </span>
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Full consistency calendar, timers, and tweaks
@@ -238,6 +314,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
           <button
             type="button"
+            aria-label="Close settings"
             onClick={onClose}
             className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
           >
@@ -314,19 +391,470 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               }}
             />
           ) : activeTab === "push" ? (
-            <PushPlanViewer
-              selectedDate={selectedDate}
-              onSelectDate={onSelectDate}
-              onSendTestNotification={handleSendTestPush}
-              isSendingTest={isSendingTestPush}
-              pushStatus={pushStatus}
-              onNavigateToTrackerDate={(date) => {
-                onSelectDate(date);
-                onClose();
-              }}
-            />
+            <>
+              {/* Exam & Daily Reminder Settings (Moved from Settings) */}
+              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-blue-600" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
+                      Exam Datesheet &amp; Reminders
+                    </h3>
+                  </div>
+                  <a
+                    href="/api/calendar/ics"
+                    download="semester-exam-datesheet.ics"
+                    className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1 hover:underline"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Download .ics</span>
+                  </a>
+                </div>
+
+                <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/40 text-xs">
+                  <p className="font-semibold text-blue-900 dark:text-blue-200">
+                    Official Semester Datesheet Active
+                  </p>
+                  <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80 mt-0.5">
+                    Nov Midterms (16–20 Nov) • Practical Labs (26 Nov – 04 Dec, Shift 2) • Holidays (5 Dec) • Finals (16–26 Dec)
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs text-zinc-600 dark:text-zinc-400 block">
+                      Target Exam Date
+                    </label>
+                    <input
+                      type="date"
+                      value={settings.examDate}
+                      onChange={(e) => updateSettings({ examDate: e.target.value })}
+                      className="w-full text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:ring-1 focus:ring-blue-500"
+                    />
+                    <p className="text-[11px] text-zinc-400">
+                      {daysUntilExam} days remaining
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs text-zinc-600 dark:text-zinc-400 block">
+                      Daily Reminder Message
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.examReminderTitle || "Prepare for CM Exam Today"}
+                      onChange={(e) => updateSettings({ examReminderTitle: e.target.value })}
+                      placeholder="e.g. Prepare for CM Exam Today"
+                      className="w-full text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+
+                {(currentRecord.dismissedExamReminder || currentRecord.dismissedEveningNudge) && (
+                  <div className="pt-1 flex flex-wrap gap-2">
+                    {currentRecord.dismissedExamReminder && (
+                      <button
+                        type="button"
+                        onClick={handleRestoreReminder}
+                        className="text-xs px-3 py-1.5 rounded-xl bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-medium hover:bg-blue-200 transition-colors flex items-center gap-1.5"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Restore Today&apos;s Cut Reminder Banner</span>
+                      </button>
+                    )}
+                    {currentRecord.dismissedEveningNudge && (
+                      <button
+                        type="button"
+                        onClick={() => updateRecord({ dismissedEveningNudge: false })}
+                        className="text-xs px-3 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 font-medium hover:bg-amber-200 transition-colors flex items-center gap-1.5"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Restore Evening Points Nudge</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Push Notification Controls (Moved from Settings) */}
+              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                      <Bell className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Push Controls &amp; Quick Tests</span>
+                      {supportInfo?.permission === "granted" && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-semibold">
+                          Active
+                        </span>
+                      )}
+                    </h3>
+                    <p className="text-[11px] text-zinc-500">
+                      {isSleeping ? "🌙 Sleeping — all alarms auto-muted" : "Alarms auto-mute while sleeping"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleSendTestPush}
+                      disabled={isSendingTestPush}
+                      className="text-xs px-2.5 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 font-medium hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors disabled:opacity-50"
+                    >
+                      {isSendingTestPush ? "Sending..." : "Simple Push"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleEnablePush}
+                      className="text-xs px-3 py-1.5 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
+                    >
+                      {supportInfo?.permission === "granted" ? "Re-sync Push" : "Enable Push"}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Alarm / Notification Triggers */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      playAppleHapticChime();
+                      await showBrowserNotification("🔔 Quick Check-in", {
+                        body: "Simple notification test from Push Plan.",
+                        tag: `simple-test-${Date.now()}`
+                      });
+                      setPushStatus("Simple notification sent!");
+                    }}
+                    className="px-2 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-700/70 flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <Bell className="w-3 h-3 text-blue-500" />
+                    <span>Simple</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const alarms = calculateSixDailyAlarms(currentRecord.sleepStartTime, currentRecord.sleepEndTime, todayStr);
+                      const sample = alarms.find((a) => a.type === "checkin") || alarms[1];
+                      if (onTriggerAlarm && sample) {
+                        onTriggerAlarm(sample);
+                        onClose();
+                      }
+                    }}
+                    className="px-2 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <Volume2 className="w-3 h-3" />
+                    <span>30s Buzz</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const alarms = calculateSixDailyAlarms(currentRecord.sleepStartTime, currentRecord.sleepEndTime, todayStr);
+                      const sample = alarms.find((a) => a.type === "reset") || alarms[0];
+                      if (onTriggerAlarm && sample) {
+                        onTriggerAlarm(sample);
+                        onClose();
+                      }
+                    }}
+                    className="px-2 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-[11px] font-medium text-blue-700 dark:text-blue-300 hover:bg-blue-100/70 flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <AlarmClock className="w-3 h-3" />
+                    <span>3m Reset</span>
+                  </button>
+                </div>
+
+                {supportInfo?.needsHomeScreenInstall && (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                    <Smartphone className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                    <div>
+                      <strong>iPhone Setup</strong>: Apple requires saving to Home Screen. Tap <strong>Share</strong> ➔ <strong>&apos;Add to Home Screen&apos;</strong>, then open Check me from your Home Screen to enable push notifications.
+                    </div>
+                  </div>
+                )}
+
+                {pushStatus && (
+                  <p className="text-[11px] font-mono text-zinc-500">{pushStatus}</p>
+                )}
+              </div>
+
+              <PushPlanViewer
+                selectedDate={selectedDate}
+                onSelectDate={onSelectDate}
+                onSendTestNotification={handleSendTestPush}
+                isSendingTest={isSendingTestPush}
+                pushStatus={pushStatus}
+                onNavigateToTrackerDate={(date) => {
+                  onSelectDate(date);
+                  onClose();
+                }}
+              />
+            </>
           ) : activeTab === "details" ? (
             <>
+              {/* Merged Sleep & Awake + Midday Check-in Card (Auto-saves on change) */}
+              <div className="p-4 rounded-2xl border border-indigo-200/80 dark:border-indigo-900/50 bg-gradient-to-br from-indigo-50/50 via-purple-50/20 to-indigo-50/50 dark:from-indigo-950/20 dark:via-purple-950/10 dark:to-indigo-950/20 space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-sm shadow-sm">
+                      🌙
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                        <span>Sleep &amp; Midday Rhythm</span>
+                        {isSleeping && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 animate-pulse">
+                            ● Sleeping
+                          </span>
+                        )}
+                      </h3>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {currentRecord.sleepStartTime || currentRecord.sleepEndTime
+                          ? `Slept ${sleepCalc.bedtimeStr} → Woke ${sleepCalc.wakeTimeStr} (${sleepCalc.sleepDurationFormatted})`
+                          : `Default wake 07:00 AM • Midday at ~${sleepCalc.halfTimeStr}`}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isSleeping ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playAppleHapticChime();
+                        onStopSleepAndStartDay?.();
+                      }}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-zinc-950 flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                    >
+                      <Sun className="w-3.5 h-3.5 text-zinc-950" />
+                      <span>Woke Up</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playAppleHapticChime();
+                        onStartSleep?.();
+                      }}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                    >
+                      <Moon className="w-3.5 h-3.5 text-white" />
+                      <span>Start Sleep</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Bedtime & Wake Time (Auto-saved) */}
+                <div className="grid grid-cols-2 gap-3 text-xs p-2.5 rounded-xl bg-white/75 dark:bg-zinc-900/60 border border-indigo-100 dark:border-indigo-950/60">
+                  <div>
+                    <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
+                      Bedtime
+                    </label>
+                    <input
+                      type="time"
+                      value={manualBedtime}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setManualBedtime(val);
+                        handleSaveSleepSchedule(val, manualWakeTime);
+                      }}
+                      className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:ring-1 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
+                      Wake Time
+                    </label>
+                    <input
+                      type="time"
+                      value={manualWakeTime}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setManualWakeTime(val);
+                        handleSaveSleepSchedule(manualBedtime, val);
+                      }}
+                      className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:ring-1 focus:ring-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Compact Midday Review Row */}
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-900/40 text-xs flex-wrap">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Bell className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                      Midday Review
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-semibold">
+                      ~{sleepCalc.halfTimeStr}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {sleepTestStatus && (
+                      <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-mono truncate max-w-[140px]">
+                        {sleepTestStatus}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleTestMiddayNotification}
+                      disabled={isTestingSleepPush}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-medium text-[11px] hover:bg-indigo-700 transition-colors flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>{isTestingSleepPush ? "Sending..." : "Test"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Daily 6-Alarm Focus Schedule */}
+              <WorkCheckinStrip
+                dateStr={selectedDate}
+                record={currentRecord}
+                onTestAlarm={(alarm) => {
+                  onTriggerAlarm?.(alarm);
+                  onClose();
+                }}
+              />
+
+              {/* Custom Scheduled Timers */}
+              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                    <AlarmClock className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Custom Scheduled Timers</span>
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[15, 30, 60].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => {
+                          const target = new Date(Date.now() + mins * 60 * 1000);
+                          const hh = String(target.getHours()).padStart(2, "0");
+                          const mm = String(target.getMinutes()).padStart(2, "0");
+                          setNewTimerTime(`${hh}:${mm}`);
+                        }}
+                        className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-zinc-100 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
+                      >
+                        +{mins === 60 ? "1h" : `${mins}m`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={newTimerLabel}
+                    onChange={(e) => setNewTimerLabel(e.target.value)}
+                    placeholder="Timer label (e.g. Back to DSA)"
+                    className="w-full text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="time"
+                      value={newTimerTime}
+                      onChange={(e) => setNewTimerTime(e.target.value)}
+                      className="flex-1 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono"
+                    />
+                    <select
+                      value={newTimerMode}
+                      onChange={(e) => setNewTimerMode(e.target.value as CustomTimerMode)}
+                      className="text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2 py-1.5 text-zinc-900 dark:text-zinc-100"
+                    >
+                      <option value="buzz_30s">30s Buzz</option>
+                      <option value="buzz_3m">3m Reset</option>
+                      <option value="simple">Simple</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-0.5">
+                  <label className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={newTimerRepeat}
+                      onChange={(e) => setNewTimerRepeat(e.target.checked)}
+                      className="rounded border-zinc-300 dark:border-zinc-600 text-blue-600"
+                    />
+                    <span>Repeat daily</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newTimerTime) return;
+                      const entry: CustomScheduledTimer = {
+                        id: `timer-${Date.now()}`,
+                        label: newTimerLabel.trim() || "Scheduled Reminder",
+                        timeHHMM: newTimerTime,
+                        mode: newTimerMode,
+                        enabled: true,
+                        repeatDaily: newTimerRepeat
+                      };
+                      const nextTimers = [...(settings.customTimers || []), entry];
+                      updateSettings({ customTimers: nextTimers });
+                      setPushStatus(`Scheduled "${entry.label}" for ${entry.timeHHMM}`);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Timer</span>
+                  </button>
+                </div>
+
+                {(settings.customTimers || []).length > 0 && (
+                  <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-1.5">
+                    {(settings.customTimers || []).map((t) => (
+                      <div
+                        key={t.id}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900/70 border border-zinc-200/60 dark:border-zinc-700/50 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                              {t.timeHHMM}
+                            </span>
+                            <span className="truncate text-zinc-700 dark:text-zinc-300">
+                              {t.label}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-zinc-400">
+                            {t.mode === "buzz_3m" ? "3m Reset Buzz" : t.mode === "buzz_30s" ? "30s Buzz" : "Simple"} • {t.repeatDaily ? "Daily" : "Once"}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = (settings.customTimers || []).map((item) =>
+                                item.id === t.id ? { ...item, enabled: !item.enabled } : item
+                              );
+                              updateSettings({ customTimers: updated });
+                            }}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                              t.enabled
+                                ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                : "bg-zinc-200 dark:bg-zinc-700 text-zinc-500"
+                            }`}
+                          >
+                            {t.enabled ? "On" : "Off"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = (settings.customTimers || []).filter((item) => item.id !== t.id);
+                              updateSettings({ customTimers: updated });
+                            }}
+                            className="p-1 text-zinc-400 hover:text-rose-500 transition-colors"
+                            aria-label="Delete timer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Streak Banner */}
               <div className="p-3.5 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/40 dark:to-indigo-950/30 border border-blue-200/70 dark:border-blue-900/50 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
@@ -436,262 +964,41 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </>
           ) : (
             <>
-              {/* TWEAKS & SETTINGS TAB */}
-              {/* Night Schedule & Sleep Tracker Feature */}
-              <div className="p-4 rounded-2xl border border-indigo-200/80 dark:border-indigo-900/50 bg-gradient-to-br from-indigo-50/50 via-purple-50/20 to-indigo-50/50 dark:from-indigo-950/20 dark:via-purple-950/10 dark:to-indigo-950/20 space-y-3.5">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-sm shadow-sm">
-                      🌙
-                    </div>
-                    <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                        <span>Sleep &amp; Awake Calculator</span>
-                        {isSleeping && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 animate-pulse">
-                            ● Sleeping
-                          </span>
-                        )}
-                      </h3>
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {currentRecord.sleepStartTime || currentRecord.sleepEndTime
-                          ? `Slept ${sleepCalc.bedtimeStr} → Woke ${sleepCalc.wakeTimeStr} (${sleepCalc.sleepDurationFormatted} sleep)`
-                          : `Default wake 07:00 AM • Midday notification at ~${sleepCalc.halfTimeStr}`}
-                      </p>
-                    </div>
+              {/* TWEAKS & SETTINGS TAB (Minimal & Organized) */}
+              {/* Quick Navigation Pills for Moved Sections */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("details")}
+                  className="p-2.5 rounded-xl border border-indigo-200/70 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 text-left hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+                >
+                  <div className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1">
+                    <Moon className="w-3 h-3" />
+                    <span>Sleep &amp; Timers</span>
                   </div>
-
-                  {/* Quick Action Button: Start Sleep / Woke Up */}
-                  {isSleeping ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playAppleHapticChime();
-                        onStopSleepAndStartDay?.();
-                      }}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-zinc-950 flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
-                    >
-                      <Sun className="w-3.5 h-3.5 text-zinc-950" />
-                      <span>Woke Up</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playAppleHapticChime();
-                        onStartSleep?.();
-                      }}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
-                    >
-                      <Moon className="w-3.5 h-3.5 text-white" />
-                      <span>Start Sleep</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Bedtime & Wake Time Adjustments */}
-                <div className="p-3 rounded-xl bg-white/70 dark:bg-zinc-900/60 border border-indigo-100 dark:border-indigo-950/60 space-y-2.5">
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
-                        Bedtime (Sleep Start)
-                      </label>
-                      <input
-                        type="time"
-                        value={manualBedtime}
-                        onChange={(e) => setManualBedtime(e.target.value)}
-                        className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:ring-1 focus:ring-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
-                        Wake Time (Start Day)
-                      </label>
-                      <input
-                        type="time"
-                        value={manualWakeTime}
-                        onChange={(e) => setManualWakeTime(e.target.value)}
-                        className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:ring-1 focus:ring-indigo-500"
-                      />
-                    </div>
+                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                    Midday ~{sleepCalc.halfTimeStr} • {(settings.customTimers || []).length} custom
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={handleSaveSleepSchedule}
-                    className="w-full py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Save Sleep Schedule</span>
-                  </button>
-                </div>
-
-                {/* Midday Review Notification Card (Replacing 1st half / 2nd half schedule) */}
-                <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-900/40 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <Bell className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                      <span className="font-bold text-zinc-800 dark:text-zinc-200">
-                        Midday Review Notification
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-semibold">
-                      Around ~{sleepCalc.halfTimeStr}
-                    </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("push")}
+                  className="p-2.5 rounded-xl border border-blue-200/70 dark:border-blue-900/50 bg-blue-50/40 dark:bg-blue-950/20 text-left hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
+                >
+                  <div className="text-[11px] font-bold text-blue-700 dark:text-blue-300 flex items-center gap-1">
+                    <Bell className="w-3 h-3" />
+                    <span>Exam &amp; Push Plan</span>
                   </div>
-
-                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                    You will automatically receive a notification at midday (~{sleepCalc.halfTimeStr}) to review your goals and log your progress.
-                  </p>
-
-                  <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={handleTestMiddayNotification}
-                      disabled={isTestingSleepPush}
-                      className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-medium text-[11px] hover:bg-indigo-700 transition-colors flex items-center gap-1 disabled:opacity-50"
-                    >
-                      <Send className="w-3 h-3" />
-                      <span>{isTestingSleepPush ? "Sending..." : "Test Notification"}</span>
-                    </button>
-
-                    {sleepTestStatus && (
-                      <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-mono truncate max-w-[200px]">
-                        {sleepTestStatus}
-                      </span>
-                    )}
+                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                    {daysUntilExam}d to exam • {supportInfo?.permission === "granted" ? "Push active" : "Push setup"}
                   </div>
-                </div>
+                </button>
               </div>
 
-              {/* Exam & Daily Reminder Settings */}
-              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Bell className="w-4 h-4 text-blue-600" />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
-                      Exam Datesheet &amp; Reminders
-                    </h3>
-                  </div>
-                  <a
-                    href="/api/calendar/ics"
-                    download="semester-exam-datesheet.ics"
-                    className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1 hover:underline"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>Download .ics</span>
-                  </a>
-                </div>
-
-                <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/40 text-xs">
-                  <p className="font-semibold text-blue-900 dark:text-blue-200">
-                    Official Semester Datesheet Active
-                  </p>
-                  <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80 mt-0.5">
-                    Nov Midterms (16–20 Nov) • Practical Labs (26 Nov – 04 Dec, Shift 2) • Holidays (5 Dec) • Finals (16–26 Dec)
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-xs text-zinc-600 dark:text-zinc-400 block">
-                    Target Exam Date
-                  </label>
-                  <input
-                    type="date"
-                    value={settings.examDate}
-                    onChange={(e) => onUpdateSettings({ examDate: e.target.value })}
-                    className="w-full text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:ring-1 focus:ring-blue-500"
-                  />
-                  <p className="text-[11px] text-zinc-400">
-                    Currently: {daysUntilExam} days remaining. The top banner calculates countdown every day.
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-xs text-zinc-600 dark:text-zinc-400 block">
-                    Daily Reminder Message
-                  </label>
-                  <input
-                    type="text"
-                    value={settings.examReminderTitle || "Prepare for CM Exam Today"}
-                    onChange={(e) => onUpdateSettings({ examReminderTitle: e.target.value })}
-                    placeholder="e.g. Prepare for CM Exam Today"
-                    className="w-full text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-
-                {(currentRecord.dismissedExamReminder || currentRecord.dismissedEveningNudge) && (
-                  <div className="pt-2 flex flex-wrap gap-2">
-                    {currentRecord.dismissedExamReminder && (
-                      <button
-                        type="button"
-                        onClick={handleRestoreReminder}
-                        className="text-xs px-3 py-1.5 rounded-xl bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-medium hover:bg-blue-200 transition-colors flex items-center gap-1.5"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Restore Today&apos;s Cut Reminder Banner</span>
-                      </button>
-                    )}
-                    {currentRecord.dismissedEveningNudge && (
-                      <button
-                        type="button"
-                        onClick={() => onUpdateRecord({ dismissedEveningNudge: false })}
-                        className="text-xs px-3 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 font-medium hover:bg-amber-200 transition-colors flex items-center gap-1.5"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Restore Evening Points Nudge</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Daily Points Allotment Breakdown (100 Points) */}
-              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-amber-500" />
-                    <span>Daily Points Allotment (100 Pts Total)</span>
-                  </h3>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400">
-                    7:00 AM Routine
-                  </span>
-                </div>
-                <p className="text-[11px] text-zinc-500">
-                  Points are evaluated and allotted every morning at 7:00 AM based on completed items:
-                </p>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
-                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Sit Empty 4-6 hr</span>
-                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">40 pts</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
-                    <span className="font-medium text-zinc-700 dark:text-zinc-300">ML Learning</span>
-                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">30 pts</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
-                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Rust Learning</span>
-                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">10 pts</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
-                    <span className="font-medium text-zinc-700 dark:text-zinc-300">College Studies</span>
-                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">10 pts</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
-                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Gym</span>
-                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">6 pts</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
-                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Drink Water</span>
-                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">4 pts</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Theme Settings */}
-              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
+              {/* Appearance & App Customization */}
+              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3.5">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
-                  Appearance &amp; Theme
+                  Appearance &amp; App
                 </h3>
                 <div className="grid grid-cols-3 gap-2">
                   <button
@@ -731,49 +1038,40 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     <span>System</span>
                   </button>
                 </div>
-              </div>
 
-              {/* App Customization */}
-              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
-                  App Customization
-                </h3>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
+                <div className="grid grid-cols-3 gap-2.5 pt-1">
+                  <div className="col-span-2">
                     <label className="text-[11px] text-zinc-500 block mb-1">App Name</label>
                     <input
                       type="text"
                       value={settings.appName || "Daily Pulse"}
-                      onChange={(e) => onUpdateSettings({ appName: e.target.value })}
+                      onChange={(e) => updateSettings({ appName: e.target.value })}
                       className="w-full text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-zinc-500 block mb-1">Avatar Letter</label>
+                    <label className="text-[11px] text-zinc-500 block mb-1">Avatar</label>
                     <input
                       type="text"
                       maxLength={2}
                       value={settings.userAvatarLetter || "A"}
-                      onChange={(e) => onUpdateSettings({ userAvatarLetter: e.target.value.toUpperCase() })}
+                      onChange={(e) => updateSettings({ userAvatarLetter: e.target.value.toUpperCase() })}
                       className="w-full text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-zinc-100 text-center font-bold"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Pinned Priorities & Date Ranges (Shown at top of Home Page; managed here) */}
-              <div className="p-4 rounded-2xl border border-amber-200/80 dark:border-amber-900/40 bg-amber-50/30 dark:bg-amber-950/15 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                      <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                      <span>Pinned Priorities &amp; Date Ranges</span>
-                    </h3>
-                    <p className="text-[11px] text-zinc-500">
-                      e.g. Dec 16–26 Study for Paper, Dec 27–29 Sale Team, Jan 1 Party. Shown at top of home screen.
-                    </p>
-                  </div>
-                </div>
+              {/* Pinned Priorities & Date Ranges (Collapsible) */}
+              <AccordionSection
+                title="Pinned Priorities"
+                icon={<Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />}
+                badge={`${(settings.scheduledPriorities || []).filter((p) => p.enabled).length} active`}
+                className="border-amber-200/80 dark:border-amber-900/40 bg-amber-50/30 dark:bg-amber-950/15"
+              >
+                <p className="text-[11px] text-zinc-500">
+                  Shown at the top of the home screen for a date range.
+                </p>
 
                 <div className="p-3 rounded-xl bg-white/80 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-700/70 space-y-2.5">
                   <input
@@ -870,7 +1168,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                             ? { timerTimeHHMM: newPriorityTime, timerMode: newPriorityMode }
                             : {})
                         };
-                        onUpdateSettings({
+                        updateSettings({
                           scheduledPriorities: [...(settings.scheduledPriorities || []), item]
                         });
                         setNewPriorityTitle("");
@@ -907,7 +1205,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                                 const updated = (settings.scheduledPriorities || []).map((item) =>
                                   item.id === p.id ? { ...item, enabled: !item.enabled } : item
                                 );
-                                onUpdateSettings({ scheduledPriorities: updated });
+                                updateSettings({ scheduledPriorities: updated });
                               }}
                               className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
                                 p.enabled
@@ -921,7 +1219,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                               type="button"
                               onClick={() => {
                                 const updated = (settings.scheduledPriorities || []).filter((item) => item.id !== p.id);
-                                onUpdateSettings({ scheduledPriorities: updated });
+                                updateSettings({ scheduledPriorities: updated });
                               }}
                               className="p-1 text-zinc-400 hover:text-rose-500 transition-colors"
                               aria-label="Delete priority"
@@ -934,257 +1232,44 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     </div>
                   )}
                 </div>
-              </div>
+              </AccordionSection>
 
-              {/* Daily 6-Alarm Focus Schedule (Moved to Settings) */}
-              <WorkCheckinStrip
-                dateStr={selectedDate}
-                record={currentRecord}
-                onTestAlarm={(alarm) => {
-                  onTriggerAlarm?.(alarm);
-                  onClose();
-                }}
-              />
-
-              {/* Notifications & Custom Scheduled Timers */}
-              <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div>
-                    <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                      <Bell className="w-3.5 h-3.5 text-blue-600" />
-                      <span>Notifications &amp; Scheduled Timers</span>
-                      {supportInfo?.permission === "granted" && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-semibold">
-                          Active
-                        </span>
-                      )}
-                    </h3>
-                    <p className="text-[11px] text-zinc-500">
-                      6 daily alarms + custom timers • {isSleeping ? "🌙 Sleeping — all alarms auto-muted" : "Auto-muted while sleeping"}
-                    </p>
+              {/* Daily Points Allotment Breakdown (Collapsible) */}
+              <AccordionSection
+                title="Daily Points (100 Pts)"
+                icon={<Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                badge="7:00 AM"
+              >
+                <p className="text-[11px] text-zinc-500">
+                  Evaluated every morning at 7:00 AM based on completed items:
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Sit Empty 4-6 hr</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">40 pts</span>
                   </div>
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleSendTestPush}
-                      disabled={isSendingTestPush}
-                      className="text-xs px-2.5 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 font-medium hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors disabled:opacity-50"
-                    >
-                      {isSendingTestPush ? "Sending..." : "Simple Push"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleEnablePush}
-                      className="text-xs px-3 py-1.5 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
-                    >
-                      {supportInfo?.permission === "granted" ? "Re-sync Push" : "Enable Push"}
-                    </button>
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">ML Learning</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">30 pts</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Rust Learning</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">10 pts</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">College Studies</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">10 pts</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Gym</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">6 pts</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl hairline-border bg-white dark:bg-zinc-900 flex justify-between items-center">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">Drink Water</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">4 pts</span>
                   </div>
                 </div>
-
-                {/* Quick Alarm / Notification Triggers */}
-                <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      playAppleHapticChime();
-                      await showBrowserNotification("🔔 Quick Check-in", {
-                        body: "Simple notification test from Settings.",
-                        tag: `simple-test-${Date.now()}`
-                      });
-                      setPushStatus("Simple notification sent!");
-                    }}
-                    className="px-2 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-700/70 flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <Bell className="w-3 h-3 text-blue-500" />
-                    <span>Simple</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const alarms = calculateSixDailyAlarms(currentRecord.sleepStartTime, currentRecord.sleepEndTime, todayStr);
-                      const sample = alarms.find((a) => a.type === "checkin") || alarms[1];
-                      if (onTriggerAlarm && sample) {
-                        onTriggerAlarm(sample);
-                        onClose();
-                      }
-                    }}
-                    className="px-2 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <Volume2 className="w-3 h-3" />
-                    <span>30s Buzz</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const alarms = calculateSixDailyAlarms(currentRecord.sleepStartTime, currentRecord.sleepEndTime, todayStr);
-                      const sample = alarms.find((a) => a.type === "reset") || alarms[0];
-                      if (onTriggerAlarm && sample) {
-                        onTriggerAlarm(sample);
-                        onClose();
-                      }
-                    }}
-                    className="px-2 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-[11px] font-medium text-blue-700 dark:text-blue-300 hover:bg-blue-100/70 flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <AlarmClock className="w-3 h-3" />
-                    <span>3m Reset</span>
-                  </button>
-                </div>
-
-                {/* Add Custom Scheduled Timer */}
-                <div className="p-3 rounded-xl bg-white/80 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-700/70 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
-                      Add Scheduled Timer
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {[15, 30, 60].map((mins) => (
-                        <button
-                          key={mins}
-                          type="button"
-                          onClick={() => {
-                            const target = new Date(Date.now() + mins * 60 * 1000);
-                            const hh = String(target.getHours()).padStart(2, "0");
-                            const mm = String(target.getMinutes()).padStart(2, "0");
-                            setNewTimerTime(`${hh}:${mm}`);
-                          }}
-                          className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-zinc-100 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
-                        >
-                          +{mins === 60 ? "1h" : `${mins}m`}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={newTimerLabel}
-                      onChange={(e) => setNewTimerLabel(e.target.value)}
-                      placeholder="Timer label (e.g. Back to DSA)"
-                      className="w-full text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100"
-                    />
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="time"
-                        value={newTimerTime}
-                        onChange={(e) => setNewTimerTime(e.target.value)}
-                        className="flex-1 text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono"
-                      />
-                      <select
-                        value={newTimerMode}
-                        onChange={(e) => setNewTimerMode(e.target.value as CustomTimerMode)}
-                        className="text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2 py-1.5 text-zinc-900 dark:text-zinc-100"
-                      >
-                        <option value="buzz_30s">30s Buzz</option>
-                        <option value="buzz_3m">3m Reset</option>
-                        <option value="simple">Simple</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-0.5">
-                    <label className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={newTimerRepeat}
-                        onChange={(e) => setNewTimerRepeat(e.target.checked)}
-                        className="rounded border-zinc-300 dark:border-zinc-600 text-blue-600"
-                      />
-                      <span>Repeat daily</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newTimerTime) return;
-                        const entry: CustomScheduledTimer = {
-                          id: `timer-${Date.now()}`,
-                          label: newTimerLabel.trim() || "Scheduled Reminder",
-                          timeHHMM: newTimerTime,
-                          mode: newTimerMode,
-                          enabled: true,
-                          repeatDaily: newTimerRepeat
-                        };
-                        const nextTimers = [...(settings.customTimers || []), entry];
-                        onUpdateSettings({ customTimers: nextTimers });
-                        setPushStatus(`Scheduled "${entry.label}" for ${entry.timeHHMM}`);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Timer</span>
-                    </button>
-                  </div>
-
-                  {/* List of Custom Scheduled Timers */}
-                  {(settings.customTimers || []).length > 0 && (
-                    <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-1.5">
-                      {(settings.customTimers || []).map((t) => (
-                        <div
-                          key={t.id}
-                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/60 dark:border-zinc-700/50 text-xs"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
-                                {t.timeHHMM}
-                              </span>
-                              <span className="truncate text-zinc-700 dark:text-zinc-300">
-                                {t.label}
-                              </span>
-                            </div>
-                            <div className="text-[10px] text-zinc-400">
-                              {t.mode === "buzz_3m" ? "3m Reset Buzz" : t.mode === "buzz_30s" ? "30s Buzz" : "Simple"} • {t.repeatDaily ? "Daily" : "Once"}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const updated = (settings.customTimers || []).map((item) =>
-                                  item.id === t.id ? { ...item, enabled: !item.enabled } : item
-                                );
-                                onUpdateSettings({ customTimers: updated });
-                              }}
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                                t.enabled
-                                  ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                                  : "bg-zinc-200 dark:bg-zinc-700 text-zinc-500"
-                              }`}
-                            >
-                              {t.enabled ? "On" : "Off"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const updated = (settings.customTimers || []).filter((item) => item.id !== t.id);
-                                onUpdateSettings({ customTimers: updated });
-                              }}
-                              className="p-1 text-zinc-400 hover:text-rose-500 transition-colors"
-                              aria-label="Delete timer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {supportInfo?.needsHomeScreenInstall && (
-                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
-                    <Smartphone className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                    <div>
-                      <strong>iPhone Setup</strong>: Apple requires saving to Home Screen. Tap <strong>Share</strong> ➔ <strong>&apos;Add to Home Screen&apos;</strong>, then open Check me from your Home Screen to enable push notifications.
-                    </div>
-                  </div>
-                )}
-
-                {pushStatus && (
-                  <p className="text-[11px] font-mono text-zinc-500">{pushStatus}</p>
-                )}
-              </div>
+              </AccordionSection>
 
               {/* Cloud Sync & Backup */}
               <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">
@@ -1218,7 +1303,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      onUpdateSettings({ syncPasscode: pullCode });
+                      updateSettings({ syncPasscode: pullCode });
                       onManualSync();
                     }}
                     disabled={isSyncing}

@@ -155,24 +155,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </span>
 
           <div className="flex items-center gap-0.5">
-            {/* Crescent moon icon adjacent to the setting icon */}
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenSleepTracker();
-              }}
-              title="Sleep & Awake Calculator"
-              aria-label="Sleep & Awake Calculator"
-              className={`min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-all ${
-                isSleeping
-                  ? "bg-indigo-600 text-white shadow-sm animate-pulse"
-                  : "text-indigo-600 dark:text-indigo-400 hover:text-indigo-950 dark:hover:text-indigo-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
-              }`}
-            >
-              <Moon className="w-4 h-4 stroke-[2]" />
-            </button>
-
             {/* Setting symbol only here in the left segment */}
             <button
               type="button"
