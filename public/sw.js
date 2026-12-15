@@ -1,5 +1,5 @@
 // Service Worker for Check me PWA & Mobile Web Push
-const CACHE_NAME = "check-me-pwa-v5";
+const CACHE_NAME = "check-me-pwa-v6";
 const CONFIG_CACHE = "check-me-sw-config";
 
 const ASSETS_TO_CACHE = [
@@ -69,8 +69,13 @@ self.addEventListener("fetch", (event) => {
   // Only cache GET requests
   if (event.request.method !== "GET") return;
 
-  // Don't intercept API calls
-  if (event.request.url.includes("/api/")) return;
+  const url = new URL(event.request.url);
+
+  // Only intercept same-origin http/https requests (ignores chrome-extension://, etc.)
+  if (url.origin !== self.location.origin) return;
+
+  // Don't intercept API calls or Next.js build chunks
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_next/")) return;
 
   event.respondWith(
     fetch(event.request)
@@ -78,7 +83,7 @@ self.addEventListener("fetch", (event) => {
         if (networkResponse && networkResponse.status === 200) {
           const clone = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, clone);
+            cache.put(event.request, clone).catch(() => {});
           });
         }
         return networkResponse;
