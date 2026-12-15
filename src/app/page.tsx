@@ -157,51 +157,105 @@ export default function Home() {
     [state, persistState]
   );
 
-  const handleMoveCustomTaskToToday = useCallback(
-    (taskId: string, fromDate?: string) => {
+  const handleMoveTaskToToday = useCallback(
+    (taskId: string, payload?: { title: string; subtitle?: string }) => {
       if (!state) return;
       const today = getTodayDateString();
-      const sourceDate = fromDate || selectedDate;
-      if (sourceDate >= today) return;
+      if (selectedDate >= today) return;
 
-      const sourceRec = state.dailyRecords[sourceDate];
-      if (!sourceRec) return;
-      const taskToMove = (sourceRec.customMilestones || []).find((m) => m.id === taskId);
-      if (!taskToMove) return;
+      const sourceRec = state.dailyRecords[selectedDate] || createDefaultRecord(selectedDate, state.settings?.startDate);
+      const todayRec = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
+
+      if (taskId.startsWith("custom:")) {
+        const customId = taskId.slice("custom:".length);
+        const taskToMove = (sourceRec.customMilestones || []).find((m) => m.id === customId);
+        if (!taskToMove) return;
+
+        const updatedSource: DailyTrackingRecord = {
+          ...sourceRec,
+          customMilestones: (sourceRec.customMilestones || []).filter((m) => m.id !== customId),
+          ...(sourceRec.taskOrder
+            ? { taskOrder: sourceRec.taskOrder.filter((k) => k !== taskId) }
+            : {}),
+          updatedAt: new Date().toISOString()
+        };
+
+        const movedItem: CustomMilestoneItem = {
+          ...taskToMove,
+          completed: false
+        };
+        const updatedToday: DailyTrackingRecord = {
+          ...todayRec,
+          customMilestones: [...(todayRec.customMilestones || []), movedItem],
+          ...(todayRec.taskOrder
+            ? { taskOrder: [...todayRec.taskOrder, `custom:${movedItem.id}`] }
+            : {}),
+          updatedAt: new Date().toISOString()
+        };
+
+        persistState(
+          {
+            ...state,
+            dailyRecords: {
+              ...state.dailyRecords,
+              [selectedDate]: updatedSource,
+              [today]: updatedToday
+            }
+          },
+          true
+        );
+        return;
+      }
+
+      const movedList = sourceRec.movedToTodayTasks || [];
+      if (movedList.includes(taskId)) return;
 
       const updatedSource: DailyTrackingRecord = {
         ...sourceRec,
-        customMilestones: (sourceRec.customMilestones || []).filter((m) => m.id !== taskId),
-        ...(sourceRec.taskOrder
-          ? { taskOrder: sourceRec.taskOrder.filter((k) => k !== `custom:${taskId}`) }
-          : {}),
+        movedToTodayTasks: [...movedList, taskId],
         updatedAt: new Date().toISOString()
       };
 
-      const todayRec = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
-      const movedItem: CustomMilestoneItem = {
-        ...taskToMove,
-        completed: false
-      };
-      const updatedToday: DailyTrackingRecord = {
+      let updatedToday: DailyTrackingRecord = {
         ...todayRec,
-        customMilestones: [...(todayRec.customMilestones || []), movedItem],
-        ...(todayRec.taskOrder
-          ? { taskOrder: [...todayRec.taskOrder, `custom:${movedItem.id}`] }
-          : {}),
         updatedAt: new Date().toISOString()
       };
 
-      const nextState: StudyState = {
-        ...state,
-        dailyRecords: {
-          ...state.dailyRecords,
-          [sourceDate]: updatedSource,
-          [today]: updatedToday
-        }
-      };
+      if (taskId === "exam-units") {
+        const mergedUnits = Array.from(
+          new Set([...(todayRec.examUnitsCompleted || []), ...(sourceRec.examUnitsCompleted || [])])
+        ).sort((a, b) => a - b);
+        updatedToday = {
+          ...updatedToday,
+          examUnitsCompleted: mergedUnits
+        };
+      } else if (payload?.title) {
+        const newItem: CustomMilestoneItem = {
+          id: `moved-${selectedDate}-${taskId}-${Date.now()}`,
+          title: payload.title,
+          subtitle: payload.subtitle,
+          completed: false
+        };
+        updatedToday = {
+          ...updatedToday,
+          customMilestones: [...(todayRec.customMilestones || []), newItem],
+          ...(todayRec.taskOrder
+            ? { taskOrder: [...todayRec.taskOrder, `custom:${newItem.id}`] }
+            : {})
+        };
+      }
 
-      persistState(nextState, true);
+      persistState(
+        {
+          ...state,
+          dailyRecords: {
+            ...state.dailyRecords,
+            [selectedDate]: updatedSource,
+            [today]: updatedToday
+          }
+        },
+        true
+      );
     },
     [state, selectedDate, persistState]
   );
@@ -404,14 +458,6 @@ export default function Home() {
 
   const todayStr = getTodayDateString();
   const currentRecord = state.dailyRecords[selectedDate] || createDefaultRecord(selectedDate, state.settings?.startDate);
-  const pastUnfinishedTasks = Object.entries(state.dailyRecords)
-    .filter(([dateKey]) => dateKey < todayStr)
-    .sort(([a], [b]) => b.localeCompare(a))
-    .flatMap(([dateKey, rec]) =>
-      (rec.customMilestones || [])
-        .filter((item) => !item.completed)
-        .map((item) => ({ date: dateKey, item }))
-    );
   const isSelectedToday = selectedDate === todayStr;
 
   return (
@@ -512,8 +558,7 @@ export default function Home() {
             onUpdateRecord={handleUpdateRecord}
             defaultTaskOrder={state.settings.defaultTaskOrder}
             onUpdateDefaultTaskOrder={(order) => handleUpdateSettings({ defaultTaskOrder: order })}
-            onMoveCustomTaskToToday={handleMoveCustomTaskToToday}
-            pastUnfinishedTasks={pastUnfinishedTasks}
+            onMoveTaskToToday={handleMoveTaskToToday}
             scheduledPriorities={state.settings.scheduledPriorities}
             examDate={state.settings.examDate}
             examReminderTitle={state.settings.examReminderTitle || "Prepare for DSA midterm"}

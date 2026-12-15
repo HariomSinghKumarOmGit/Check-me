@@ -115,6 +115,9 @@ export interface DailyTrackingRecord {
   // Custom display order of active checklist items (e.g. "ml", "rust", "water", "custom:<id>")
   taskOrder?: string[];
 
+  // Built-in task IDs from a past day that were moved to Today
+  movedToTodayTasks?: string[];
+
   updatedAt?: string;
 }
 
