@@ -24,9 +24,11 @@ import {
   Plus,
   Trash2,
   Volume2,
-  AlarmClock
+  AlarmClock,
+  Star
 } from "lucide-react";
-import { AppSettings, StudyState, DailyTrackingRecord, CustomScheduledTimer, CustomTimerMode } from "@/types/tracker";
+import { AppSettings, StudyState, DailyTrackingRecord, CustomScheduledTimer, CustomTimerMode, ScheduledPriority } from "@/types/tracker";
+import { addDaysToDateStr, formatNiceDate } from "@/lib/dateUtils";
 import { registerPushSubscription, triggerComprehensiveTestPush, playAppleHapticChime, showBrowserNotification, getPushSupportInfo, PushSupportInfo } from "@/lib/notifications";
 import { buildWeeklyHistory, calculateStreak, getDaysUntilExam } from "@/lib/scoring";
 import { getTodayDateString, createDefaultRecord } from "@/lib/storage";
@@ -37,6 +39,7 @@ import { SittingSection } from "@/components/SittingSection";
 import { SmallExtrasSection } from "@/components/SmallExtrasSection";
 import { NotionCalendarView } from "@/components/NotionCalendarView";
 import { PushPlanViewer } from "@/components/PushPlanViewer";
+import { WorkCheckinStrip } from "@/components/WorkCheckinStrip";
 
 interface SettingsSheetProps {
   isOpen: boolean;
@@ -95,6 +98,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [newTimerTime, setNewTimerTime] = useState("15:00");
   const [newTimerMode, setNewTimerMode] = useState<CustomTimerMode>("buzz_30s");
   const [newTimerRepeat, setNewTimerRepeat] = useState(false);
+
+  // Scheduled Priority builder state (managed solely from Settings)
+  const [newPriorityTitle, setNewPriorityTitle] = useState("");
+  const [newPriorityStart, setNewPriorityStart] = useState(selectedDate || "2026-12-16");
+  const [newPriorityEnd, setNewPriorityEnd] = useState(selectedDate || "2026-12-26");
+  const [newPriorityWithTimer, setNewPriorityWithTimer] = useState(false);
+  const [newPriorityTime, setNewPriorityTime] = useState("09:00");
+  const [newPriorityMode, setNewPriorityMode] = useState<CustomTimerMode>("buzz_30s");
 
   // Sync active tab if initialTab changes when opening
   React.useEffect(() => {
@@ -435,7 +446,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     </div>
                     <div>
                       <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                        <span>Night Schedule &amp; Sleep Tracker</span>
+                        <span>Sleep &amp; Awake Calculator</span>
                         {isSleeping && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 animate-pulse">
                             ● Sleeping
@@ -609,16 +620,28 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   />
                 </div>
 
-                {currentRecord.dismissedExamReminder && (
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={handleRestoreReminder}
-                      className="text-xs px-3 py-1.5 rounded-xl bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-medium hover:bg-blue-200 transition-colors flex items-center gap-1.5"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Restore Today&apos;s Cut Reminder Banner</span>
-                    </button>
+                {(currentRecord.dismissedExamReminder || currentRecord.dismissedEveningNudge) && (
+                  <div className="pt-2 flex flex-wrap gap-2">
+                    {currentRecord.dismissedExamReminder && (
+                      <button
+                        type="button"
+                        onClick={handleRestoreReminder}
+                        className="text-xs px-3 py-1.5 rounded-xl bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-medium hover:bg-blue-200 transition-colors flex items-center gap-1.5"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Restore Today&apos;s Cut Reminder Banner</span>
+                      </button>
+                    )}
+                    {currentRecord.dismissedEveningNudge && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateRecord({ dismissedEveningNudge: false })}
+                        className="text-xs px-3 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 font-medium hover:bg-amber-200 transition-colors flex items-center gap-1.5"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Restore Evening Points Nudge</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -738,6 +761,191 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
               </div>
 
+              {/* Pinned Priorities & Date Ranges (Shown at top of Home Page; managed here) */}
+              <div className="p-4 rounded-2xl border border-amber-200/80 dark:border-amber-900/40 bg-amber-50/30 dark:bg-amber-950/15 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                      <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                      <span>Pinned Priorities &amp; Date Ranges</span>
+                    </h3>
+                    <p className="text-[11px] text-zinc-500">
+                      e.g. Dec 16–26 Study for Paper, Dec 27–29 Sale Team, Jan 1 Party. Shown at top of home screen.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-white/80 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-700/70 space-y-2.5">
+                  <input
+                    type="text"
+                    value={newPriorityTitle}
+                    onChange={(e) => setNewPriorityTitle(e.target.value)}
+                    placeholder="Priority title (e.g. Study for Paper)"
+                    className="w-full text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100"
+                  />
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] text-zinc-500 block mb-0.5">Start Date</label>
+                      <input
+                        type="date"
+                        value={newPriorityStart}
+                        onChange={(e) => setNewPriorityStart(e.target.value)}
+                        className="w-full text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-zinc-500 block mb-0.5">End Date</label>
+                      <input
+                        type="date"
+                        value={newPriorityEnd}
+                        onChange={(e) => setNewPriorityEnd(e.target.value)}
+                        className="w-full text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setNewPriorityEnd(newPriorityStart)}
+                        className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-100 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                      >
+                        1 Day
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewPriorityEnd(addDaysToDateStr(newPriorityStart, 6))}
+                        className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-100 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                      >
+                        1 Week (+7d)
+                      </button>
+                    </div>
+
+                    <label className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={newPriorityWithTimer}
+                        onChange={(e) => setNewPriorityWithTimer(e.target.checked)}
+                        className="rounded border-zinc-300 dark:border-zinc-600 text-amber-500"
+                      />
+                      <span>Add timer alert</span>
+                    </label>
+                  </div>
+
+                  {newPriorityWithTimer && (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="time"
+                        value={newPriorityTime}
+                        onChange={(e) => setNewPriorityTime(e.target.value)}
+                        className="flex-1 text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100 font-mono"
+                      />
+                      <select
+                        value={newPriorityMode}
+                        onChange={(e) => setNewPriorityMode(e.target.value as CustomTimerMode)}
+                        className="text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2 py-1.5 text-zinc-900 dark:text-zinc-100"
+                      >
+                        <option value="buzz_30s">30s Buzz</option>
+                        <option value="buzz_3m">3m Reset</option>
+                        <option value="simple">Simple</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newPriorityTitle.trim() || !newPriorityStart) return;
+                        const end = newPriorityEnd && newPriorityEnd >= newPriorityStart ? newPriorityEnd : newPriorityStart;
+                        const item: ScheduledPriority = {
+                          id: `prio-${Date.now()}`,
+                          title: newPriorityTitle.trim(),
+                          startDate: newPriorityStart,
+                          endDate: end,
+                          enabled: true,
+                          ...(newPriorityWithTimer && newPriorityTime
+                            ? { timerTimeHHMM: newPriorityTime, timerMode: newPriorityMode }
+                            : {})
+                        };
+                        onUpdateSettings({
+                          scheduledPriorities: [...(settings.scheduledPriorities || []), item]
+                        });
+                        setNewPriorityTitle("");
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-zinc-950 text-xs font-bold flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Priority</span>
+                    </button>
+                  </div>
+
+                  {(settings.scheduledPriorities || []).length > 0 && (
+                    <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-1.5">
+                      {(settings.scheduledPriorities || []).map((p) => (
+                        <div
+                          key={p.id}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/60 dark:border-zinc-700/50 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              ★ {p.title}
+                            </div>
+                            <div className="text-[10px] text-zinc-400 font-mono">
+                              {p.startDate === p.endDate
+                                ? formatNiceDate(p.startDate)
+                                : `${formatNiceDate(p.startDate)} – ${formatNiceDate(p.endDate)}`}
+                              {p.timerTimeHHMM ? ` · ⏰ ${p.timerTimeHHMM}` : ""}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = (settings.scheduledPriorities || []).map((item) =>
+                                  item.id === p.id ? { ...item, enabled: !item.enabled } : item
+                                );
+                                onUpdateSettings({ scheduledPriorities: updated });
+                              }}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                                p.enabled
+                                  ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                  : "bg-zinc-200 dark:bg-zinc-700 text-zinc-500"
+                              }`}
+                            >
+                              {p.enabled ? "On" : "Off"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = (settings.scheduledPriorities || []).filter((item) => item.id !== p.id);
+                                onUpdateSettings({ scheduledPriorities: updated });
+                              }}
+                              className="p-1 text-zinc-400 hover:text-rose-500 transition-colors"
+                              aria-label="Delete priority"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Daily 6-Alarm Focus Schedule (Moved to Settings) */}
+              <WorkCheckinStrip
+                dateStr={selectedDate}
+                record={currentRecord}
+                onTestAlarm={(alarm) => {
+                  onTriggerAlarm?.(alarm);
+                  onClose();
+                }}
+              />
+
               {/* Notifications & Custom Scheduled Timers */}
               <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -752,7 +960,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       )}
                     </h3>
                     <p className="text-[11px] text-zinc-500">
-                      6 daily alarms (2 × 3m reset + 4 × 30s check-ins) + custom timers
+                      6 daily alarms + custom timers • {isSleeping ? "🌙 Sleeping — all alarms auto-muted" : "Auto-muted while sleeping"}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 flex-shrink-0">

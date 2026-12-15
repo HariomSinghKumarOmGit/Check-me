@@ -599,6 +599,47 @@ export function playAppleHapticChime() {
   }
 }
 
+export function playReorderTick(kind: "swap" | "drop" = "swap") {
+  if (typeof window === "undefined") return;
+  try {
+    if ("vibrate" in navigator) {
+      navigator.vibrate(kind === "drop" ? 14 : 8);
+    }
+
+    const AudioContext =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof window.AudioContext }).webkitAudioContext;
+    if (!AudioContext) return;
+    const ctx = new AudioContext();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = "sine";
+    if (kind === "swap") {
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.exponentialRampToValueAtTime(440, now + 0.025);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.035);
+    } else {
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.045);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.06);
+    }
+  } catch {
+    // Ignore audio permission or autoplay restriction
+  }
+}
+
 /**
  * Starts a continuous buzzing alarm + vibration loop for `durationSeconds`
  * (e.g. 180s for Reset-to-Work timers, 30s for Working-or-Not check-ins).

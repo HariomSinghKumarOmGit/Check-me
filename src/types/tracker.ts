@@ -107,9 +107,13 @@ export interface DailyTrackingRecord {
 
   // Dismissed top exam reminder for this specific date
   dismissedExamReminder?: boolean;
+  dismissedEveningNudge?: boolean;
 
   // Additional custom milestones
   customMilestones?: CustomMilestoneItem[];
+
+  // Custom display order of active checklist items (e.g. "ml", "rust", "water", "custom:<id>")
+  taskOrder?: string[];
 
   updatedAt?: string;
 }
@@ -126,6 +130,17 @@ export interface CustomScheduledTimer {
   lastTriggeredDate?: string; // YYYY-MM-DD
 }
 
+export interface ScheduledPriority {
+  id: string;
+  title: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string;   // YYYY-MM-DD
+  enabled: boolean;
+  timerTimeHHMM?: string;
+  timerMode?: CustomTimerMode;
+  lastTriggeredDate?: string;
+}
+
 export interface AppSettings {
   theme: "system" | "light" | "dark";
   appName?: string;
@@ -137,6 +152,8 @@ export interface AppSettings {
   incomeGoal: string; // "₹2L" (only in Settings)
   syncPasscode: string;
   customTimers?: CustomScheduledTimer[];
+  scheduledPriorities?: ScheduledPriority[];
+  defaultTaskOrder?: string[];
   weights: {
     ml: number;        // 30
     rust: number;      // 10

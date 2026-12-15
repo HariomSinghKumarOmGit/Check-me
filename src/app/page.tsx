@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { StudyState, DailyTrackingRecord, AppSettings, AlarmSlotId, WorkCheckinStatus } from "@/types/tracker";
+import { StudyState, DailyTrackingRecord, AppSettings, AlarmSlotId, WorkCheckinStatus, CustomMilestoneItem } from "@/types/tracker";
 import {
   getTodayDateString,
   createDefaultRecord,
@@ -16,7 +16,6 @@ import { BottomBar } from "@/components/BottomBar";
 import { ExamCalendarModal } from "@/components/ExamCalendarModal";
 import { SleepTrackerModal } from "@/components/SleepTrackerModal";
 import { AlarmOverlayModal } from "@/components/AlarmOverlayModal";
-import { WorkCheckinStrip } from "@/components/WorkCheckinStrip";
 import { calculateDayHalves, calculateSixDailyAlarms, clearSleepFromRecord, DailyAlarmSlot } from "@/lib/sleepSchedule";
 import { registerPushSubscription } from "@/lib/notifications";
 import { useStudySync } from "@/hooks/useStudySync";
@@ -48,6 +47,17 @@ export default function Home() {
 
   const handleDismissReset = useCallback(() => {
     setActiveAlarm(null);
+  }, []);
+
+  const snoozeTimeoutRef = useRef<number | null>(null);
+  const handleSnoozeAlarm = useCallback((alarm: DailyAlarmSlot) => {
+    setActiveAlarm(null);
+    if (snoozeTimeoutRef.current) {
+      window.clearTimeout(snoozeTimeoutRef.current);
+    }
+    snoozeTimeoutRef.current = window.setTimeout(() => {
+      setActiveAlarm(alarm);
+    }, 5 * 60 * 1000);
   }, []);
 
   const handleAnswerCheckin = useCallback(
@@ -145,6 +155,54 @@ export default function Home() {
       persistState(nextState, true);
     },
     [state, persistState]
+  );
+
+  const handleMoveCustomTaskToToday = useCallback(
+    (taskId: string) => {
+      if (!state) return;
+      const today = getTodayDateString();
+      if (selectedDate >= today) return;
+
+      const sourceRec = state.dailyRecords[selectedDate];
+      if (!sourceRec) return;
+      const taskToMove = (sourceRec.customMilestones || []).find((m) => m.id === taskId);
+      if (!taskToMove) return;
+
+      const updatedSource: DailyTrackingRecord = {
+        ...sourceRec,
+        customMilestones: (sourceRec.customMilestones || []).filter((m) => m.id !== taskId),
+        ...(sourceRec.taskOrder
+          ? { taskOrder: sourceRec.taskOrder.filter((k) => k !== `custom:${taskId}`) }
+          : {}),
+        updatedAt: new Date().toISOString()
+      };
+
+      const todayRec = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
+      const movedItem: CustomMilestoneItem = {
+        ...taskToMove,
+        completed: false
+      };
+      const updatedToday: DailyTrackingRecord = {
+        ...todayRec,
+        customMilestones: [...(todayRec.customMilestones || []), movedItem],
+        ...(todayRec.taskOrder
+          ? { taskOrder: [...todayRec.taskOrder, `custom:${movedItem.id}`] }
+          : {}),
+        updatedAt: new Date().toISOString()
+      };
+
+      const nextState: StudyState = {
+        ...state,
+        dailyRecords: {
+          ...state.dailyRecords,
+          [selectedDate]: updatedSource,
+          [today]: updatedToday
+        }
+      };
+
+      persistState(nextState, true);
+    },
+    [state, selectedDate, persistState]
   );
 
   // 3. Sleep & Night Schedule handlers
@@ -376,6 +434,12 @@ export default function Home() {
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenSleepTracker={() => setIsSleepModalOpen(true)}
         isSleeping={Boolean(state.activeSleep?.isSleeping)}
+        record={currentRecord}
+        activeSleep={state.activeSleep}
+        onStartSleep={handleStartSleep}
+        onStopSleepAndStartDay={handleStopSleepAndStartDay}
+        onCancelActiveSleep={handleCancelActiveSleep}
+        onDeleteSleepRecord={handleDeleteSleepRecord}
         onResetAllData={handleResetAllToZero}
         onOpenDatesheet={() => setIsDatesheetOpen(true)}
       />
@@ -423,12 +487,6 @@ export default function Home() {
 
       {/* 5. Main Content Area: Clean & Minimal */}
       <main className="flex-1 w-full max-w-xl mx-auto px-4 py-4 sm:py-5 space-y-4">
-        <WorkCheckinStrip
-          dateStr={selectedDate}
-          record={currentRecord}
-          onTestAlarm={setActiveAlarm}
-        />
-
         {/* Swipe animation wrapper */}
         <div
           className={`transition-all duration-200 transform ${
@@ -443,6 +501,10 @@ export default function Home() {
           <MilestonesCard
             record={currentRecord}
             onUpdateRecord={handleUpdateRecord}
+            defaultTaskOrder={state.settings.defaultTaskOrder}
+            onUpdateDefaultTaskOrder={(order) => handleUpdateSettings({ defaultTaskOrder: order })}
+            onMoveCustomTaskToToday={handleMoveCustomTaskToToday}
+            scheduledPriorities={state.settings.scheduledPriorities}
             examDate={state.settings.examDate}
             examReminderTitle={state.settings.examReminderTitle || "Prepare for DSA midterm"}
             isSaving={isSyncing}
@@ -475,6 +537,7 @@ export default function Home() {
         alarm={activeAlarm}
         onDismissReset={handleDismissReset}
         onAnswerCheckin={handleAnswerCheckin}
+        onSnooze={handleSnoozeAlarm}
       />
     </div>
   );

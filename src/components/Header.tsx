@@ -69,8 +69,8 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenSleepTracker}
-              title="Night Schedule & Sleep Tracker (4-Hour Alerts)"
-              aria-label="Night Schedule & Sleep Tracker"
+              title="Sleep & Awake Calculator"
+              aria-label="Sleep & Awake Calculator"
               className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/50 dark:border-indigo-900/40 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/60 transition-all duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] shadow-sm"
             >
               <Moon className="w-4 h-4 stroke-[2]" />

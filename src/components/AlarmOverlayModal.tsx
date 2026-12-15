@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { AlarmClock, BellRing, CheckCircle2, XCircle, Volume2 } from "lucide-react";
+import { AlarmClock, BellRing, CheckCircle2, XCircle, Volume2, Clock } from "lucide-react";
 import { DailyAlarmSlot } from "@/lib/sleepSchedule";
 import { AlarmSlotId, WorkCheckinStatus } from "@/types/tracker";
 import { startContinuousAlarm } from "@/lib/notifications";
@@ -10,6 +10,7 @@ interface AlarmOverlayModalProps {
   alarm: DailyAlarmSlot | null;
   onDismissReset: (slotId: AlarmSlotId) => void;
   onAnswerCheckin: (slotId: AlarmSlotId, status: WorkCheckinStatus) => void;
+  onSnooze?: (alarm: DailyAlarmSlot) => void;
 }
 
 function formatMMSS(totalSeconds: number): string {
@@ -22,7 +23,8 @@ function formatMMSS(totalSeconds: number): string {
 export const AlarmOverlayModal: React.FC<AlarmOverlayModalProps> = ({
   alarm,
   onDismissReset,
-  onAnswerCheckin
+  onAnswerCheckin,
+  onSnooze
 }) => {
   const [remaining, setRemaining] = useState<number>(alarm?.durationSeconds || 0);
   const stopRef = useRef<(() => void) | null>(null);
@@ -78,6 +80,13 @@ export const AlarmOverlayModal: React.FC<AlarmOverlayModalProps> = ({
     handledRef.current = true;
     stopRef.current?.();
     onAnswerCheckin(alarm.id, status);
+  };
+
+  const handleSnooze = () => {
+    if (handledRef.current || !onSnooze) return;
+    handledRef.current = true;
+    stopRef.current?.();
+    onSnooze(alarm);
   };
 
   const isReset = alarm.type === "reset";
@@ -157,31 +166,55 @@ export const AlarmOverlayModal: React.FC<AlarmOverlayModalProps> = ({
 
           {/* Actions */}
           {isReset ? (
-            <button
-              type="button"
-              onClick={handleDismiss}
-              className="w-full py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-semibold text-sm shadow-lg shadow-blue-600/25 transition-all"
-            >
-              Dismiss &amp; Start Working
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleDismiss}
+                className="w-full py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-semibold text-sm shadow-lg shadow-blue-600/25 transition-all"
+              >
+                Dismiss &amp; Start Working
+              </button>
+              {onSnooze && (
+                <button
+                  type="button"
+                  onClick={handleSnooze}
+                  className="w-full py-2 px-4 rounded-xl text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Snooze 5 min</span>
+                </button>
+              )}
+            </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => handleAnswer("working")}
-                className="py-3 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20 transition-all"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Yes, Working</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleAnswer("not_working")}
-                className="py-3 px-3 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/20 transition-all"
-              >
-                <XCircle className="w-4 h-4" />
-                <span>Not Working</span>
-              </button>
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleAnswer("working")}
+                  className="py-3 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20 transition-all"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Yes, Working</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAnswer("not_working")}
+                  className="py-3 px-3 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/20 transition-all"
+                >
+                  <XCircle className="w-4 h-4" />
+                  <span>Not Working</span>
+                </button>
+              </div>
+              {onSnooze && (
+                <button
+                  type="button"
+                  onClick={handleSnooze}
+                  className="w-full py-2 px-4 rounded-xl text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Snooze 5 min</span>
+                </button>
+              )}
             </div>
           )}
         </div>

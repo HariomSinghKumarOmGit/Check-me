@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { StudyState, DailyTrackingRecord, CustomScheduledTimer } from "@/types/tracker";
+import { StudyState, DailyTrackingRecord, CustomScheduledTimer, ScheduledPriority } from "@/types/tracker";
 import { createDefaultRecord, getTodayDateString } from "@/lib/storage";
 import { calculateSixDailyAlarms, DailyAlarmSlot, formatTimeAMPM } from "@/lib/sleepSchedule";
 import { playAppleHapticChime, showBrowserNotification } from "@/lib/notifications";
@@ -76,8 +76,6 @@ export function useReminderPolling(
 
       // Check user's custom scheduled timers from Settings
       const customTimers = currentState.settings?.customTimers || [];
-      if (customTimers.length === 0) return;
-
       const now = new Date();
       const nowMs = now.getTime();
       const CUSTOM_DUE_WINDOW_MS = 15 * 60 * 1000;
@@ -104,16 +102,100 @@ export function useReminderPolling(
         }
       }
 
-      if (!matchedTimer || !matchedDate) return;
+      if (matchedTimer && matchedDate) {
+        const updatedTimers = customTimers.map((t) =>
+          t.id === matchedTimer!.id
+            ? {
+                ...t,
+                lastTriggeredDate: today,
+                enabled: t.repeatDaily ? t.enabled : false
+              }
+            : t
+        );
 
-      const updatedTimers = customTimers.map((t) =>
-        t.id === matchedTimer!.id
-          ? {
-              ...t,
-              lastTriggeredDate: today,
-              enabled: t.repeatDaily ? t.enabled : false
+        persistState(
+          {
+            ...currentState,
+            settings: {
+              ...currentState.settings,
+              customTimers: updatedTimers
             }
-          : t
+          },
+          true
+        );
+
+        const timeFormatted = formatTimeAMPM(matchedDate);
+        const title =
+          matchedTimer.mode === "buzz_3m"
+            ? `⏰ ${matchedTimer.label}`
+            : matchedTimer.mode === "buzz_30s"
+            ? `⚡ ${matchedTimer.label}`
+            : `🔔 ${matchedTimer.label}`;
+        const body =
+          matchedTimer.mode === "simple"
+            ? `Scheduled reminder for ${timeFormatted}.`
+            : `Scheduled timer (${timeFormatted}) — ${
+                matchedTimer.mode === "buzz_3m" ? "3-min reset alarm" : "30-sec check-in"
+              }.`;
+
+        showBrowserNotification(title, {
+          body,
+          tag: `custom-timer-${matchedTimer.id}-${today}`,
+          requireInteraction: matchedTimer.mode !== "simple"
+        });
+
+        if (matchedTimer.mode === "simple") {
+          playAppleHapticChime();
+        } else {
+          const customSlot: DailyAlarmSlot = {
+            id: "half1-check1",
+            type: matchedTimer.mode === "buzz_3m" ? "reset" : "checkin",
+            half: 1,
+            label: matchedTimer.label,
+            shortLabel: matchedTimer.label.slice(0, 10),
+            title,
+            body,
+            scheduledAt: matchedDate,
+            scheduledIso: matchedDate.toISOString(),
+            scheduledTimeStr: timeFormatted,
+            durationSeconds: matchedTimer.mode === "buzz_3m" ? 180 : 30,
+            isDue: true,
+            isPast: true
+          };
+          onTriggerAlarmRef.current?.(customSlot);
+        }
+        return;
+      }
+
+      // Check Scheduled Priorities that have an optional timer attached
+      const priorities = currentState.settings?.scheduledPriorities || [];
+      let matchedPriority: ScheduledPriority | null = null;
+      let matchedPriorityDate: Date | null = null;
+
+      for (const p of priorities) {
+        if (!p.enabled) continue;
+        if (today < p.startDate || today > p.endDate) continue;
+        if (p.lastTriggeredDate === today) continue;
+        if (!p.timerTimeHHMM || !p.timerTimeHHMM.includes(":")) continue;
+
+        const [hh, mm] = p.timerTimeHHMM.split(":").map((n) => parseInt(n, 10));
+        if (isNaN(hh) || isNaN(mm)) continue;
+
+        const scheduled = new Date(
+          `${today}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`
+        );
+        const diff = nowMs - scheduled.getTime();
+        if (diff >= 0 && diff <= CUSTOM_DUE_WINDOW_MS) {
+          matchedPriority = p;
+          matchedPriorityDate = scheduled;
+          break;
+        }
+      }
+
+      if (!matchedPriority || !matchedPriorityDate) return;
+
+      const updatedPriorities = priorities.map((p) =>
+        p.id === matchedPriority!.id ? { ...p, lastTriggeredDate: today } : p
       );
 
       persistState(
@@ -121,51 +203,41 @@ export function useReminderPolling(
           ...currentState,
           settings: {
             ...currentState.settings,
-            customTimers: updatedTimers
+            scheduledPriorities: updatedPriorities
           }
         },
         true
       );
 
-      const timeFormatted = formatTimeAMPM(matchedDate);
-      const title =
-        matchedTimer.mode === "buzz_3m"
-          ? `⏰ ${matchedTimer.label}`
-          : matchedTimer.mode === "buzz_30s"
-          ? `⚡ ${matchedTimer.label}`
-          : `🔔 ${matchedTimer.label}`;
-      const body =
-        matchedTimer.mode === "simple"
-          ? `Scheduled reminder for ${timeFormatted}.`
-          : `Scheduled timer (${timeFormatted}) — ${
-              matchedTimer.mode === "buzz_3m" ? "3-min reset alarm" : "30-sec check-in"
-            }.`;
+      const pTimeFormatted = formatTimeAMPM(matchedPriorityDate);
+      const pMode = matchedPriority.timerMode || "buzz_30s";
+      const pTitle = `★ Priority: ${matchedPriority.title}`;
+      const pBody = `Scheduled for ${pTimeFormatted} (${matchedPriority.startDate} → ${matchedPriority.endDate})`;
 
-      showBrowserNotification(title, {
-        body,
-        tag: `custom-timer-${matchedTimer.id}-${today}`,
-        requireInteraction: matchedTimer.mode !== "simple"
+      showBrowserNotification(pTitle, {
+        body: pBody,
+        tag: `priority-timer-${matchedPriority.id}-${today}`,
+        requireInteraction: pMode !== "simple"
       });
 
-      if (matchedTimer.mode === "simple") {
+      if (pMode === "simple") {
         playAppleHapticChime();
       } else {
-        const customSlot: DailyAlarmSlot = {
+        onTriggerAlarmRef.current?.({
           id: "half1-check1",
-          type: matchedTimer.mode === "buzz_3m" ? "reset" : "checkin",
+          type: pMode === "buzz_3m" ? "reset" : "checkin",
           half: 1,
-          label: matchedTimer.label,
-          shortLabel: matchedTimer.label.slice(0, 10),
-          title,
-          body,
-          scheduledAt: matchedDate,
-          scheduledIso: matchedDate.toISOString(),
-          scheduledTimeStr: timeFormatted,
-          durationSeconds: matchedTimer.mode === "buzz_3m" ? 180 : 30,
+          label: matchedPriority.title,
+          shortLabel: matchedPriority.title.slice(0, 10),
+          title: pTitle,
+          body: pBody,
+          scheduledAt: matchedPriorityDate,
+          scheduledIso: matchedPriorityDate.toISOString(),
+          scheduledTimeStr: pTimeFormatted,
+          durationSeconds: pMode === "buzz_3m" ? 180 : 30,
           isDue: true,
           isPast: true
-        };
-        onTriggerAlarmRef.current?.(customSlot);
+        });
       }
     };
 

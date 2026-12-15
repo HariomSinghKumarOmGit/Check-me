@@ -115,6 +115,7 @@ export function createInitialState(): StudyState {
       incomeGoal: "₹2L",
       syncPasscode: "TRACKER-2026",
       customTimers: [],
+      scheduledPriorities: [],
       weights: {
         ml: 30,
         rust: 10,

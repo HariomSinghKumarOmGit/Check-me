@@ -223,7 +223,7 @@ export const SleepTrackerModal: React.FC<SleepTrackerModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-bold tracking-tight text-white">
-                  Night Schedule &amp; Sleep Tracker
+                  Sleep &amp; Awake Calculator
                 </h2>
                 {/* Night System Count Badge */}
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-semibold border border-indigo-500/30">
