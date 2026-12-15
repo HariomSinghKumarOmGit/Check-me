@@ -222,11 +222,13 @@ export function saveStateLocally(state: StudyState): void {
 
 export async function syncStateToBackend(
   state: StudyState,
-  passcode: string
+  passcode: string,
+  keepalive = false
 ): Promise<{ success: boolean; updatedAt?: string; error?: string }> {
   try {
     const res = await fetch("/api/sync", {
       method: "POST",
+      keepalive,
       headers: {
         "Content-Type": "application/json",
         "x-sync-passcode": passcode || state.settings.syncPasscode
@@ -249,6 +251,7 @@ export async function fetchStateFromBackend(
 ): Promise<{ success: boolean; state?: StudyState; updatedAt?: string; error?: string }> {
   try {
     const res = await fetch("/api/sync", {
+      cache: "no-store",
       headers: {
         "x-sync-passcode": passcode
       }

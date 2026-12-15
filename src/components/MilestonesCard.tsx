@@ -842,31 +842,7 @@ export const MilestonesCard: React.FC<MilestonesCardProps> = ({
         );
       })()}
 
-      {/* Today's Checklist (Only active items for this date, drag-and-drop reorderable) */}
-      {orderedTaskIds.length > 1 && (
-        <div className="flex items-center justify-end gap-1.5 -mt-2">
-          <button
-            type="button"
-            onClick={handleSortUncheckedFirst}
-            title="Move unchecked todos to the top"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors"
-          >
-            <ArrowUpDown className="w-3 h-3" />
-            <span>Unchecked first</span>
-          </button>
-          {hasCustomOrder && (
-            <button
-              type="button"
-              onClick={handleResetOrder}
-              title="Reset todo order to default"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Reset</span>
-            </button>
-          )}
-        </div>
-      )}
+      {/* Today's Checklist (Only active items for this date, drag-and-drop reorderable; unchecked first by default) */}
       <div className={`space-y-2.5 ${draggingId ? "select-none" : ""}`}>
         {(() => {
           const taskElements: Record<string, React.ReactNode> = {};
