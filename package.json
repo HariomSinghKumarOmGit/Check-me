@@ -6,9 +6,18 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "app:build": "node scripts/build-capacitor.mjs",
+    "app:sync": "npx cap sync",
+    "app:android": "node scripts/build-capacitor.mjs && npx cap sync android && npx cap open android",
+    "app:ios": "node scripts/build-capacitor.mjs && npx cap sync ios && npx cap open ios"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/push-notifications": "^9.0.2",
     "@vercel/blob": "^2.9.0",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
@@ -21,6 +30,7 @@
     "web-push": "^4.0.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^22.10.2",
     "@types/qrcode": "^1.5.5",

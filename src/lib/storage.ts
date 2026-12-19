@@ -220,13 +220,37 @@ export function saveStateLocally(state: StudyState): void {
   }
 }
 
+import { getApiUrl } from "./apiBase";
+import {
+  isSupabaseConfigured,
+  saveStateToSupabase,
+  fetchStateFromSupabase
+} from "./supabaseClient";
+import { Capacitor } from "@capacitor/core";
+
 export async function syncStateToBackend(
   state: StudyState,
   passcode: string,
   keepalive = false
 ): Promise<{ success: boolean; updatedAt?: string; error?: string }> {
   try {
-    const res = await fetch("/api/sync", {
+    // In native app mode with Supabase configured, sync directly to Supabase
+    if (
+      typeof window !== "undefined" &&
+      Capacitor.isNativePlatform() &&
+      isSupabaseConfigured()
+    ) {
+      const ok = await saveStateToSupabase(
+        state,
+        passcode || state.settings.syncPasscode
+      );
+      if (ok) {
+        return { success: true, updatedAt: new Date().toISOString() };
+      }
+      return { success: false, error: "Supabase sync failed" };
+    }
+
+    const res = await fetch(getApiUrl("/api/sync"), {
       method: "POST",
       keepalive,
       headers: {
@@ -250,7 +274,19 @@ export async function fetchStateFromBackend(
   passcode: string
 ): Promise<{ success: boolean; state?: StudyState; updatedAt?: string; error?: string }> {
   try {
-    const res = await fetch("/api/sync", {
+    if (
+      typeof window !== "undefined" &&
+      Capacitor.isNativePlatform() &&
+      isSupabaseConfigured()
+    ) {
+      const doc = await fetchStateFromSupabase();
+      if (doc) {
+        return { success: true, state: doc.state, updatedAt: doc.updatedAt };
+      }
+      return { success: false, error: "No state in Supabase yet" };
+    }
+
+    const res = await fetch(getApiUrl("/api/sync"), {
       cache: "no-store",
       headers: {
         "x-sync-passcode": passcode

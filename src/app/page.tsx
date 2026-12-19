@@ -20,6 +20,7 @@ import { calculateDayHalves, calculateSixDailyAlarms, clearSleepFromRecord, Dail
 import { registerPushSubscription } from "@/lib/notifications";
 import { useStudySync } from "@/hooks/useStudySync";
 import { useReminderPolling } from "@/hooks/useReminderPolling";
+import { useNativeAlarms } from "@/hooks/useNativeAlarms";
 
 export default function Home() {
   const {
@@ -44,6 +45,7 @@ export default function Home() {
   const touchStartY = useRef<number | null>(null);
 
   useReminderPolling(state, persistState, setActiveAlarm);
+  useNativeAlarms(state, setActiveAlarm);
 
   const handleDismissReset = useCallback(() => {
     setActiveAlarm(null);

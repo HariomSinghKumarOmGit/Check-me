@@ -1,0 +1,47 @@
+name: Supabase + Firebase Cron Notifications
+
+on:
+  schedule:
+    # Exact IST checkpoints:
+    # 7:00 AM IST (01:30 UTC)
+    - cron: '30 1 * * *'
+    # 12:30 PM IST (07:00 UTC)
+    - cron: '0 7 * * *'
+    # 5:30 PM IST (12:00 UTC)
+    - cron: '0 12 * * *'
+    # 9:00 PM IST (15:30 UTC)
+    - cron: '30 15 * * *'
+    # Check custom timers & sleep-based reminders every 15 minutes
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: 'Slot to send (auto, 7am, 1230pm, 530pm, 9pm, or test)'
+        required: false
+        default: 'test'
+      force:
+        description: 'Force send even if sleeping or outside window'
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  send-fcm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Send FCM Notifications from Supabase Data
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          SLOT: ${{ inputs.slot || 'auto' }}
+          FORCE: ${{ inputs.force || 'false' }}
+        run: node scripts/send-fcm-from-supabase.mjs

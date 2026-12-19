@@ -1,4 +1,5 @@
 // Mobile & Desktop Push Notification and Audio/Haptic Chime Engine
+import { getApiUrl } from "./apiBase";
 
 const FALLBACK_VAPID_PUBLIC = "BP3t5ZGFmKN4n4GyOAsKQ5rv2lBTUJ3_WxrXzIwDoJoaTYtoBacuRiS2k0uhunC5wW-CV6BV3XNseVH3GLOEnjQ";
 const VAPID_CACHE_KEY = "check_me_vapid_public_key";
@@ -21,7 +22,7 @@ export function syncPasscodeToServiceWorker(passcode: string): void {
 export async function prefetchServerVapidKey(): Promise<string> {
   if (typeof window === "undefined") return FALLBACK_VAPID_PUBLIC;
   try {
-    const res = await fetch("/api/push/subscribe", { cache: "no-store" });
+    const res = await fetch(getApiUrl("/api/push/subscribe"), { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       if (data?.publicKey) {
@@ -389,7 +390,7 @@ export async function registerPushSubscription(
     };
 
     // Send subscription to server
-    const saveRes = await fetch("/api/push/subscribe", {
+    const saveRes = await fetch(getApiUrl("/api/push/subscribe"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -455,7 +456,7 @@ export async function triggerComprehensiveTestPush(
       };
     }
 
-    const res = await fetch("/api/push/test", {
+    const res = await fetch(getApiUrl("/api/push/test"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ subscription: subPayload })
@@ -537,7 +538,7 @@ export async function triggerMandatorySlotTestPush(
       };
     }
 
-    const res = await fetch("/api/push/test", {
+    const res = await fetch(getApiUrl("/api/push/test"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ slot, subscription: subPayload })

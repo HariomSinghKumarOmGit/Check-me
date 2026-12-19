@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Check me</string>
+    <string name="title_activity_main">Check me</string>
+    <string name="package_name">com.checkme.tracker</string>
+    <string name="custom_url_scheme">com.checkme.tracker</string>
+</resources>

@@ -11,10 +11,64 @@ const TMP_STORE_FILE = path.join("/tmp", "sync-store.json");
 let memoryDoc: { state: StudyState; updatedAt: string } | null = null;
 
 // Environment credentials
+const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/+$/, "");
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const GITHUB_REPO = process.env.GITHUB_REPO; // e.g. "owner/study-tracker-sync"
 const GITHUB_FILE_PATH = process.env.GITHUB_FILE_PATH || "study-data.json";
 const BLOB_READ_WRITE_TOKEN = process.env.BLOB_READ_WRITE_TOKEN;
+
+// 0. Supabase Storage Helper (highest priority when configured)
+async function readFromSupabase(): Promise<{ state: StudyState; updatedAt: string } | null> {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return null;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/tracker_state?id=eq.primary&select=state,updated_at&limit=1`,
+      {
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`
+        },
+        cache: "no-store"
+      }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ state?: StudyState; updated_at?: string }>;
+    if (!rows?.length || !rows[0]?.state) return null;
+    return {
+      state: rows[0].state,
+      updatedAt: rows[0].updated_at || new Date().toISOString()
+    };
+  } catch (err) {
+    console.error("Error reading from Supabase:", err);
+    return null;
+  }
+}
+
+async function writeToSupabase(state: StudyState, updatedAt: string): Promise<boolean> {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/tracker_state`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal"
+      },
+      body: JSON.stringify({
+        id: "primary",
+        passcode: state.settings?.syncPasscode || process.env.SYNC_PASSCODE || "TRACKER-2026",
+        state,
+        updated_at: updatedAt
+      })
+    });
+    return res.ok;
+  } catch (err) {
+    console.error("Error writing to Supabase:", err);
+    return false;
+  }
+}
 
 // 1. GitHub Repo File Storage Helper
 async function readFromGitHub(): Promise<{ state: StudyState; updatedAt: string; sha?: string } | null> {
@@ -171,6 +225,11 @@ function writeToLocal(state: StudyState, updatedAt: string) {
 
 // Master read function
 export async function getStoredDocument(): Promise<{ state: StudyState; updatedAt: string } | null> {
+  if (SUPABASE_URL && SUPABASE_KEY) {
+    const supa = await readFromSupabase();
+    if (supa) return supa;
+  }
+
   if (GITHUB_TOKEN && GITHUB_REPO) {
     const gh = await readFromGitHub();
     if (gh) return { state: gh.state, updatedAt: gh.updatedAt };
@@ -187,6 +246,10 @@ export async function getStoredDocument(): Promise<{ state: StudyState; updatedA
 // Master write function
 export async function saveStoredDocument(state: StudyState, updatedAt: string): Promise<boolean> {
   memoryDoc = { state, updatedAt };
+
+  if (SUPABASE_URL && SUPABASE_KEY) {
+    await writeToSupabase(state, updatedAt);
+  }
 
   if (GITHUB_TOKEN && GITHUB_REPO) {
     await writeToGitHub(state, updatedAt);
