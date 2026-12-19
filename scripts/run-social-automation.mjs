@@ -1,0 +1,469 @@
+/**
+ * Cloud Social Automation Worker (zero external dependencies, Node 22+).
+ *
+ * Runs via GitHub Actions cron:
+ *   1. Reads `tracker_state` from Supabase.
+ *   2. Watches your YouTube channel RSS feed for new Live/VOD sessions.
+ *   3. Builds deterministic daily posts (or always-on evergreen fallback) from
+ *      1st half log, 2nd half log, score/streak, and stream duration.
+ *   4. Optionally polishes captions via Gemini free API (hybrid mode).
+ *   5. Publishes to X (Twitter API v2) and LinkedIn Posts API when secrets exist.
+ *   6. On ANY error: logs to Supabase `automation_alerts` + `automation_posts`
+ *      AND dispatches an immediate FCM push notification to your phone.
+ */
+
+import crypto from "node:crypto";
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const FIREBASE_SA_RAW = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const X_ACCESS_TOKEN = process.env.X_USER_ACCESS_TOKEN || "";
+const LINKEDIN_ACCESS_TOKEN = process.env.LINKEDIN_ACCESS_TOKEN || "";
+const LINKEDIN_AUTHOR_URN = process.env.LINKEDIN_AUTHOR_URN || ""; // e.g. urn:li:person:XXXX
+const YOUTUBE_CHANNEL_ID_ENV = process.env.YOUTUBE_CHANNEL_ID || "UCHdJYclIMwOqThhvJrwD7FQ";
+const MODE = (process.env.AUTOMATION_MODE || "full").toLowerCase(); // full | streams | dry_run
+
+const EVERGREEN_POSTS = [
+  "Quiet day on the log, loud on execution. Staying locked into deep work, ML, Rust, and showing up live.\n\nConsistency beats intensity every single week.",
+  "Building in public means posting the blueprint even on reset days.\n\nCurrent stack: daily two-half tracking + live coding streams + automated recap cards.",
+  "Systems > mood. Tracking 1st half output, 2nd half focus, and live stream hours automatically keeps me honest.",
+];
+
+function getISTNow() {
+  const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  const yyyy = ist.getUTCFullYear();
+  const mm = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(ist.getUTCDate()).padStart(2, "0");
+  return { dateStr: `${yyyy}-${mm}-${dd}`, iso: new Date().toISOString() };
+}
+
+function base64Url(input) {
+  return Buffer.from(input)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+async function supabaseGet(path) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+    },
+  });
+  if (!res.ok) {
+    throw new Error(`Supabase GET ${path} (${res.status}): ${await res.text()}`);
+  }
+  return res.json();
+}
+
+async function supabaseUpsert(table, payload) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    console.warn(`Supabase upsert ${table} failed (${res.status}): ${await res.text()}`);
+  }
+}
+
+async function getFirebaseAccessToken(sa) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = base64Url(
+    JSON.stringify({
+      iss: sa.client_email,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: now,
+      exp: now + 3600,
+    })
+  );
+  const signer = crypto.createSign("RSA-SHA256");
+  signer.update(`${header}.${claim}`);
+  signer.end();
+  const jwt = `${header}.${claim}.${base64Url(signer.sign(sa.private_key))}`;
+
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: jwt,
+    }),
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.access_token || null;
+}
+
+async function sendErrorPush(title, body, platform) {
+  if (!FIREBASE_SA_RAW) return;
+  try {
+    const sa = JSON.parse(FIREBASE_SA_RAW);
+    const tokenRows = await supabaseGet("fcm_tokens?select=token");
+    const tokens = (tokenRows || []).map((r) => r.token).filter(Boolean);
+    if (tokens.length === 0) return;
+
+    const accessToken = await getFirebaseAccessToken(sa);
+    if (!accessToken) return;
+
+    for (const token of tokens) {
+      await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message: {
+            token,
+            notification: { title, body },
+            android: {
+              priority: "high",
+              notification: { channel_id: "check_me_alarms", sound: "default" },
+            },
+            data: { source: "automation_error", platform: String(platform) },
+          },
+        }),
+      });
+    }
+  } catch (err) {
+    console.warn("Failed to send FCM error push:", err.message);
+  }
+}
+
+async function fetchLatestYouTubeVideos(channelId) {
+  if (!channelId) return [];
+  const url = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`YouTube RSS fetch failed (${res.status})`);
+  const xml = await res.text();
+  const entries = [];
+  const entryRegex = /<entry>([\s\S]*?)<\/entry>/g;
+  let match;
+  while ((match = entryRegex.exec(xml)) !== null && entries.length < 5) {
+    const block = match[1];
+    const videoId = (block.match(/<yt:videoId>([^<]+)<\/yt:videoId>/) || [])[1];
+    const title = (block.match(/<title>([^<]+)<\/title>/) || [])[1];
+    const published = (block.match(/<published>([^<]+)<\/published>/) || [])[1];
+    if (videoId && title) {
+      entries.push({
+        videoId,
+        title: title.replace(/&amp;/g, "&").replace(/&quot;/g, '"'),
+        url: `https://www.youtube.com/watch?v=${videoId}`,
+        publishedAt: published || new Date().toISOString(),
+      });
+    }
+  }
+  return entries;
+}
+
+function buildDeterministicPost(rec, dateStr, alwaysOn) {
+  const firstHalf = (rec.firstHalfLog || rec.syllabusNotes || "").trim();
+  const secondHalf = (rec.secondHalfLog || rec.sittingNotes || "").trim();
+  const streamMins = rec.streamMinutes || 0;
+  const hasLog = Boolean(firstHalf || secondHalf || streamMins > 0 || rec.mlCompleted || rec.rustCompleted);
+
+  if (!hasLog && alwaysOn) {
+    const idx = Math.floor(Date.now() / 86400000) % EVERGREEN_POSTS.length;
+    return { text: EVERGREEN_POSTS[idx], isEvergreen: true };
+  }
+
+  const lines = [
+    `Daily Build Log — ${dateStr}`,
+    "",
+    firstHalf ? `1st half: ${firstHalf}` : "",
+    secondHalf ? `2nd half: ${secondHalf}` : "",
+    streamMins > 0
+      ? `Stream: ${Math.floor(streamMins / 60)}h ${streamMins % 60}m${rec.streamSummary ? ` — ${rec.streamSummary}` : ""}`
+      : "",
+    "",
+    "#buildinpublic",
+  ].filter(Boolean);
+
+  return { text: lines.join("\n"), isEvergreen: false };
+}
+
+async function polishCaptionWithGemini(rawText) {
+  if (!GEMINI_API_KEY) return rawText;
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Tighten the hook and make this build-in-public post crisp, authentic, and under 270 chars without inventing facts or hashtags spam:\n\n${rawText}`,
+                },
+              ],
+            },
+          ],
+        }),
+      }
+    );
+    if (!res.ok) return rawText;
+    const data = await res.json();
+    const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    return out || rawText;
+  } catch {
+    return rawText;
+  }
+}
+
+async function publishToX(text) {
+  if (!X_ACCESS_TOKEN) return { skipped: true, reason: "X_USER_ACCESS_TOKEN not configured" };
+  const res = await fetch("https://api.twitter.com/2/tweets", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${X_ACCESS_TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ text: text.slice(0, 280) }),
+  });
+  const body = await res.text();
+  if (!res.ok) throw new Error(`X API (${res.status}): ${body.slice(0, 240)}`);
+  const data = JSON.parse(body);
+  return { id: data?.data?.id || null };
+}
+
+async function publishToLinkedIn(text) {
+  if (!LINKEDIN_ACCESS_TOKEN || !LINKEDIN_AUTHOR_URN) {
+    return { skipped: true, reason: "LINKEDIN_ACCESS_TOKEN or LINKEDIN_AUTHOR_URN not configured" };
+  }
+  const res = await fetch("https://api.linkedin.com/v2/ugcPosts", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${LINKEDIN_ACCESS_TOKEN}`,
+      "Content-Type": "application/json",
+      "X-Restli-Protocol-Version": "2.0.0",
+    },
+    body: JSON.stringify({
+      author: LINKEDIN_AUTHOR_URN,
+      lifecycleState: "PUBLISHED",
+      specificContent: {
+        "com.linkedin.ugc.ShareContent": {
+          shareCommentary: { text },
+          shareMediaCategory: "NONE",
+        },
+      },
+      visibility: {
+        "com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC",
+      },
+    }),
+  });
+  const body = await res.text();
+  if (!res.ok) throw new Error(`LinkedIn API (${res.status}): ${body.slice(0, 240)}`);
+  return { id: res.headers.get("x-restli-id") || null };
+}
+
+async function main() {
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
+    console.log("Skipping: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not set.");
+    return;
+  }
+
+  const { dateStr, iso } = getISTNow();
+  const rows = await supabaseGet("tracker_state?id=eq.primary&select=state,passcode&limit=1");
+  const state = rows?.[0]?.state || {};
+  const passcode = rows?.[0]?.passcode || "TRACKER-2026";
+  const automation = state.automation || { enabled: true, alwaysOnFallback: true, hybridGeminiCaptions: true, platforms: { x: true, linkedin: true, youtube: true }, posts: [], alerts: [], streams: [] };
+  const rec = state?.dailyRecords?.[dateStr] || {};
+
+  // 1. Watch YouTube Channel RSS for new live streams / VODs
+  const channelId = automation.youtubeChannelId || YOUTUBE_CHANNEL_ID_ENV;
+  if (automation.platforms?.youtube && channelId) {
+    try {
+      const videos = await fetchLatestYouTubeVideos(channelId);
+      const existingIds = new Set((automation.streams || []).map((s) => s.videoId).filter(Boolean));
+      for (const v of videos) {
+        if (existingIds.has(v.videoId)) continue;
+        const entry = {
+          id: `yt-${v.videoId}`,
+          videoId: v.videoId,
+          title: v.title,
+          url: v.url,
+          startedAt: v.publishedAt,
+          durationMinutes: 0,
+          speedFactor: automation.defaultClipSpeed || 12,
+          clipTargetSeconds: automation.defaultClipDurationSec || 45,
+          status: "detected",
+        };
+        automation.streams = [entry, ...(automation.streams || [])].slice(0, 30);
+        await supabaseUpsert("stream_sessions", {
+          id: entry.id,
+          video_id: entry.videoId,
+          title: entry.title,
+          url: entry.url,
+          started_at: entry.startedAt,
+          duration_minutes: entry.durationMinutes,
+          speed_factor: entry.speedFactor,
+          clip_target_seconds: entry.clipTargetSeconds,
+          status: entry.status,
+        });
+      }
+      console.log(`Checked YouTube RSS (${channelId}): ${videos.length} recent video(s).`);
+    } catch (err) {
+      console.warn("YouTube watcher error:", err.message);
+      const alert = {
+        id: `alert-yt-${Date.now()}`,
+        platform: "youtube",
+        title: "YouTube Watcher Error",
+        message: err.message,
+        createdAt: iso,
+        read: false,
+      };
+      automation.alerts = [alert, ...(automation.alerts || [])].slice(0, 40);
+      await supabaseUpsert("automation_alerts", {
+        id: alert.id,
+        platform: alert.platform,
+        title: alert.title,
+        message: alert.message,
+        read: false,
+        created_at: iso,
+      });
+      await sendErrorPush(alert.title, alert.message, "youtube");
+    }
+  }
+
+  if (MODE === "streams" || !automation.enabled) {
+    automation.lastRunAt = iso;
+    state.automation = automation;
+    await supabaseUpsert("tracker_state", { id: "primary", passcode, state, updated_at: iso });
+    console.log(`Done (mode=${MODE}, enabled=${automation.enabled}).`);
+    return;
+  }
+
+  // 2. Build daily post (deterministic + optional Gemini caption polish)
+  const built = buildDeterministicPost(rec, dateStr, automation.alwaysOnFallback !== false);
+  const finalText =
+    automation.hybridGeminiCaptions && GEMINI_API_KEY
+      ? await polishCaptionWithGemini(built.text)
+      : built.text;
+
+  // 3. Publish to enabled platforms
+  const targets = [
+    { platform: "x", enabled: Boolean(automation.platforms?.x), fn: publishToX },
+    { platform: "linkedin", enabled: Boolean(automation.platforms?.linkedin), fn: publishToLinkedIn },
+  ];
+
+  for (const target of targets) {
+    if (!target.enabled) continue;
+    const postId = `${dateStr}-${target.platform}-auto`;
+    if (MODE === "dry_run") {
+      console.log(`[DRY RUN] ${target.platform}:\n${finalText}`);
+      continue;
+    }
+
+    try {
+      const result = await target.fn(finalText);
+      const status = result?.skipped ? "scheduled" : "published";
+      const post = {
+        id: postId,
+        date: dateStr,
+        platform: target.platform,
+        preset: automation.activePreset || "builder_log",
+        content: finalText,
+        isEvergreen: built.isEvergreen,
+        status,
+        attempts: 1,
+        scheduledFor: iso,
+        publishedAt: status === "published" ? iso : undefined,
+        externalId: result?.id || undefined,
+      };
+      automation.posts = [
+        post,
+        ...(automation.posts || []).filter((p) => p.id !== postId),
+      ].slice(0, 60);
+      await supabaseUpsert("automation_posts", {
+        id: post.id,
+        date: post.date,
+        platform: post.platform,
+        preset: post.preset,
+        content: post.content,
+        is_evergreen: built.isEvergreen,
+        status: post.status,
+        attempts: post.attempts,
+        external_id: post.externalId || null,
+        scheduled_for: iso,
+        published_at: post.publishedAt || null,
+        updated_at: iso,
+      });
+      console.log(`${target.platform}: ${status}${result?.reason ? ` (${result.reason})` : ""}`);
+    } catch (err) {
+      const errMsg = err.message || String(err);
+      const prev = (automation.posts || []).find((p) => p.id === postId);
+      const attempts = (prev?.attempts || 0) + 1;
+      const status = attempts >= 3 ? "dead_letter" : "failed";
+      const post = {
+        id: postId,
+        date: dateStr,
+        platform: target.platform,
+        preset: automation.activePreset || "builder_log",
+        content: finalText,
+        isEvergreen: built.isEvergreen,
+        status,
+        attempts,
+        errorMessage: errMsg,
+        scheduledFor: iso,
+      };
+      const alert = {
+        id: `alert-${target.platform}-${Date.now()}`,
+        platform: target.platform,
+        title: `${target.platform.toUpperCase()} Auto-Post Failed`,
+        message: errMsg,
+        postId,
+        createdAt: iso,
+        read: false,
+      };
+      automation.posts = [post, ...(automation.posts || []).filter((p) => p.id !== postId)].slice(0, 60);
+      automation.alerts = [alert, ...(automation.alerts || [])].slice(0, 40);
+
+      await supabaseUpsert("automation_posts", {
+        id: post.id,
+        date: post.date,
+        platform: post.platform,
+        preset: post.preset,
+        content: post.content,
+        is_evergreen: built.isEvergreen,
+        status: post.status,
+        attempts: post.attempts,
+        error_message: errMsg,
+        scheduled_for: iso,
+        updated_at: iso,
+      });
+      await supabaseUpsert("automation_alerts", {
+        id: alert.id,
+        platform: alert.platform,
+        title: alert.title,
+        message: alert.message,
+        post_id: postId,
+        read: false,
+        created_at: iso,
+      });
+      await sendErrorPush(alert.title, errMsg, target.platform);
+      console.error(`${target.platform} FAILED (attempt ${attempts}): ${errMsg}`);
+    }
+  }
+
+  automation.lastRunAt = iso;
+  state.automation = automation;
+  await supabaseUpsert("tracker_state", { id: "primary", passcode, state, updated_at: iso });
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

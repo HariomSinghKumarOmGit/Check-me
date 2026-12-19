@@ -58,6 +58,7 @@ interface SettingsSheetProps {
   onStartSleep?: () => void;
   onStopSleepAndStartDay?: () => void;
   onTriggerAlarm?: (alarm: DailyAlarmSlot) => void;
+  onOpenControlPanel?: () => void;
 }
 
 interface AccordionSectionProps {
@@ -123,7 +124,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   initialTab,
   onStartSleep,
   onStopSleepAndStartDay,
-  onTriggerAlarm
+  onTriggerAlarm,
+  onOpenControlPanel
 }) => {
   const { settings, dailyRecords } = state;
   const [activeTab, setActiveTab] = useState<"calendar" | "push" | "details" | "tweaks">(initialTab || "tweaks");
@@ -1270,6 +1272,30 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 </div>
               </AccordionSection>
+
+              {/* Action / Automation Control Panel (intentionally tucked inside Settings) */}
+              {onOpenControlPanel && (
+                <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                      Control Panel (Action Mode)
+                    </h3>
+                    <p className="text-[11px] text-zinc-500">
+                      Automate X, LinkedIn, YouTube streams &amp; view error alerts
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenControlPanel();
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 transition-opacity shrink-0"
+                  >
+                    Open Panel
+                  </button>
+                </div>
+              )}
 
               {/* Cloud Sync & Backup */}
               <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">

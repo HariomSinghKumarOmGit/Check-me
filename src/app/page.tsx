@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { StudyState, DailyTrackingRecord, AppSettings, AlarmSlotId, WorkCheckinStatus, CustomMilestoneItem } from "@/types/tracker";
+import { StudyState, DailyTrackingRecord, AppSettings, AlarmSlotId, WorkCheckinStatus, CustomMilestoneItem, AutomationConfig } from "@/types/tracker";
 import {
   getTodayDateString,
   createDefaultRecord,
@@ -16,6 +16,8 @@ import { BottomBar } from "@/components/BottomBar";
 import { ExamCalendarModal } from "@/components/ExamCalendarModal";
 import { SleepTrackerModal } from "@/components/SleepTrackerModal";
 import { AlarmOverlayModal } from "@/components/AlarmOverlayModal";
+import { AutomationControlPanel } from "@/components/AutomationControlPanel";
+import { createDefaultAutomationConfig } from "@/lib/automationEngine";
 import { calculateDayHalves, calculateSixDailyAlarms, clearSleepFromRecord, DailyAlarmSlot } from "@/lib/sleepSchedule";
 import { registerPushSubscription } from "@/lib/notifications";
 import { useStudySync } from "@/hooks/useStudySync";
@@ -37,6 +39,7 @@ export default function Home() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isDatesheetOpen, setIsDatesheetOpen] = useState(false);
   const [isSleepModalOpen, setIsSleepModalOpen] = useState(false);
+  const [appMode, setAppMode] = useState<"todo" | "control">("todo");
   const [slideAnim, setSlideAnim] = useState<"left" | "right" | "">("");
   const [activeAlarm, setActiveAlarm] = useState<DailyAlarmSlot | null>(null);
 
@@ -462,6 +465,40 @@ export default function Home() {
   const currentRecord = state.dailyRecords[selectedDate] || createDefaultRecord(selectedDate, state.settings?.startDate);
   const isSelectedToday = selectedDate === todayStr;
 
+  const unreadAutomationAlerts = (state.automation?.alerts || []).filter((a) => !a.read);
+
+  const handleUpdateAutomation = (updates: Partial<AutomationConfig>) => {
+    const base = state.automation || createDefaultAutomationConfig();
+    persistState(
+      {
+        ...state,
+        automation: {
+          ...base,
+          ...updates,
+          platforms: {
+            ...base.platforms,
+            ...(updates.platforms || {}),
+          },
+        },
+      },
+      true
+    );
+  };
+
+  if (appMode === "control") {
+    return (
+      <AutomationControlPanel
+        state={state}
+        record={currentRecord}
+        onBackToTodo={() => setAppMode("todo")}
+        onUpdateAutomation={handleUpdateAutomation}
+        onUpdateRecord={handleUpdateRecord}
+        onSyncNow={handleManualSync}
+        isSyncing={isSyncing}
+      />
+    );
+  }
+
   return (
     <div
       onTouchStart={handleTouchStart}
@@ -517,6 +554,7 @@ export default function Home() {
         onStartSleep={handleStartSleep}
         onStopSleepAndStartDay={handleStopSleepAndStartDay}
         onTriggerAlarm={setActiveAlarm}
+        onOpenControlPanel={() => setAppMode("control")}
       />
 
       {/* 4. Full Exam Datesheet & Calendar Modal */}
@@ -544,6 +582,28 @@ export default function Home() {
 
       {/* 5. Main Content Area: Clean & Minimal */}
       <main className="flex-1 w-full max-w-xl mx-auto px-4 py-4 sm:py-5 space-y-4">
+        {/* Automation Error Notification Strip — ONLY visible when an error needs attention */}
+        {unreadAutomationAlerts.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setAppMode("control")}
+            className="w-full text-left px-4 py-3 rounded-2xl border border-red-500/30 bg-red-500/[0.07] flex items-center justify-between gap-3 hover:bg-red-500/[0.11] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-red-700 dark:text-red-300 truncate">
+                {unreadAutomationAlerts.length} automation error
+                {unreadAutomationAlerts.length > 1 ? "s" : ""} — {unreadAutomationAlerts[0].title}
+              </p>
+              <p className="text-[11px] text-red-600/90 dark:text-red-300/80 truncate">
+                {unreadAutomationAlerts[0].message}
+              </p>
+            </div>
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-red-500 text-white shrink-0">
+              Open
+            </span>
+          </button>
+        )}
+
         {/* Swipe animation wrapper */}
         <div
           className={`transition-all duration-200 transform ${

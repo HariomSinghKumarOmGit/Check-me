@@ -1,0 +1,39 @@
+name: Cloud Social Automation & YouTube Watcher
+
+on:
+  schedule:
+    # Daily auto-post at 9:30 PM IST (16:00 UTC)
+    - cron: '0 16 * * *'
+    # Watch YouTube channel RSS for new lives/VODs every 4 hours
+    - cron: '15 */4 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Run mode (full, streams, or dry_run)'
+        required: false
+        default: 'dry_run'
+
+jobs:
+  social-automation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run Cloud Social Automation Worker
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          X_USER_ACCESS_TOKEN: ${{ secrets.X_USER_ACCESS_TOKEN }}
+          LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+          LINKEDIN_AUTHOR_URN: ${{ secrets.LINKEDIN_AUTHOR_URN }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+          AUTOMATION_MODE: ${{ inputs.mode || (github.event.schedule == '15 */4 * * *' && 'streams' || 'full') }}
+        run: node scripts/run-social-automation.mjs

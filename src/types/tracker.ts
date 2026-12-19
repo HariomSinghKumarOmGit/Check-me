@@ -78,6 +78,11 @@ export interface DailyTrackingRecord {
   sittingNotes: string;
   secondHalfLog?: string;
 
+  // Stream tracking (duration & recap notes for automated clips/posts)
+  streamMinutes?: number;
+  streamSummary?: string;
+  streamUrl?: string;
+
   // Night Schedule & Sleep Tracker
   sleepStartTime?: string;       // Bedtime timestamp (ISO)
   sleepEndTime?: string;         // Wake-up timestamp (ISO)
@@ -187,6 +192,113 @@ export interface ActiveSleepSession {
   forDate: string;   // YYYY-MM-DD
 }
 
+export type SocialPlatform = "x" | "linkedin" | "youtube" | "reddit" | "substack";
+
+export type ChromeProfileStatus =
+  | "stopped"
+  | "starting"
+  | "running_hidden"
+  | "running_visible"
+  | "needs_human"
+  | "done"
+  | "error";
+
+export interface ChromeProfileInfo {
+  id: string;
+  label: string;
+  category: string;
+  platform: SocialPlatform | "gemini" | "custom";
+  startUrl: string;
+  currentUrl: string;
+  title?: string;
+  port: number;
+  status: ChromeProfileStatus;
+  statusMessage: string;
+  boxEnabled: boolean;
+  isVisible: boolean;
+  pid?: number;
+  lastUpdated: string;
+  screenshotDataUrl?: string | null;
+}
+
+export type BrandVoicePreset =
+  | "builder_log"
+  | "study_streak"
+  | "dev_meme"
+  | "thread_mode";
+
+export type AutomationPostStatus =
+  | "scheduled"
+  | "published"
+  | "failed"
+  | "dead_letter";
+
+export interface AutomationPost {
+  id: string;
+  date: string; // YYYY-MM-DD
+  platform: SocialPlatform;
+  preset: BrandVoicePreset;
+  content: string;
+  cardTitle?: string;
+  isEvergreen?: boolean;
+  status: AutomationPostStatus;
+  attempts: number;
+  errorMessage?: string;
+  scheduledFor?: string; // ISO
+  publishedAt?: string; // ISO
+  externalId?: string;
+}
+
+export interface AutomationErrorAlert {
+  id: string;
+  platform: SocialPlatform | "system";
+  title: string;
+  message: string;
+  createdAt: string; // ISO
+  read: boolean;
+  postId?: string;
+}
+
+export interface StreamSessionEntry {
+  id: string;
+  title: string;
+  videoId?: string;
+  url?: string;
+  startedAt: string; // ISO
+  durationMinutes: number;
+  speedFactor: number; // e.g. 8 or 16
+  clipTargetSeconds: number; // e.g. 45 or 60
+  status: "detected" | "queued" | "clipped" | "posted" | "failed";
+  summary?: string;
+}
+
+export interface AutomationConfig {
+  enabled: boolean;
+  alwaysOnFallback: boolean; // Post evergreen updates even if no log today
+  hybridGeminiCaptions: boolean; // Use Gemini free API only for visuals/captions
+  activePreset: BrandVoicePreset;
+  postingTimeIST: string; // e.g. "21:30"
+  youtubeChannelHandle: string; // e.g. "@yourchannel"
+  youtubeChannelId?: string;
+  xHandle: string;
+  linkedinHandle: string;
+  redditHandle?: string;
+  substackHandle?: string;
+  platforms: {
+    x: boolean;
+    linkedin: boolean;
+    youtube: boolean;
+    reddit?: boolean;
+    substack?: boolean;
+  };
+  defaultClipSpeed: number; // e.g. 12x fast-forward
+  defaultClipDurationSec: number; // e.g. 45s
+  posts: AutomationPost[];
+  alerts: AutomationErrorAlert[];
+  streams: StreamSessionEntry[];
+  lastRunAt?: string;
+}
+
 export interface StudyState {
   version: number;
   lastSyncedAt?: string;
@@ -194,6 +306,7 @@ export interface StudyState {
   dailyRecords: Record<string, DailyTrackingRecord>;
   pushSubscriptions?: PushSubscriptionItem[];
   activeSleep?: ActiveSleepSession | null;
+  automation?: AutomationConfig;
 }
 
 export interface DailyScoreResult {

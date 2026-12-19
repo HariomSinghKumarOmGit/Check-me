@@ -25,6 +25,9 @@ yarn-error.log*
 # local env files
 .env*.local
 
+# isolated Chrome login profiles (NEVER commit cookies/sessions)
+.chrome-profiles/
+
 # vercel
 .vercel
 
