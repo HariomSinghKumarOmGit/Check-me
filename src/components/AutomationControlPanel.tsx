@@ -108,6 +108,7 @@ export const AutomationControlPanel: React.FC<AutomationControlPanelProps> = ({
   } | null>(null);
   const [isPolishing, setIsPolishing] = useState(false);
   const [isSyncingYoutube, setIsSyncingYoutube] = useState(false);
+  const [stagingKey, setStagingKey] = useState<string | null>(null);
 
   const config: AutomationConfig = useMemo(
     () => ({
@@ -188,6 +189,45 @@ export const AutomationControlPanel: React.FC<AutomationControlPanelProps> = ({
   const draftKey = `${record.date}:${previewPlatform}:${config.activePreset}`;
   const displayedDraft =
     polishedDraft?.key === draftKey ? polishedDraft.text : previewPost.content;
+
+  const handleStageInChrome = async (
+    platform: "x" | "linkedin" | "reddit" | "substack",
+    text: string,
+    title?: string,
+    key?: string
+  ) => {
+    setStagingKey(key || platform);
+    try {
+      const res = await fetch(getApiUrl(`/api/profiles/${platform}/stage`), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, title, visible: true }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        note?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        showToast(data.error || `Could not open ${platform} Chrome profile.`);
+        return;
+      }
+      showToast(data.note || `Opened ${platform} composer in Chrome.`);
+    } catch {
+      showToast("Failed to stage post in Chrome.");
+    } finally {
+      setStagingKey(null);
+    }
+  };
+
+  const handleCopyClipCommand = async (url: string, speed: number, seconds: number) => {
+    const cmd = `node scripts/clip-youtube-stream.mjs --url "${url}" --speed ${speed} --seconds ${seconds}`;
+    try {
+      await navigator.clipboard.writeText(cmd);
+      showToast("Clip command copied — paste in terminal to render MP4.");
+    } catch {
+      showToast(cmd);
+    }
+  };
 
   const handleQueueToday = () => {
     const nextPosts = createQueuedPostsForToday({
@@ -714,14 +754,36 @@ export const AutomationControlPanel: React.FC<AutomationControlPanelProps> = ({
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={handleQueueToday}
-                className="w-full min-h-[44px] rounded-2xl bg-[var(--accent)] text-[var(--accent-contrast)] text-xs font-semibold flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>Queue Today&apos;s Auto-Posts (All Enabled)</span>
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleQueueToday}
+                  className="w-full min-h-[44px] rounded-2xl bg-[var(--accent)] text-[var(--accent-contrast)] text-xs font-semibold flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Queue Today&apos;s Posts</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={stagingKey === "overview"}
+                  onClick={() =>
+                    handleStageInChrome(
+                      previewPlatform,
+                      displayedDraft,
+                      previewPost.cardTitle,
+                      "overview"
+                    )
+                  }
+                  className="w-full min-h-[44px] rounded-2xl hairline-border bg-[var(--bg-subtle)] text-xs font-semibold flex items-center justify-center gap-2 hover:bg-[var(--bg-hover)] active:scale-[0.99] transition-all disabled:opacity-50"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>
+                    {stagingKey === "overview"
+                      ? "Opening Chrome…"
+                      : `Stage in ${previewPlatform === "x" ? "X" : previewPlatform.charAt(0).toUpperCase() + previewPlatform.slice(1)}`}
+                  </span>
+                </button>
+              </div>
             </div>
 
             {/* Branded Summary Card Preview (Zero-AI SVG -> PNG) */}
@@ -813,6 +875,26 @@ export const AutomationControlPanel: React.FC<AutomationControlPanelProps> = ({
                           </span>
                         </div>
                         <div className="flex items-center gap-1">
+                          {(post.platform === "x" ||
+                            post.platform === "linkedin" ||
+                            post.platform === "reddit" ||
+                            post.platform === "substack") && (
+                            <button
+                              type="button"
+                              disabled={stagingKey === post.id}
+                              onClick={() =>
+                                handleStageInChrome(
+                                  post.platform as "x" | "linkedin" | "reddit" | "substack",
+                                  post.content,
+                                  post.cardTitle,
+                                  post.id
+                                )
+                              }
+                              className="px-2.5 py-1 rounded-lg hairline-border bg-[var(--bg-subtle)] text-[10px] font-semibold hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                            >
+                              {stagingKey === post.id ? "Opening…" : "Stage"}
+                            </button>
+                          )}
                           {(post.status === "failed" ||
                             post.status === "dead_letter") && (
                             <button
@@ -1244,9 +1326,26 @@ export const AutomationControlPanel: React.FC<AutomationControlPanelProps> = ({
                         {s.speedFactor}x ({s.clipTargetSeconds}s clip)
                       </p>
                     </div>
-                    <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[var(--bg-card)] hairline-border shrink-0">
-                      {s.status}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {s.url && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyClipCommand(
+                              s.url!,
+                              s.speedFactor,
+                              s.clipTargetSeconds
+                            )
+                          }
+                          className="text-[10px] font-semibold px-2 py-1 rounded-lg hairline-border bg-[var(--bg-card)] hover:bg-[var(--bg-hover)]"
+                        >
+                          Clip Cmd
+                        </button>
+                      )}
+                      <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[var(--bg-card)] hairline-border">
+                        {s.status}
+                      </span>
+                    </div>
                   </div>
                 ))
               )}

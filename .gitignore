@@ -28,6 +28,10 @@ yarn-error.log*
 # isolated Chrome login profiles (NEVER commit cookies/sessions)
 .chrome-profiles/
 
+# temporary stream downloads & generated timelapse clips
+.tmp-clips/
+out-clips/
+
 # vercel
 .vercel
 

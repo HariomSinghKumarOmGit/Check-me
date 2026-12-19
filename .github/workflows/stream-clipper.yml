@@ -1,0 +1,54 @@
+name: YouTube Stream Timelapse Clipper
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: 'YouTube live VOD URL (e.g. https://www.youtube.com/watch?v=...)'
+        required: true
+        type: string
+      speed_factor:
+        description: 'Timelapse speed multiplier (e.g. 8, 12, 16)'
+        required: false
+        default: '12'
+        type: string
+      clip_seconds:
+        description: 'Target clip length in seconds (e.g. 30, 45, 60)'
+        required: false
+        default: '45'
+        type: string
+
+jobs:
+  clip-stream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install yt-dlp and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3-pip
+          python3 -m pip install --upgrade --break-system-packages yt-dlp
+
+      - name: Build fast-forward timelapse clip
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VIDEO_URL: ${{ inputs.video_url }}
+          SPEED_FACTOR: ${{ inputs.speed_factor }}
+          CLIP_SECONDS: ${{ inputs.clip_seconds }}
+          OUT_PATH: ./out-clips/recap-clip.mp4
+        run: node scripts/clip-youtube-stream.mjs
+
+      - name: Upload timelapse MP4 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dailylogs-timelapse-clip
+          path: ./out-clips/recap-clip.mp4
+          retention-days: 14
