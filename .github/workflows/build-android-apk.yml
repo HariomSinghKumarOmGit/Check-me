@@ -45,10 +45,15 @@ jobs:
 
       - name: Build Next.js static export for Capacitor
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL || vars.APP_URL }}
-        run: node scripts/build-capacitor.mjs
+          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL }}
+          APP_URL_VAR: ${{ vars.APP_URL }}
+        run: |
+          export NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-$SUPABASE_URL}"
+          export NEXT_PUBLIC_API_BASE_URL="${NEXT_PUBLIC_API_BASE_URL:-$APP_URL_VAR}"
+          node scripts/build-capacitor.mjs
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
@@ -82,14 +87,17 @@ jobs:
         working-directory: android
         env:
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: ${{ inputs.version_name || '1.0' }}.${{ github.run_number }}
-          ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.signed == 'true' && format('{0}/checkme-release.jks', runner.temp) || '' }}
+          INPUT_VERSION_NAME: ${{ github.event.inputs.version_name }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+          BASE_VER="${INPUT_VERSION_NAME:-1.0}"
+          export VERSION_NAME="${BASE_VER}.${GITHUB_RUN_NUMBER}"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          if [ -f "$RUNNER_TEMP/checkme-release.jks" ]; then
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/checkme-release.jks"
             ./gradlew assembleRelease --no-daemon
             cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/check-me-v${VERSION_NAME}.apk"
           else
@@ -108,8 +116,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
-          tag_name: app-v${{ inputs.version_name || '1.0' }}.${{ github.run_number }}
-          name: Check me App v${{ inputs.version_name || '1.0' }}.${{ github.run_number }}
+          tag_name: app-v${{ env.VERSION_NAME }}
+          name: Check me App v${{ env.VERSION_NAME }}
           body: |
             Automated Android APK build (`versionCode`: `${{ github.run_number }}`).
             Install on top of your existing **Check me** base app to update without losing local data (when signed with the same `ANDROID_KEYSTORE_BASE64`).
