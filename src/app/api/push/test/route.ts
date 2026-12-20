@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
 
     let customTitle = "";
     let customBody = "";
-    let slotParam: MandatoryPushSlot | "calculator" | null = null;
+    let slotParam: string | null = null;
 
     // Optional: client can pass active subscription directly in test payload
     try {
@@ -74,6 +74,15 @@ export async function POST(request: NextRequest) {
 
     let title = "⚡ Check me Test Notification";
     let bodyText = "Apple-like push notifications are live and working across your devices!";
+    let extraPayload: {
+      isAlarm?: boolean;
+      alarmSlot?: string;
+      alarmKind?: string;
+      uploadKind?: string;
+      requireInteraction?: boolean;
+      tag?: string;
+      actions?: Array<{ action: string; title: string }>;
+    } | undefined;
 
     if (slotParam === "7am" || slotParam === "1230pm" || slotParam === "530pm" || slotParam === "9pm") {
       const notif = getMandatorySlotNotification(todayStr, slotParam, todayRecord);
@@ -84,6 +93,53 @@ export async function POST(request: NextRequest) {
       const notif = getCalculatorWakeNotification(todayRecord, wakeStatus);
       title = notif.title;
       bodyText = notif.body;
+    } else if (slotParam === "upload_log" || slotParam === "first_log" || slotParam === "second_log" || slotParam === "whats_in_mind") {
+      title =
+        slotParam === "first_log"
+          ? "1st Log Check-in"
+          : slotParam === "second_log"
+          ? "2nd Log & Pick Platforms"
+          : slotParam === "whats_in_mind"
+          ? "What's in your mind?"
+          : "I need to upload today";
+      bodyText = customBody || "Tap to write your 1st log, 2nd log, what's in mind, and choose what to post on.";
+      extraPayload = {
+        isAlarm: true,
+        alarmKind: "upload_log",
+        uploadKind: slotParam === "upload_log" ? "upload_today" : slotParam,
+        requireInteraction: true,
+        tag: `upload-log-test-${Date.now()}`,
+        actions: [
+          { action: "write_logs", title: "Write Logs" },
+          { action: "dismiss", title: "Later" }
+        ]
+      };
+    } else if (slotParam === "automation_error") {
+      title = customTitle || "Something Went Wrong";
+      bodyText = customBody || "An automation post failed or Chrome needs attention. Tap to open Control Panel.";
+      extraPayload = {
+        isAlarm: true,
+        alarmKind: "automation_error",
+        requireInteraction: true,
+        tag: `auto-err-test-${Date.now()}`,
+        actions: [
+          { action: "open_panel", title: "Open Panel" },
+          { action: "dismiss", title: "Dismiss" }
+        ]
+      };
+    } else if (slotParam === "start_automation") {
+      title = customTitle || "Need to Start Automation";
+      bodyText = customBody || "Your Chrome boxes or runner need to be started for today's posts.";
+      extraPayload = {
+        isAlarm: true,
+        alarmKind: "start_automation",
+        requireInteraction: true,
+        tag: `auto-start-test-${Date.now()}`,
+        actions: [
+          { action: "open_panel", title: "Open Panel" },
+          { action: "dismiss", title: "Dismiss" }
+        ]
+      };
     } else if (customTitle) {
       title = customTitle;
       bodyText = customBody || bodyText;
@@ -92,7 +148,8 @@ export async function POST(request: NextRequest) {
     const { sent, failed, invalidEndpoints } = await sendWebPushToSubscriptions(
       subs,
       title,
-      bodyText
+      bodyText,
+      extraPayload
     );
 
     if (invalidEndpoints.length > 0 && doc?.state) {

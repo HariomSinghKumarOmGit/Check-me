@@ -1,0 +1,884 @@
+/**
+ * Verified 2026 Chrome CDP Publishers + Chrome Gemini Web Helper
+ *
+ * Uses your already-signed-in isolated Chrome profiles (ports 9321-9329).
+ * Never attempts to bypass logins, 2FA, or CAPTCHAs — immediately returns
+ * a structured error code (`LOGIN_REQUIRED`, `CAPTCHA_CHALLENGE`, etc.)
+ * so the runner can trigger an FCM push alert to your phone.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { CHROME_PROFILES, sanitizePublicText } from "./social-config.mjs";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function isLoginOrChallenge(url = "", title = "", bodySample = "") {
+  const s = `${url} ${title} ${bodySample}`.toLowerCase();
+  if (/captcha|verify you are human|are you a robot|security check|two-factor|2fa/.test(s)) {
+    return "CAPTCHA_CHALLENGE";
+  }
+  if (
+    /accounts\.google\.com\/(signin|v3\/signin|servicelogin)|x\.com\/(i\/flow\/login|login)|linkedin\.com\/(login|uas\/login|checkpoint)|reddit\.com\/login|substack\.com\/sign-in/.test(
+      s
+    )
+  ) {
+    return "LOGIN_REQUIRED";
+  }
+  return null;
+}
+
+class CdpSession {
+  constructor(wsUrl) {
+    this.wsUrl = wsUrl;
+    this.ws = null;
+    this.seq = 1;
+    this.pending = new Map();
+  }
+  async connect() {
+    this.ws = new WebSocket(this.wsUrl);
+    await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("CDP WS connect timeout")), 8000);
+      this.ws.addEventListener("open", () => {
+        clearTimeout(t);
+        resolve();
+      });
+      this.ws.addEventListener("error", () => {
+        clearTimeout(t);
+        reject(new Error("CDP WS connect error"));
+      });
+    });
+    this.ws.addEventListener("message", (ev) => {
+      try {
+        const m = JSON.parse(String(ev.data));
+        if (m.id && this.pending.has(m.id)) {
+          const { resolve, reject, timer } = this.pending.get(m.id);
+          clearTimeout(timer);
+          this.pending.delete(m.id);
+          if (m.error) reject(new Error(m.error.message || JSON.stringify(m.error)));
+          else resolve(m.result || {});
+        }
+      } catch {}
+    });
+  }
+  send(method, params = {}, timeoutMs = 20000) {
+    const id = this.seq++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`CDP timeout: ${method}`));
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, timer });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async eval(expression, awaitPromise = true) {
+    const r = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise,
+      returnByValue: true,
+    });
+    if (r.exceptionDetails) {
+      throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text || "JS eval error");
+    }
+    return r.result?.value;
+  }
+  async waitFor(expression, timeoutMs = 15000, intervalMs = 450) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const v = await this.eval(expression);
+      if (v) return v;
+      await sleep(intervalMs);
+    }
+    return null;
+  }
+  async click(x, y) {
+    await this.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    await sleep(60);
+    await this.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  }
+  async insertText(text) {
+    await this.send("Input.insertText", { text });
+  }
+  async findFileInputs() {
+    const doc = await this.send("DOM.getDocument", { depth: -1, pierce: true });
+    const list = [];
+    function walk(node, inDialog = false) {
+      if (!node) return;
+      let dialog = inDialog;
+      if (Array.isArray(node.attributes)) {
+        const attrs = {};
+        for (let i = 0; i < node.attributes.length; i += 2) attrs[node.attributes[i]] = node.attributes[i + 1];
+        if (attrs.role === "dialog" || attrs["aria-modal"] === "true") dialog = true;
+        if (node.nodeName === "INPUT" && (attrs.type || "").toLowerCase() === "file") {
+          list.push({
+            nodeId: node.nodeId,
+            inDialog: dialog,
+            accept: attrs.accept || "",
+            multiple: "multiple" in attrs,
+            name: attrs.name || "",
+            tid: attrs["data-testid"] || "",
+          });
+        }
+      }
+      if (node.children) for (const c of node.children) walk(c, dialog);
+      if (node.shadowRoots) for (const sr of node.shadowRoots) walk(sr, dialog);
+      if (node.contentDocument) walk(node.contentDocument, dialog);
+    }
+    walk(doc.root);
+    return list;
+  }
+  async uploadFiles(nodeId, files) {
+    await this.send("DOM.setFileInputFiles", { files, nodeId });
+  }
+  async checkAuth() {
+    const info = await this.eval(`({ url: location.href, title: document.title, sample: (document.body?.innerText || "").slice(0, 400) })`);
+    return isLoginOrChallenge(info.url, info.title, info.sample);
+  }
+  close() {
+    try {
+      this.ws?.close();
+    } catch {}
+  }
+}
+
+async function openProfileSession(profileId) {
+  const cfg = CHROME_PROFILES[profileId];
+  if (!cfg) throw new Error(`Unknown Chrome profile: ${profileId}`);
+  const ver = await fetch(`http://127.0.0.1:${cfg.port}/json/version`, { signal: AbortSignal.timeout(1500) }).then((r) =>
+    r.json()
+  );
+  let targets = await fetch(`http://127.0.0.1:${cfg.port}/json/list`).then((r) => r.json());
+  let page = targets.find((t) => t.type === "page");
+  if (!page) {
+    const browserWs = new CdpSession(ver.webSocketDebuggerUrl);
+    await browserWs.connect();
+    const created = await browserWs.send("Target.createTarget", { url: cfg.url });
+    browserWs.close();
+    await sleep(3000);
+    targets = await fetch(`http://127.0.0.1:${cfg.port}/json/list`).then((r) => r.json());
+    page = targets.find((t) => t.id === created.targetId) || targets.find((t) => t.type === "page");
+  }
+  if (!page) throw new Error(`Chrome profile "${profileId}" has no openable tab`);
+  const s = new CdpSession(page.webSocketDebuggerUrl);
+  await s.connect();
+  await s.send("Page.enable");
+  await s.send("Runtime.enable");
+  await s.send("DOM.enable");
+  return s;
+}
+
+/**
+ * X (Twitter) — supports text + mixed 1 video + up to 3 images in [role="dialog"]
+ */
+export async function publishXChrome({ text, mediaFiles = [] }) {
+  const cleanText = sanitizePublicText(text).slice(0, 280);
+  const s = await openProfileSession("x");
+  try {
+    await s.send("Page.navigate", { url: "https://x.com/compose/post" });
+    await sleep(3500);
+    const gate = await s.checkAuth();
+    if (gate) return { ok: false, platform: "x", code: gate };
+
+    const box = await s.waitFor(`(() => {
+      const els = Array.from(document.querySelectorAll('[role="dialog"] textarea, textarea[aria-label*="happening" i], [data-testid="tweetTextarea_0"]')).filter(e => e.getBoundingClientRect().width > 100);
+      const el = els[els.length - 1];
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width/2, y: r.top + r.height/2 };
+    })()`, 15000);
+    if (!box) return { ok: false, platform: "x", code: "COMPOSER_NOT_FOUND" };
+
+    await s.click(box.x, box.y);
+    await sleep(250);
+    await s.insertText(cleanText);
+    await sleep(500);
+
+    const existing = mediaFiles.filter((f) => fs.existsSync(f));
+    if (existing.length > 0) {
+      const inputs = await s.findFileInputs();
+      const modalInput = inputs.find((i) => i.inDialog) || inputs[inputs.length - 1];
+      if (!modalInput) return { ok: false, platform: "x", code: "MEDIA_UPLOAD_FAILED", error: "No modal file input" };
+      const videos = existing.filter((f) => /\.(mp4|mov)$/i.test(f)).slice(0, 1);
+      const images = existing.filter((f) => /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, videos.length ? 3 : 4);
+      if (videos.length) {
+        await s.uploadFiles(modalInput.nodeId, videos);
+        await sleep(5000);
+      }
+      if (images.length) {
+        const refreshed = await s.findFileInputs();
+        const imgInput = refreshed.find((i) => i.inDialog) || refreshed[refreshed.length - 1];
+        if (imgInput) {
+          await s.uploadFiles(imgInput.nodeId, images);
+          await sleep(4000);
+        }
+      }
+    }
+
+    const postBtn = await s.waitFor(`(() => {
+      const btn = Array.from(document.querySelectorAll('[role="dialog"] button')).find(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled && b.getAttribute("aria-disabled") !== "true");
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return r.width > 30 ? { x: r.left + r.width/2, y: r.top + r.height/2 } : null;
+    })()`, existing.length ? 60000 : 10000, 1000);
+    if (!postBtn) return { ok: false, platform: "x", code: "POST_BUTTON_DISABLED" };
+
+    await s.click(postBtn.x, postBtn.y);
+    await sleep(6000);
+    return { ok: true, platform: "x", url: await s.eval("location.href"), mediaCount: existing.length };
+  } finally {
+    s.close();
+  }
+}
+
+/**
+ * LinkedIn — professional tone, supports text + 1 video OR images
+ */
+export async function publishLinkedInChrome({ text, mediaFiles = [] }) {
+  const cleanText = sanitizePublicText(text);
+  const s = await openProfileSession("linkedin");
+  try {
+    await s.send("Page.navigate", { url: "https://www.linkedin.com/feed/" });
+    await sleep(3500);
+    const gate = await s.checkAuth();
+    if (gate) return { ok: false, platform: "linkedin", code: gate };
+
+    const startBtn = await s.waitFor(`(() => {
+      const el = Array.from(document.querySelectorAll('button, [role="button"], div, span')).find(e => /^start a post$/i.test((e.innerText || "").trim()) && e.getBoundingClientRect().width > 40);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width/2, y: r.top + r.height/2 };
+    })()`, 15000);
+    if (startBtn) await s.click(startBtn.x, startBtn.y);
+
+    const editor = await s.waitFor(`(() => {
+      const el = document.querySelector('div[contenteditable="true"][role="textbox"]') || document.querySelector('.ql-editor[contenteditable="true"]');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 100 ? { x: r.left + 60, y: r.top + 25 } : null;
+    })()`, 15000);
+    if (!editor) return { ok: false, platform: "linkedin", code: "COMPOSER_NOT_FOUND" };
+
+    await s.click(editor.x, editor.y);
+    await sleep(250);
+    await s.insertText(cleanText);
+    await sleep(600);
+
+    const existing = mediaFiles.filter((f) => fs.existsSync(f));
+    if (existing.length > 0) {
+      await s.eval(`document.querySelector('button[aria-label="Media"]')?.click()`);
+      await sleep(1800);
+      const inputs = await s.findFileInputs();
+      const target = inputs.find((i) => /video|image/i.test(i.accept)) || inputs[0];
+      if (target) {
+        await s.uploadFiles(target.nodeId, existing.slice(0, 4));
+        await sleep(6000);
+        const nxt = await s.waitFor(`(() => {
+          const b = Array.from(document.querySelectorAll('button')).find(el => /^next$/i.test((el.innerText || "").trim()) && !el.disabled && el.getBoundingClientRect().width > 30);
+          if (!b) return null;
+          b.click();
+          return true;
+        })()`, 25000, 1000);
+        if (nxt) await sleep(2500);
+      }
+    }
+
+    const postBtn = await s.waitFor(`(() => {
+      const btn = Array.from(document.querySelectorAll('button')).find(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled && b.getBoundingClientRect().width > 30 && b.getBoundingClientRect().top < 780);
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width/2, y: r.top + r.height/2 };
+    })()`, 30000, 1000);
+    if (!postBtn) return { ok: false, platform: "linkedin", code: "POST_BUTTON_DISABLED" };
+
+    await s.click(postBtn.x, postBtn.y);
+    // Keep page open until LinkedIn's upload bar clears
+    await sleep(6000);
+    if (existing.length > 0) {
+      await s.waitFor(`!/uploading/i.test(document.body.innerText.slice(0, 700))`, 45000, 2000);
+    }
+    return { ok: true, platform: "linkedin", mediaCount: existing.length };
+  } finally {
+    s.close();
+  }
+}
+
+/**
+ * Substack Notes — supports text + up to 4 images
+ */
+export async function publishSubstackChrome({ text, mediaFiles = [] }) {
+  const cleanText = sanitizePublicText(text);
+  const s = await openProfileSession("substack");
+  try {
+    await s.send("Page.navigate", { url: "https://substack.com/home" });
+    await sleep(3500);
+    const gate = await s.checkAuth();
+    if (gate) return { ok: false, platform: "substack", code: gate };
+
+    const trig = await s.waitFor(`(() => {
+      const b = document.querySelector('button[aria-label="New post"]');
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      return r.width > 50 ? { x: r.left + r.width/2, y: r.top + r.height/2 } : null;
+    })()`, 15000);
+    if (!trig) return { ok: false, platform: "substack", code: "COMPOSER_NOT_FOUND" };
+    await sleep(1200);
+    await s.click(trig.x, trig.y);
+
+    const editor = await s.waitFor(`(() => {
+      const els = Array.from(document.querySelectorAll('[contenteditable="true"]')).filter(e => e.getBoundingClientRect().width > 100);
+      if (!els.length) return null;
+      const r = els[0].getBoundingClientRect();
+      return { x: r.left + 40, y: r.top + 20 };
+    })()`, 10000);
+    if (!editor) return { ok: false, platform: "substack", code: "COMPOSER_NOT_FOUND" };
+
+    await s.click(editor.x, editor.y);
+    await sleep(250);
+    await s.insertText(cleanText);
+    await sleep(500);
+
+    const images = mediaFiles.filter((f) => fs.existsSync(f) && /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, 4);
+    if (images.length > 0) {
+      const inputs = await s.findFileInputs();
+      const imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
+      if (imgInput) {
+        await s.uploadFiles(imgInput.nodeId, images);
+        await sleep(7000);
+      }
+    }
+
+    const postBtn = await s.waitFor(`(() => {
+      const btns = Array.from(document.querySelectorAll('button')).filter(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled && b.getBoundingClientRect().width > 30);
+      if (!btns.length) return null;
+      const b = btns[btns.length - 1];
+      const r = b.getBoundingClientRect();
+      return { x: r.left + r.width/2, y: r.top + r.height/2 };
+    })()`, 20000, 800);
+    if (!postBtn) return { ok: false, platform: "substack", code: "POST_BUTTON_DISABLED" };
+
+    await s.click(postBtn.x, postBtn.y);
+    await sleep(5000);
+    return { ok: true, platform: "substack", mediaCount: images.length };
+  } finally {
+    s.close();
+  }
+}
+
+/**
+ * Reddit — shadow-DOM composer, body verification & flagged/removed check
+ */
+export async function publishRedditChrome({ title, body = "", subreddit = "", mediaFiles = [] }) {
+  const cleanTitle = sanitizePublicText(title).slice(0, 290);
+  const cleanBody = sanitizePublicText(body);
+  const s = await openProfileSession("reddit");
+  try {
+    await s.send("Page.navigate", { url: "https://www.reddit.com/" });
+    await sleep(2500);
+    const gate = await s.checkAuth();
+    if (gate) return { ok: false, platform: "reddit", code: gate };
+
+    const me = await s.eval(`fetch("/api/me.json").then(r=>r.json()).then(d=>d?.data?.name || "")`);
+    if (!me) return { ok: false, platform: "reddit", code: "LOGIN_REQUIRED" };
+
+    const dest = subreddit
+      ? `https://www.reddit.com/r/${encodeURIComponent(subreddit.replace(/^r\//, ""))}/submit/?type=${mediaFiles.length ? "IMAGE" : "TEXT"}`
+      : `https://www.reddit.com/user/${me}/submit/?type=${mediaFiles.length ? "IMAGE" : "TEXT"}`;
+
+    await s.send("Page.navigate", { url: dest });
+    const titleRect = await s.waitFor(`(() => {
+      function qDeep(root, sel) {
+        const d = root.querySelector(sel);
+        if (d) return d;
+        for (const el of root.querySelectorAll('*')) {
+          if (el.shadowRoot) { const h = qDeep(el.shadowRoot, sel); if (h) return h; }
+        }
+        return null;
+      }
+      const el = qDeep(document, 'textarea[name="title"]');
+      if (!el) return null;
+      el.scrollIntoView({ block: "center" });
+      const r = el.getBoundingClientRect();
+      return r.width > 50 ? { x: r.left + 40, y: r.top + r.height/2 } : null;
+    })()`, 15000);
+    if (!titleRect) return { ok: false, platform: "reddit", code: "COMPOSER_NOT_FOUND" };
+
+    await s.click(titleRect.x, titleRect.y);
+    await sleep(200);
+    await s.eval(`(() => {
+      function qDeep(root, sel) {
+        const d = root.querySelector(sel);
+        if (d) return d;
+        for (const el of root.querySelectorAll('*')) {
+          if (el.shadowRoot) { const h = qDeep(el.shadowRoot, sel); if (h) return h; }
+        }
+        return null;
+      }
+      const el = qDeep(document, 'textarea[name="title"]');
+      if (el) el.focus();
+    })()`);
+    await s.insertText(cleanTitle);
+    await sleep(300);
+    // Ensure shadow-DOM title textarea actually received the value and triggered validation
+    await s.eval(`(() => {
+      function qDeep(root, sel) {
+        const d = root.querySelector(sel);
+        if (d) return d;
+        for (const el of root.querySelectorAll('*')) {
+          if (el.shadowRoot) { const h = qDeep(el.shadowRoot, sel); if (h) return h; }
+        }
+        return null;
+      }
+      const el = qDeep(document, 'textarea[name="title"]');
+      if (el && !el.value.trim()) {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+        if (setter) setter.call(el, ${JSON.stringify(cleanTitle)});
+        else el.value = ${JSON.stringify(cleanTitle)};
+        el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+      }
+    })()`);
+    await sleep(400);
+
+    // Fill body editor explicitly (pick lowest visible contenteditable below title)
+    if (cleanBody) {
+      const bodyRect = await s.waitFor(`(() => {
+        function qAllDeep(root, out = []) {
+          for (const el of root.querySelectorAll('div[contenteditable="true"]')) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 120 && r.height > 20 && r.top > 200) {
+              out.push({ x: r.left + 40, y: r.top + 18, yTop: r.top });
+            }
+          }
+          for (const el of root.querySelectorAll('*')) {
+            if (el.shadowRoot) qAllDeep(el.shadowRoot, out);
+          }
+          return out;
+        }
+        const all = qAllDeep(document).sort((a, b) => b.yTop - a.yTop);
+        return all[0] || null;
+      })()`, 8000);
+      if (bodyRect) {
+        await s.click(bodyRect.x, bodyRect.y);
+        await sleep(250);
+        await s.insertText(cleanBody);
+        await sleep(500);
+      }
+    }
+
+    // Upload images to Reddit's main r-post-media-input (NOT hidden edit-gallery-modal)
+    const images = mediaFiles.filter((f) => fs.existsSync(f) && /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, 4);
+    if (images.length > 0) {
+      const inputs = await s.findFileInputs();
+      const galleryInput =
+        inputs.find((i) => i.multiple && /image\/jpeg/i.test(i.accept) && /video\/mp4/i.test(i.accept)) ||
+        inputs.find((i) => i.multiple && /image\/jpeg/i.test(i.accept)) ||
+        inputs[0];
+      if (galleryInput) {
+        await s.uploadFiles(galleryInput.nodeId, images);
+        await sleep(10000);
+      }
+    }
+
+    const postBtn = await s.waitFor(`(() => {
+      function qDeep(root, sel) {
+        const d = root.querySelector(sel);
+        if (d) return d;
+        for (const el of root.querySelectorAll('*')) {
+          if (el.shadowRoot) { const h = qDeep(el.shadowRoot, sel); if (h) return h; }
+        }
+        return null;
+      }
+      const btn = qDeep(document, '#inner-post-submit-button');
+      if (!btn || btn.disabled) return null;
+      btn.scrollIntoView({ block: "center" });
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width/2, y: r.top + r.height/2 };
+    })()`, 25000, 800);
+    if (!postBtn) return { ok: false, platform: "reddit", code: "POST_BUTTON_DISABLED" };
+
+    await s.click(postBtn.x, postBtn.y);
+    await sleep(6500);
+
+    // Verify post landed & check if Reddit auto-removed/flagged it
+    const check = await s.eval(`fetch("/user/${me}/submitted.json?limit=3").then(r=>r.json()).then(d=>{
+      const top = d?.data?.children?.[0]?.data;
+      if (!top) return null;
+      return {
+        title: top.title,
+        url: "https://www.reddit.com" + top.permalink,
+        removedBy: top.removed_by_category || null,
+        hasBody: Boolean(top.selftext),
+        hasMedia: Boolean(top.is_gallery || top.url_overridden_by_dest),
+      };
+    }).catch(()=>null)`);
+
+    if (check?.removedBy) {
+      return { ok: false, platform: "reddit", code: "REDDIT_FLAGGED", url: check.url, removedBy: check.removedBy };
+    }
+    return { ok: true, platform: "reddit", user: me, verified: check };
+  } finally {
+    s.close();
+  }
+}
+
+/**
+ * Bluesky Chrome Publisher (used when BSKY_APP_PASSWORD isn't set)
+ */
+export async function publishBlueskyChrome({ text, mediaFiles = [] }) {
+  const cleanText = sanitizePublicText(text).slice(0, 300);
+  const s = await openProfileSession("bluesky");
+  try {
+    await s.send("Page.navigate", { url: "https://bsky.app/" });
+    await sleep(3500);
+    const gate = await s.checkAuth();
+    if (gate) return { ok: false, platform: "bluesky", code: gate };
+
+    const newBtn = await s.waitFor(`(() => {
+      const b = document.querySelector('[data-testid="composeFAB"], button[aria-label*="New post" i], button[aria-label*="Compose" i]');
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      return r.width > 20 ? { x: r.left + r.width/2, y: r.top + r.height/2 } : null;
+    })()`, 12000);
+    if (!newBtn) return { ok: false, platform: "bluesky", code: "LOGIN_REQUIRED" };
+    await s.click(newBtn.x, newBtn.y);
+
+    const editor = await s.waitFor(`(() => {
+      const el = document.querySelector('[data-testid="composerTextInput"], div[contenteditable="true"]');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 50 ? { x: r.left + 40, y: r.top + 20 } : null;
+    })()`, 10000);
+    if (!editor) return { ok: false, platform: "bluesky", code: "COMPOSER_NOT_FOUND" };
+    await s.click(editor.x, editor.y);
+    await sleep(250);
+    await s.insertText(cleanText);
+    await sleep(400);
+
+    const images = mediaFiles.filter((f) => fs.existsSync(f) && /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, 4);
+    if (images.length > 0) {
+      const inputs = await s.findFileInputs();
+      const imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
+      if (imgInput) {
+        await s.uploadFiles(imgInput.nodeId, images);
+        await sleep(5000);
+      }
+    }
+
+    const postBtn = await s.waitFor(`(() => {
+      const b = document.querySelector('[data-testid="composerPublishBtn"]') || Array.from(document.querySelectorAll('button')).find(el => /^post$/i.test((el.innerText || "").trim()) && !el.disabled);
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      return { x: r.left + r.width/2, y: r.top + r.height/2 };
+    })()`, 15000);
+    if (!postBtn) return { ok: false, platform: "bluesky", code: "POST_BUTTON_DISABLED" };
+    await s.click(postBtn.x, postBtn.y);
+    await sleep(4000);
+    return { ok: true, platform: "bluesky" };
+  } finally {
+    s.close();
+  }
+}
+
+/**
+ * Chrome Gemini Web (`9326`) — Zero-API-Cost Creative Text & Art-Style Image Generator
+ *
+ * Opens your logged-in Gemini profile, uploads your real stream frame (optional),
+ * submits the prompt, and returns text / saved image path. Falls back cleanly
+ * with `GEMINI_WEB_FALLBACK` if login/CAPTCHA/limit/timeout occurs.
+ */
+export async function runChatGPTWebPrompt({
+  prompt,
+  attachImagePaths = [],
+  expectImage = false,
+  outImagePath = null,
+  newChat = true,
+}) {
+  const s = await openProfileSession("chatgpt");
+  try {
+    if (newChat) {
+      await s.send("Page.navigate", { url: expectImage ? "https://chatgpt.com/images/" : "https://chatgpt.com/" });
+      await sleep(4500);
+    }
+    const gate = await s.checkAuth();
+    if (gate) return { ok: false, code: "CHATGPT_FALLBACK", reason: gate };
+
+    const editor = await s.waitFor(`(() => {
+      const el = document.querySelector('div.ProseMirror[contenteditable="true"], #prompt-textarea, div[contenteditable="true"][role="textbox"], textarea');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 100 ? { x: r.left + 40, y: r.top + r.height / 2 } : null;
+    })()`, 20000);
+    if (!editor) return { ok: false, code: "CHATGPT_FALLBACK", reason: "editor_not_found" };
+
+    const files = (attachImagePaths || []).filter((f, idx, arr) => f && fs.existsSync(f) && arr.indexOf(f) === idx);
+    if (files.length > 0) {
+      const inputs = await s.findFileInputs();
+      // Pick the multiple image input (first input is often multiple:false single-photo capture)
+      const imgInput =
+        inputs.find((i) => i.multiple && /^image\/\*$/i.test(i.accept)) ||
+        inputs.find((i) => i.multiple && /image/i.test(i.accept)) ||
+        inputs.find((i) => i.multiple) ||
+        inputs[0];
+      if (imgInput) {
+        await s.uploadFiles(imgInput.nodeId, files);
+        await sleep(5000 + files.length * 2000);
+      }
+    }
+
+    await s.click(editor.x, editor.y);
+    await sleep(250);
+    // Clear any stale draft left in ChatGPT's ProseMirror editor before inserting prompt
+    await s.eval(`(() => {
+      const el = document.querySelector('div.ProseMirror[contenteditable="true"], #prompt-textarea, div[contenteditable="true"][role="textbox"], textarea');
+      if (!el) return;
+      el.focus();
+      if ("value" in el && typeof el.value === "string") {
+        el.value = "";
+      } else {
+        const sel = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.execCommand("delete", false, null);
+      }
+    })()`);
+    await sleep(200);
+    await s.insertText(prompt);
+    await sleep(800);
+
+    const sent = await s.waitFor(`(() => {
+      const b = document.querySelector('button[data-testid="send-button"], button[aria-label*="Send" i], form button[type="submit"]');
+      if (b && !b.disabled) { b.click(); return true; }
+      return null;
+    })()`, 12000, 500);
+    if (!sent) {
+      await s.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      await s.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    }
+
+    if (expectImage && outImagePath) {
+      // Wait for ChatGPT to leave /images/ and enter the generated /c/<id> thread
+      await s.waitFor(`location.pathname.includes("/c/")`, 20000, 800);
+      const start = Date.now();
+      let foundSrc = null;
+      while (Date.now() - start < 200000) {
+        await sleep(4000);
+        const state = await s.eval(`(() => {
+          const streaming = Boolean(document.querySelector('button[data-testid="stop-button"], button[aria-label*="Stop" i]'));
+          const imgs = Array.from(document.querySelectorAll('main img'))
+            .filter(i => i.complete && i.naturalWidth >= 600 && i.naturalHeight >= 350)
+            .map(i => ({ src: i.currentSrc || i.src || "", w: i.naturalWidth, h: i.naturalHeight, alt: (i.alt || "") }));
+          const genByAlt = imgs.filter(i => /generated image/i.test(i.alt));
+          const nonUpload = imgs.filter(i =>
+            !i.src.startsWith("blob:") &&
+            !/^data:image\\/svg/i.test(i.src) &&
+            !/^frame-\\d+\\.(jpg|png|webp)$/i.test(i.alt) &&
+            !/^best-face-/i.test(i.alt) &&
+            !/^thumb-/i.test(i.alt) &&
+            !/^bauhaus-|^musica-|^ukiyo-/i.test(i.alt)
+          );
+          const bodyTail = (document.querySelector("main")?.innerText || "").slice(-300);
+          return { streaming, count: imgs.length, genByAlt, nonUpload, bodyTail };
+        })()`);
+        if (!state) continue;
+        if (state.genByAlt.length > 0 && !state.streaming) {
+          foundSrc = state.genByAlt[state.genByAlt.length - 1].src;
+          break;
+        }
+        if (state.nonUpload.length > 0 && !state.streaming) {
+          foundSrc = state.nonUpload[state.nonUpload.length - 1].src;
+          break;
+        }
+        // Fallback: if 3+ high-res images are in the chat and streaming stopped, pick the last one
+        if (state.count >= files.length + 1 && !state.streaming) {
+          const last = await s.eval(`(() => {
+            const imgs = Array.from(document.querySelectorAll('main img')).filter(i => i.complete && i.naturalWidth >= 600);
+            return imgs.length ? (imgs[imgs.length - 1].currentSrc || imgs[imgs.length - 1].src) : null;
+          })()`);
+          if (last) {
+            foundSrc = last;
+            break;
+          }
+        }
+      }
+      if (!foundSrc) return { ok: false, code: "CHATGPT_FALLBACK", reason: "no_generated_image" };
+
+      // Fetch bytes directly inside ChatGPT's authenticated page context so signed cookies/blob URLs work
+      const dataUrl = await s.eval(`(async () => {
+        try {
+          const r = await fetch(${JSON.stringify(foundSrc)}, { credentials: "include" });
+          const blob = await r.blob();
+          return await new Promise((resolve) => {
+            const fr = new FileReader();
+            fr.onload = () => resolve(fr.result);
+            fr.readAsDataURL(blob);
+          });
+        } catch {
+          const img = Array.from(document.querySelectorAll('main img')).find(i => (i.currentSrc || i.src) === ${JSON.stringify(foundSrc)});
+          if (!img) return null;
+          const c = document.createElement("canvas");
+          c.width = img.naturalWidth;
+          c.height = img.naturalHeight;
+          c.getContext("2d").drawImage(img, 0, 0);
+          return c.toDataURL("image/png");
+        }
+      })()`);
+      if (!dataUrl || !String(dataUrl).startsWith("data:image/")) {
+        return { ok: false, code: "CHATGPT_FALLBACK", reason: "image_export_failed", src: foundSrc.slice(0, 120) };
+      }
+      fs.mkdirSync(path.dirname(outImagePath), { recursive: true });
+      fs.writeFileSync(outImagePath, Buffer.from(String(dataUrl).split(",")[1], "base64"));
+      return { ok: true, imagePath: outImagePath };
+    }
+
+    // Wait for assistant response to appear and finish streaming
+    let lastText = "";
+    let stable = 0;
+    for (let i = 0; i < 45; i++) {
+      await sleep(2000);
+      const state = await s.eval(`(() => {
+        const streaming = Boolean(document.querySelector('button[data-testid="stop-button"], button[aria-label*="Stop" i]'));
+        const msgs = Array.from(document.querySelectorAll('[data-message-author-role="assistant"] .markdown, [data-message-author-role="assistant"]'));
+        let text = (msgs[msgs.length - 1]?.innerText || "").trim();
+        if (!text) {
+          const articles = Array.from(document.querySelectorAll('main article'));
+          if (articles.length >= 2) text = (articles[articles.length - 1]?.innerText || "").trim();
+        }
+        if (!text) {
+          const m = (document.querySelector('main')?.innerText || "");
+          const idx = m.lastIndexOf('ChatGPT said:');
+          if (idx >= 0) text = m.slice(idx + 'ChatGPT said:'.length).trim();
+        }
+        return { streaming, text };
+      })()`);
+      if (state?.text && !state.streaming) {
+        if (state.text === lastText) {
+          stable++;
+          if (stable >= 1) return { ok: true, text: state.text };
+        } else {
+          lastText = state.text;
+        }
+      }
+    }
+    if (lastText) return { ok: true, text: lastText };
+    return { ok: false, code: "CHATGPT_FALLBACK", reason: "empty_response" };
+  } catch (err) {
+    return { ok: false, code: "CHATGPT_FALLBACK", reason: err.message };
+  } finally {
+    s.close();
+  }
+}
+
+export async function runGeminiWebPrompt({
+  prompt,
+  attachImagePath = null,
+  attachImagePaths = [],
+  expectImage = false,
+  outImagePath = null,
+}) {
+  const s = await openProfileSession("gemini");
+  try {
+    await s.send("Page.navigate", { url: "https://gemini.google.com/app" });
+    await sleep(4500);
+    const gate = await s.checkAuth();
+    if (gate) return { ok: false, code: "GEMINI_WEB_FALLBACK", reason: gate };
+
+    const editor = await s.waitFor(`(() => {
+      const el = document.querySelector('rich-textarea div[contenteditable="true"], div[contenteditable="true"][role="textbox"], textarea');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 100 ? { x: r.left + 40, y: r.top + 20 } : null;
+    })()`, 15000);
+    if (!editor) return { ok: false, code: "GEMINI_WEB_FALLBACK", reason: "editor_not_found" };
+
+    const files = [...(attachImagePath ? [attachImagePath] : []), ...(attachImagePaths || [])].filter(
+      (f, idx, arr) => f && fs.existsSync(f) && arr.indexOf(f) === idx
+    );
+    if (files.length > 0) {
+      // Open Gemini upload menu if file input isn't already in DOM
+      let inputs = await s.findFileInputs();
+      if (!inputs.length) {
+        await s.eval(`(() => {
+          const btn = document.querySelector('button[aria-label*="Add" i], button[aria-label*="Upload" i]');
+          if (btn) btn.click();
+        })()`);
+        await sleep(1000);
+        inputs = await s.findFileInputs();
+      }
+      const imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
+      if (imgInput) {
+        await s.uploadFiles(imgInput.nodeId, files);
+        await sleep(3500 + files.length * 1500);
+      }
+    }
+
+    const existingImgCount = expectImage
+      ? await s.eval(`document.querySelectorAll('model-response img, generated-image img').length`)
+      : 0;
+
+    await s.click(editor.x, editor.y);
+    await sleep(250);
+    await s.insertText(prompt);
+    await sleep(600);
+
+    const sent = await s.eval(`(() => {
+      const b = document.querySelector('button[aria-label*="Send" i], button.send-button');
+      if (b && !b.disabled) { b.click(); return true; }
+      return false;
+    })()`);
+    if (!sent) return { ok: false, code: "GEMINI_WEB_FALLBACK", reason: "send_button_not_found" };
+
+    if (expectImage && outImagePath) {
+      // Poll up to 90s for a freshly generated large image inside model-response
+      const imgData = await s.waitFor(`(() => {
+        const imgs = Array.from(document.querySelectorAll('model-response img, generated-image img'))
+          .filter(i => i.complete && i.naturalWidth >= 400 && !/avatar|profile|googleusercontent\\.com\\/a\\//i.test(i.src || ""));
+        if (imgs.length <= ${Number(existingImgCount || 0)}) return null;
+        const latest = imgs[imgs.length - 1];
+        try {
+          const c = document.createElement("canvas");
+          c.width = latest.naturalWidth;
+          c.height = latest.naturalHeight;
+          c.getContext("2d").drawImage(latest, 0, 0);
+          const data = c.toDataURL("image/png");
+          if (data && data.startsWith("data:image/png")) return data;
+        } catch {}
+        return latest.src || null;
+      })()`, 90000, 2500);
+      if (!imgData) {
+        return { ok: false, code: "GEMINI_WEB_FALLBACK", reason: "no_generated_image" };
+      }
+      fs.mkdirSync(path.dirname(outImagePath), { recursive: true });
+      if (imgData.startsWith("data:image/")) {
+        fs.writeFileSync(outImagePath, Buffer.from(imgData.split(",")[1], "base64"));
+      } else {
+        const res = await fetch(imgData);
+        if (!res.ok) return { ok: false, code: "GEMINI_WEB_FALLBACK", reason: "download_failed" };
+        fs.writeFileSync(outImagePath, Buffer.from(await res.arrayBuffer()));
+      }
+      return { ok: true, imagePath: outImagePath };
+    }
+
+    await sleep(10000);
+    const text = await s.eval(`(() => {
+      const nodes = Array.from(document.querySelectorAll('model-response .markdown, message-content'));
+      return (nodes[nodes.length - 1]?.innerText || "").trim();
+    })()`);
+    if (!text) return { ok: false, code: "GEMINI_WEB_FALLBACK", reason: "empty_response" };
+    return { ok: true, text };
+  } catch (err) {
+    return { ok: false, code: "GEMINI_WEB_FALLBACK", reason: err.message };
+  } finally {
+    s.close();
+  }
+}
+
+export const CHROME_PUBLISHERS = {
+  x: publishXChrome,
+  linkedin: publishLinkedInChrome,
+  substack: publishSubstackChrome,
+  reddit: publishRedditChrome,
+  bluesky: publishBlueskyChrome,
+};

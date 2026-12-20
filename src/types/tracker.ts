@@ -41,6 +41,107 @@ export type AlarmSlotId =
   | "half2-check1"
   | "half2-check2";
 
+export type BuiltinAlarmToneId =
+  | "classic_alarm"
+  | "soft_chime"
+  | "double_pulse"
+  | "urgent_siren"
+  | "calm_bell";
+
+/** Either a built-in tone ID or `"custom:<id>"` referencing an IndexedDB audio clip. */
+export type AlarmToneId = BuiltinAlarmToneId | `custom:${string}`;
+
+export type AlarmCategory =
+  | "daily"
+  | "upload_log"
+  | "automation_error"
+  | "start_automation"
+  | "custom";
+
+export interface AlarmCategoryPreference {
+  enabled: boolean;
+  tone: AlarmToneId;
+  durationSeconds: number;
+  speakEnabled: boolean;
+  vibrate: boolean;
+}
+
+export type UploadReminderKind =
+  | "upload_today"
+  | "first_log"
+  | "second_log"
+  | "whats_in_mind";
+
+export interface UploadReminderRule {
+  id: string;
+  kind: UploadReminderKind;
+  label: string;
+  timeHHMM: string; // "HH:mm" 24-hour IST
+  daysOfWeek: number[]; // 0=Sun..6=Sat (empty means every day)
+  message: string;
+  enabled: boolean;
+  tone?: AlarmToneId;
+  speakText?: string;
+  lastTriggeredDate?: string;
+}
+
+export interface AutomationAlertPreferences {
+  enabled: boolean;
+  alertOnErrors: boolean;
+  alertOnNeedsHuman: boolean;
+  alertOnNeedsStart: boolean;
+  dailyStartCheckTimeHHMM: string;
+  lastStartCheckDate?: string;
+  alertedIds: string[];
+}
+
+export interface AlarmPreferences {
+  volume: number; // 0..1
+  defaultTone: AlarmToneId;
+  snoozeMinutes: number;
+  quietDuringSleep: boolean;
+  ttsEnabled: boolean;
+  ttsRate: number; // 0.7..1.4
+  defaultPostPlatforms: SocialPlatform[];
+  categories: Record<AlarmCategory, AlarmCategoryPreference>;
+  uploadReminders: UploadReminderRule[];
+  automationAlerts: AutomationAlertPreferences;
+}
+
+export type ActiveAlarmKind =
+  | "daily"
+  | "custom"
+  | "priority"
+  | "upload_log"
+  | "automation_error"
+  | "start_automation";
+
+export interface ActiveAlarm {
+  kind: ActiveAlarmKind;
+  /** Unique identifier for snooze/dedup/logging (only DailyAlarm uses AlarmSlotId). */
+  uid: string;
+  /** Present ONLY when kind === "daily". Prevents custom timers from overwriting real workCheckins. */
+  slotId?: AlarmSlotId;
+  /** For daily reset vs checkin UI mode. */
+  dailyType?: "reset" | "checkin";
+  half?: 1 | 2;
+  /** Category used to look up tone/volume/duration/TTS/vibrate preferences. */
+  category: AlarmCategory;
+  title: string;
+  body: string;
+  label: string;
+  scheduledTimeStr: string;
+  durationSeconds: number;
+  toneOverride?: AlarmToneId;
+  speakText?: string;
+  /** For kind === "upload_log" quick-capture focus */
+  uploadKind?: UploadReminderKind;
+  /** Optional deep-link context */
+  customTimerId?: string;
+  priorityId?: string;
+  alertId?: string;
+}
+
 export type WorkCheckinStatus = "working" | "not_working" | "missed";
 
 export interface WorkCheckinEntry {
@@ -82,6 +183,12 @@ export interface DailyTrackingRecord {
   streamMinutes?: number;
   streamSummary?: string;
   streamUrl?: string;
+
+  // Quick-capture upload & reflection fields (populated via upload/log alarm prompt)
+  whatsInMind?: string;
+  postOnPlatforms?: SocialPlatform[];
+  uploadIntentToday?: boolean;
+  uploadRemindersTriggeredToday?: string[];
 
   // Night Schedule & Sleep Tracker
   sleepStartTime?: string;       // Bedtime timestamp (ISO)
@@ -135,6 +242,10 @@ export interface CustomScheduledTimer {
   mode: CustomTimerMode;
   enabled: boolean;
   repeatDaily: boolean;
+  daysOfWeek?: number[]; // optional 0=Sun..6=Sat filter
+  tone?: AlarmToneId;
+  durationSeconds?: number;
+  speakText?: string;
   lastTriggeredDate?: string; // YYYY-MM-DD
 }
 
@@ -161,6 +272,7 @@ export interface AppSettings {
   syncPasscode: string;
   customTimers?: CustomScheduledTimer[];
   scheduledPriorities?: ScheduledPriority[];
+  alarmPreferences?: AlarmPreferences;
   defaultTaskOrder?: string[];
   weights: {
     ml: number;        // 30

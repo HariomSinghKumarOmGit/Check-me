@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.checkme.social-runner</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>/Users/hariomsingh/Desktop/Check-me/scripts/mac-autonomous-runner.mjs</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/hariomsingh/Desktop/Check-me</string>
+  <key>StartInterval</key>
+  <integer>900</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/hariomsingh/Desktop/Check-me/.tmp-clips/runner.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/hariomsingh/Desktop/Check-me/.tmp-clips/runner.err.log</string>
+</dict>
+</plist>

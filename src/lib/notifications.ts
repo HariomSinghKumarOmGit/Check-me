@@ -406,7 +406,7 @@ export async function registerPushSubscription(
     return { success: false, error: saveData.error || "Failed to save push subscription on server" };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
-    console.error("registerPushSubscription error:", err);
+    console.warn("registerPushSubscription skipped:", errorMsg);
     return { success: false, error: errorMsg };
   }
 }

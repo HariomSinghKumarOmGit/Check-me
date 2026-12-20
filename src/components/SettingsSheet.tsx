@@ -28,12 +28,14 @@ import {
   Star,
   ChevronDown
 } from "lucide-react";
-import { AppSettings, StudyState, DailyTrackingRecord, CustomScheduledTimer, CustomTimerMode, ScheduledPriority } from "@/types/tracker";
+import { ActiveAlarm, AlarmPreferences, AppSettings, StudyState, DailyTrackingRecord, CustomScheduledTimer, CustomTimerMode, ScheduledPriority } from "@/types/tracker";
 import { addDaysToDateStr, formatNiceDate } from "@/lib/dateUtils";
 import { registerPushSubscription, triggerComprehensiveTestPush, playAppleHapticChime, showBrowserNotification, getPushSupportInfo, PushSupportInfo } from "@/lib/notifications";
 import { buildWeeklyHistory, calculateStreak, getDaysUntilExam } from "@/lib/scoring";
 import { getTodayDateString, createDefaultRecord } from "@/lib/storage";
-import { calculateDayHalves, calculateSixDailyAlarms, DailyAlarmSlot, formatDurationHM } from "@/lib/sleepSchedule";
+import { calculateDayHalves, calculateSixDailyAlarms, formatDurationHM } from "@/lib/sleepSchedule";
+import { dailySlotToActiveAlarm, mergeAlarmPreferences } from "@/lib/alarmDefaults";
+import { AlarmSettingsSection } from "@/components/AlarmSettingsSection";
 import { CircularRing } from "@/components/CircularRing";
 import { SyllabusSection } from "@/components/SyllabusSection";
 import { SittingSection } from "@/components/SittingSection";
@@ -57,7 +59,7 @@ interface SettingsSheetProps {
   initialTab?: "calendar" | "push" | "details" | "tweaks";
   onStartSleep?: () => void;
   onStopSleepAndStartDay?: () => void;
-  onTriggerAlarm?: (alarm: DailyAlarmSlot) => void;
+  onTriggerAlarm?: (alarm: ActiveAlarm) => void;
   onOpenControlPanel?: () => void;
 }
 
@@ -167,6 +169,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [newTimerTime, setNewTimerTime] = useState("15:00");
   const [newTimerMode, setNewTimerMode] = useState<CustomTimerMode>("buzz_30s");
   const [newTimerRepeat, setNewTimerRepeat] = useState(false);
+  const [newTimerSpeak, setNewTimerSpeak] = useState("");
+  const alarmPrefs = mergeAlarmPreferences(settings.alarmPreferences);
 
   // Scheduled Priority builder state (managed solely from Settings)
   const [newPriorityTitle, setNewPriorityTitle] = useState("");
@@ -537,7 +541,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       const alarms = calculateSixDailyAlarms(currentRecord.sleepStartTime, currentRecord.sleepEndTime, todayStr);
                       const sample = alarms.find((a) => a.type === "checkin") || alarms[1];
                       if (onTriggerAlarm && sample) {
-                        onTriggerAlarm(sample);
+                        onTriggerAlarm(dailySlotToActiveAlarm(sample));
                         onClose();
                       }
                     }}
@@ -552,7 +556,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       const alarms = calculateSixDailyAlarms(currentRecord.sleepStartTime, currentRecord.sleepEndTime, todayStr);
                       const sample = alarms.find((a) => a.type === "reset") || alarms[0];
                       if (onTriggerAlarm && sample) {
-                        onTriggerAlarm(sample);
+                        onTriggerAlarm(dailySlotToActiveAlarm(sample));
                         onClose();
                       }
                     }}
@@ -577,12 +581,25 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 )}
               </div>
 
+              <AlarmSettingsSection
+                preferences={alarmPrefs}
+                onUpdatePreferences={(next: AlarmPreferences) =>
+                  updateSettings({ alarmPreferences: next })
+                }
+                onTriggerAlarm={onTriggerAlarm}
+                onCloseSheet={onClose}
+                sleepStartTime={currentRecord.sleepStartTime}
+                sleepEndTime={currentRecord.sleepEndTime}
+                todayStr={todayStr}
+              />
+
               <PushPlanViewer
                 selectedDate={selectedDate}
                 onSelectDate={onSelectDate}
                 onSendTestNotification={handleSendTestPush}
                 isSendingTest={isSendingTestPush}
                 pushStatus={pushStatus}
+                syncPasscode={settings.syncPasscode}
                 onNavigateToTrackerDate={(date) => {
                   onSelectDate(date);
                   onClose();
@@ -711,7 +728,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 dateStr={selectedDate}
                 record={currentRecord}
                 onTestAlarm={(alarm) => {
-                  onTriggerAlarm?.(alarm);
+                  onTriggerAlarm?.(dailySlotToActiveAlarm(alarm));
                   onClose();
                 }}
               />
@@ -767,6 +784,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       <option value="simple">Simple</option>
                     </select>
                   </div>
+                  <input
+                    type="text"
+                    value={newTimerSpeak}
+                    onChange={(e) => setNewTimerSpeak(e.target.value)}
+                    placeholder="Optional spoken message / note (e.g. I need to upload today)"
+                    className="sm:col-span-2 w-full text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-zinc-900 dark:text-zinc-100"
+                  />
                 </div>
 
                 <div className="flex items-center justify-between pt-0.5">
@@ -789,10 +813,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         timeHHMM: newTimerTime,
                         mode: newTimerMode,
                         enabled: true,
-                        repeatDaily: newTimerRepeat
+                        repeatDaily: newTimerRepeat,
+                        ...(newTimerSpeak.trim() ? { speakText: newTimerSpeak.trim() } : {})
                       };
                       const nextTimers = [...(settings.customTimers || []), entry];
                       updateSettings({ customTimers: nextTimers });
+                      setNewTimerSpeak("");
                       setPushStatus(`Scheduled "${entry.label}" for ${entry.timeHHMM}`);
                     }}
                     className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors"

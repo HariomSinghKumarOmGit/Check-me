@@ -121,6 +121,48 @@ const DEFAULT_PROFILES: StoredProfile[] = [
     statusMessage: "Dedicated Chrome profile for Gemini images, screenshots & prompts.",
     lastUpdated: new Date().toISOString(),
   },
+  {
+    id: "bluesky",
+    label: "Bluesky",
+    category: "Global",
+    platform: "custom",
+    startUrl: "https://bsky.app/",
+    currentUrl: "https://bsky.app/",
+    port: 9327,
+    boxEnabled: true,
+    isVisible: false,
+    status: "stopped",
+    statusMessage: "Ready — sign in to Bluesky (US & Brazil reach) or add API app password.",
+    lastUpdated: new Date().toISOString(),
+  },
+  {
+    id: "devto",
+    label: "Dev.to",
+    category: "Articles",
+    platform: "custom",
+    startUrl: "https://dev.to/new",
+    currentUrl: "https://dev.to/new",
+    port: 9328,
+    boxEnabled: true,
+    isVisible: false,
+    status: "stopped",
+    statusMessage: "Ready — sign in to Dev.to or add DEVTO_API_KEY for 24/7 cloud posts.",
+    lastUpdated: new Date().toISOString(),
+  },
+  {
+    id: "threads",
+    label: "Threads",
+    category: "Later",
+    platform: "custom",
+    startUrl: "https://www.threads.net/",
+    currentUrl: "https://www.threads.net/",
+    port: 9329,
+    boxEnabled: false,
+    isVisible: false,
+    status: "stopped",
+    statusMessage: "Disabled until you create & sign in to a Threads account.",
+    lastUpdated: new Date().toISOString(),
+  },
 ];
 
 const globalForProfiles = globalThis as unknown as {
@@ -595,6 +637,215 @@ export async function listChromeProfiles(
     chromeAvailable: Boolean(findChromeBinary()),
     profiles,
   };
+}
+
+export type ChromeInteractInput =
+  | { type: "click"; xNorm: number; yNorm: number; button?: "left" | "right" }
+  | { type: "scroll"; xNorm?: number; yNorm?: number; deltaX?: number; deltaY?: number }
+  | { type: "type"; text: string }
+  | { type: "key"; key: string }
+  | { type: "back" }
+  | { type: "forward" }
+  | { type: "reload" };
+
+const KEY_CODE_MAP: Record<string, { code: string; vk: number; text?: string }> = {
+  Enter: { code: "Enter", vk: 13, text: "\r" },
+  Backspace: { code: "Backspace", vk: 8 },
+  Tab: { code: "Tab", vk: 9 },
+  Escape: { code: "Escape", vk: 27 },
+  Space: { code: "Space", vk: 32, text: " " },
+  " ": { code: "Space", vk: 32, text: " " },
+  ArrowLeft: { code: "ArrowLeft", vk: 37 },
+  ArrowUp: { code: "ArrowUp", vk: 38 },
+  ArrowRight: { code: "ArrowRight", vk: 39 },
+  ArrowDown: { code: "ArrowDown", vk: 40 },
+  Delete: { code: "Delete", vk: 46 },
+};
+
+async function runCdpSequence(
+  wsUrl: string,
+  commands: Array<{ method: string; params?: Record<string, unknown> }>,
+  timeoutMs = 5000
+): Promise<Array<Record<string, unknown>>> {
+  return new Promise((resolve, reject) => {
+    const WS = globalThis.WebSocket;
+    if (!WS) {
+      reject(new Error("Node WebSocket unavailable"));
+      return;
+    }
+    const ws = new WS(wsUrl);
+    const results: Array<Record<string, unknown>> = [];
+    let idx = 0;
+    const timer = setTimeout(() => {
+      try {
+        ws.close();
+      } catch {}
+      reject(new Error("CDP interaction timeout"));
+    }, timeoutMs);
+
+    const sendNext = () => {
+      if (idx >= commands.length) {
+        clearTimeout(timer);
+        try {
+          ws.close();
+        } catch {}
+        resolve(results);
+        return;
+      }
+      const cmd = commands[idx];
+      ws.send(JSON.stringify({ id: idx + 1, method: cmd.method, params: cmd.params || {} }));
+    };
+
+    ws.addEventListener("open", sendNext);
+    ws.addEventListener("message", (event) => {
+      try {
+        const msg = JSON.parse(String(event.data));
+        if (msg.id !== idx + 1) return;
+        if (msg.error) {
+          clearTimeout(timer);
+          try {
+            ws.close();
+          } catch {}
+          reject(new Error(msg.error.message || "CDP interaction error"));
+          return;
+        }
+        results.push((msg.result as Record<string, unknown>) || {});
+        idx += 1;
+        sendNext();
+      } catch {}
+    });
+    ws.addEventListener("error", () => {
+      clearTimeout(timer);
+      reject(new Error("CDP WebSocket error"));
+    });
+  });
+}
+
+export async function interactChromeProfile(
+  id: string,
+  input: ChromeInteractInput
+): Promise<ChromeProfileInfo> {
+  const map = getRegistry();
+  const profile = map.get(id);
+  if (!profile) throw new Error(`Profile "${id}" not found`);
+
+  let targets = await fetchCdpTargets(profile.port);
+  let page = pickBestPageTarget(targets);
+  if (!targets || !page?.webSocketDebuggerUrl) {
+    await launchChromeProfile(id, { visible: false });
+    targets = await fetchCdpTargets(profile.port);
+    page = pickBestPageTarget(targets);
+  }
+  if (!page?.webSocketDebuggerUrl) {
+    throw new Error(`Chrome profile "${profile.label}" is not reachable.`);
+  }
+
+  const wsUrl = page.webSocketDebuggerUrl;
+
+  if (input.type === "reload") {
+    await sendCdpCommand(wsUrl, "Page.reload", { ignoreCache: false }, 5000);
+    await new Promise((r) => setTimeout(r, 600));
+  } else if (input.type === "back" || input.type === "forward") {
+    const hist = await sendCdpCommand<{
+      currentIndex?: number;
+      entries?: Array<{ id: number }>;
+    }>(wsUrl, "Page.getNavigationHistory", {}, 4000);
+    const cur = hist.currentIndex ?? 0;
+    const targetIdx = input.type === "back" ? cur - 1 : cur + 1;
+    const entry = hist.entries?.[targetIdx];
+    if (entry) {
+      await sendCdpCommand(
+        wsUrl,
+        "Page.navigateToHistoryEntry",
+        { entryId: entry.id },
+        5000
+      );
+      await new Promise((r) => setTimeout(r, 600));
+    }
+  } else if (input.type === "click" || input.type === "scroll") {
+    const vpRes = await sendCdpCommand<{ result?: { value?: { w: number; h: number } } }>(
+      wsUrl,
+      "Runtime.evaluate",
+      {
+        expression: "({ w: window.innerWidth || 1280, h: window.innerHeight || 720 })",
+        returnByValue: true,
+      },
+      3500
+    );
+    const vw = vpRes.result?.value?.w || 1280;
+    const vh = vpRes.result?.value?.h || 720;
+    const x = Math.max(0, Math.min(vw - 1, Math.round((input.xNorm ?? 0.5) * vw)));
+    const y = Math.max(0, Math.min(vh - 1, Math.round((input.yNorm ?? 0.5) * vh)));
+
+    if (input.type === "click") {
+      const btn = input.button === "right" ? "right" : "left";
+      await runCdpSequence(wsUrl, [
+        { method: "Input.dispatchMouseEvent", params: { type: "mouseMoved", x, y } },
+        {
+          method: "Input.dispatchMouseEvent",
+          params: { type: "mousePressed", x, y, button: btn, clickCount: 1 },
+        },
+        {
+          method: "Input.dispatchMouseEvent",
+          params: { type: "mouseReleased", x, y, button: btn, clickCount: 1 },
+        },
+      ]);
+      await new Promise((r) => setTimeout(r, 350));
+    } else {
+      await runCdpSequence(wsUrl, [
+        {
+          method: "Input.dispatchMouseEvent",
+          params: {
+            type: "mouseWheel",
+            x,
+            y,
+            deltaX: Math.round(input.deltaX || 0),
+            deltaY: Math.round(input.deltaY || 0),
+          },
+        },
+      ]);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  } else if (input.type === "type") {
+    if (input.text) {
+      await sendCdpCommand(wsUrl, "Input.insertText", { text: input.text }, 4000);
+      await new Promise((r) => setTimeout(r, 220));
+    }
+  } else if (input.type === "key") {
+    const mapped = KEY_CODE_MAP[input.key];
+    if (mapped) {
+      await runCdpSequence(wsUrl, [
+        {
+          method: "Input.dispatchKeyEvent",
+          params: {
+            type: "keyDown",
+            key: input.key,
+            code: mapped.code,
+            windowsVirtualKeyCode: mapped.vk,
+            nativeVirtualKeyCode: mapped.vk,
+            text: mapped.text,
+          },
+        },
+        {
+          method: "Input.dispatchKeyEvent",
+          params: {
+            type: "keyUp",
+            key: input.key,
+            code: mapped.code,
+            windowsVirtualKeyCode: mapped.vk,
+            nativeVirtualKeyCode: mapped.vk,
+          },
+        },
+      ]);
+    } else if (input.key.length === 1) {
+      await sendCdpCommand(wsUrl, "Input.insertText", { text: input.key }, 4000);
+    }
+    await new Promise((r) => setTimeout(r, 220));
+  }
+
+  const info = await toProfileInfo(profile, true);
+  saveRegistry(map);
+  return info;
 }
 
 export function isLocalRequest(req: Request): boolean {

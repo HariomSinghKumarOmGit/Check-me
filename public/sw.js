@@ -1,5 +1,5 @@
 // Service Worker for Check me PWA & Mobile Web Push
-const CACHE_NAME = "check-me-pwa-v6";
+const CACHE_NAME = "check-me-pwa-v7";
 const CONFIG_CACHE = "check-me-sw-config";
 
 const ASSETS_TO_CACHE = [
@@ -123,7 +123,10 @@ self.addEventListener("push", (event) => {
     badge: badgeUrl,
     data: {
       url: data.url || "/",
-      alarmSlot: data.alarmSlot || null
+      alarmSlot: data.alarmSlot || null,
+      alarmKind: data.alarmKind || null,
+      uploadKind: data.uploadKind || null,
+      ruleId: data.ruleId || null
     },
     // Generate unique or timestamped tag so subsequent alerts are not swallowed on mobile
     tag: data.tag || `check-me-${Date.now()}`,
@@ -137,7 +140,14 @@ self.addEventListener("push", (event) => {
 
   // Only attach vibrate on platforms where supported (iOS WebKit throws/ignores)
   if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-    options.vibrate = data.isAlarm ? [300, 120, 300, 120, 400] : [150, 80, 150];
+    options.vibrate =
+      data.alarmKind === "automation_error"
+        ? [350, 80, 350, 80, 450]
+        : data.alarmKind === "upload_log"
+        ? [180, 100, 180]
+        : data.isAlarm
+        ? [300, 120, 300, 120, 400]
+        : [150, 80, 150];
   }
 
   event.waitUntil(
@@ -214,19 +224,30 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const baseUrl = event.notification.data?.url || "/";
   const alarmSlot = event.notification.data?.alarmSlot;
+  const alarmKind = event.notification.data?.alarmKind;
+  const uploadKind = event.notification.data?.uploadKind;
+  const ruleId = event.notification.data?.ruleId;
   const action = event.action || "open";
 
   let targetUrl = baseUrl;
-  if (alarmSlot) {
+  const qs = new URLSearchParams();
+  if (alarmSlot) qs.set("alarm", alarmSlot);
+  if (alarmKind) qs.set("kind", alarmKind);
+  if (uploadKind) qs.set("uploadKind", uploadKind);
+  if (ruleId) qs.set("ruleId", ruleId);
+  if (action && (alarmSlot || alarmKind)) qs.set("action", action);
+
+  const queryStr = qs.toString();
+  if (queryStr) {
     const sep = baseUrl.includes("?") ? "&" : "?";
-    targetUrl = `${baseUrl}${sep}alarm=${encodeURIComponent(alarmSlot)}&action=${encodeURIComponent(action)}`;
+    targetUrl = `${baseUrl}${sep}${queryStr}`;
   }
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ("focus" in client) {
-          if ("navigate" in client && (targetUrl !== "/" || alarmSlot)) {
+          if ("navigate" in client && (targetUrl !== "/" || alarmSlot || alarmKind)) {
             client.navigate(targetUrl);
           }
           return client.focus();

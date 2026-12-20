@@ -33,6 +33,9 @@ export async function sendWebPushToSubscriptions(
   extraPayload?: {
     isAlarm?: boolean;
     alarmSlot?: string;
+    alarmKind?: string;
+    uploadKind?: string;
+    ruleId?: string;
     requireInteraction?: boolean;
     tag?: string;
     actions?: Array<{ action: string; title: string }>;

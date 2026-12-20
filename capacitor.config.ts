@@ -13,7 +13,7 @@ const config: CapacitorConfig = {
       presentationOptions: ["badge", "sound", "alert"],
     },
     LocalNotifications: {
-      smallIcon: "ic_stat_icon_config_sample",
+      smallIcon: "ic_stat_check_me",
       iconColor: "#3b82f6",
       sound: "default",
     },

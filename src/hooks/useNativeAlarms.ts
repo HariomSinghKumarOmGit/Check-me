@@ -1,38 +1,134 @@
 "use client";
 
-import { useEffect } from "react";
-import { AlarmSlotId, StudyState } from "@/types/tracker";
-import { calculateSixDailyAlarms, DailyAlarmSlot } from "@/lib/sleepSchedule";
+import { useEffect, useRef } from "react";
+import { ActiveAlarm, StudyState } from "@/types/tracker";
+import { calculateSixDailyAlarms } from "@/lib/sleepSchedule";
 import { createDefaultRecord, getTodayDateString } from "@/lib/storage";
 import {
+  dailySlotToActiveAlarm,
+  mergeAlarmPreferences,
+  UPLOAD_REMINDER_META,
+} from "@/lib/alarmDefaults";
+import {
+  cancelAllManagedNativeAlarms,
   initNativePushAndAlarms,
   isNativeApp,
+  NativeNotificationEventPayload,
   scheduleNativeDailyAlarms,
 } from "@/lib/nativeApp";
 
 export function useNativeAlarms(
   state: StudyState | null,
-  onTriggerAlarm: (alarm: DailyAlarmSlot) => void
+  onTriggerAlarm: (alarm: ActiveAlarm) => void
 ) {
+  const latestStateRef = useRef<StudyState | null>(state);
+  latestStateRef.current = state;
+
+  const onTriggerAlarmRef = useRef(onTriggerAlarm);
+  onTriggerAlarmRef.current = onTriggerAlarm;
+
   // Initialize native notification listeners & FCM registration once
   useEffect(() => {
     if (!isNativeApp()) return;
 
     let cleanup: (() => void) | undefined;
     initNativePushAndAlarms({
-      onAlarmOpen: (alarmId: AlarmSlotId) => {
-        if (!state) return;
+      onAlarmOpen: (payload: NativeNotificationEventPayload) => {
+        const current = latestStateRef.current;
+        if (!current) return;
+        const prefs = mergeAlarmPreferences(current.settings?.alarmPreferences);
         const today = getTodayDateString();
         const rec =
-          state.dailyRecords[today] ||
-          createDefaultRecord(today, state.settings?.startDate);
-        const alarms = calculateSixDailyAlarms(
-          rec.sleepStartTime,
-          rec.sleepEndTime,
-          today
-        );
-        const matched = alarms.find((a) => a.id === alarmId);
-        if (matched) onTriggerAlarm(matched);
+          current.dailyRecords[today] ||
+          createDefaultRecord(today, current.settings?.startDate);
+
+        if (payload.kind === "upload_log") {
+          const rule = prefs.uploadReminders.find((r) => r.id === payload.ruleId);
+          const uKind = payload.uploadKind || rule?.kind || "upload_today";
+          const meta = UPLOAD_REMINDER_META[uKind];
+          onTriggerAlarmRef.current({
+            kind: "upload_log",
+            uid: `upload-${rule?.id || uKind}`,
+            category: "upload_log",
+            title: rule?.label || payload.title || meta.label,
+            body: rule?.message || payload.body || meta.defaultMessage,
+            label: meta.badge,
+            scheduledTimeStr: "Now",
+            durationSeconds: prefs.categories.upload_log.durationSeconds,
+            toneOverride: rule?.tone,
+            speakText: rule?.speakText || meta.defaultSpoken,
+            uploadKind: uKind,
+          });
+          return;
+        }
+
+        if (payload.kind === "automation_error") {
+          onTriggerAlarmRef.current({
+            kind: "automation_error",
+            uid: `auto-err-native-${Date.now()}`,
+            category: "automation_error",
+            title: payload.title || "Automation Error Detected",
+            body: payload.body || "Something went wrong with your scheduled automation.",
+            label: "Error",
+            scheduledTimeStr: "Now",
+            durationSeconds: prefs.categories.automation_error.durationSeconds,
+          });
+          return;
+        }
+
+        if (payload.kind === "start_automation") {
+          onTriggerAlarmRef.current({
+            kind: "start_automation",
+            uid: `auto-start-native-${today}`,
+            category: "start_automation",
+            title: payload.title || "Need to Start Automation",
+            body:
+              payload.body ||
+              "Open Control Panel to start your Chrome boxes or local runner.",
+            label: "Start",
+            scheduledTimeStr: "Now",
+            durationSeconds: prefs.categories.start_automation.durationSeconds,
+          });
+          return;
+        }
+
+        if (payload.kind === "custom") {
+          const timer = (current.settings?.customTimers || []).find(
+            (t) => t.id === payload.customTimerId
+          );
+          onTriggerAlarmRef.current({
+            kind: "custom",
+            uid: `custom-${timer?.id || payload.customTimerId || Date.now()}`,
+            customTimerId: timer?.id || payload.customTimerId,
+            category: "custom",
+            title: timer?.label || payload.title || "Scheduled Timer",
+            body: payload.body || "Your scheduled alarm is ringing.",
+            label: timer?.label || "Custom Timer",
+            scheduledTimeStr: timer?.timeHHMM || "Now",
+            durationSeconds:
+              timer?.durationSeconds ||
+              (timer?.mode === "buzz_3m"
+                ? 180
+                : timer?.mode === "buzz_30s"
+                ? 30
+                : prefs.categories.custom.durationSeconds),
+            toneOverride: timer?.tone,
+            speakText: timer?.speakText,
+          });
+          return;
+        }
+
+        if (payload.alarmId) {
+          const alarms = calculateSixDailyAlarms(
+            rec.sleepStartTime,
+            rec.sleepEndTime,
+            today
+          );
+          const matched = alarms.find((a) => a.id === payload.alarmId);
+          if (matched) {
+            onTriggerAlarmRef.current(dailySlotToActiveAlarm(matched));
+          }
+        }
       },
     }).then((fn) => {
       cleanup = fn;
@@ -41,12 +137,16 @@ export function useNativeAlarms(
     return () => {
       cleanup?.();
     };
-  }, [Boolean(state), onTriggerAlarm]);
+  }, [Boolean(state)]);
 
-  // Keep native local alarms synced whenever sleep schedule or custom timers change
+  // Keep native local alarms synced whenever sleep schedule, timers, or alarmPreferences change
   useEffect(() => {
     if (!state || !isNativeApp()) return;
-    if (state.activeSleep?.isSleeping) return;
+    const prefs = mergeAlarmPreferences(state.settings?.alarmPreferences);
+    if (state.activeSleep?.isSleeping && prefs.quietDuringSleep) {
+      cancelAllManagedNativeAlarms();
+      return;
+    }
 
     const today = getTodayDateString();
     const rec =
@@ -59,10 +159,16 @@ export function useNativeAlarms(
       new Date()
     );
 
-    scheduleNativeDailyAlarms(alarms, state.settings?.customTimers || [], today);
+    scheduleNativeDailyAlarms(
+      alarms,
+      state.settings?.customTimers || [],
+      today,
+      prefs
+    );
   }, [
     state?.activeSleep?.isSleeping,
     state?.settings?.customTimers,
+    state?.settings?.alarmPreferences,
     state?.dailyRecords,
   ]);
 }

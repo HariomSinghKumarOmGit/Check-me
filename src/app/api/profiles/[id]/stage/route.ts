@@ -71,7 +71,7 @@ export async function POST(
 
     const composerUrl = buildComposerUrl(id, text, body.title);
     const copied = await copyToClipboard(text);
-    const openVisible = body.visible !== false;
+    const openVisible = body.visible === true;
 
     const launched = await launchChromeProfile(id, {
       visible: openVisible,
@@ -88,9 +88,13 @@ export async function POST(
       profile,
       composerUrl,
       copiedToClipboard: copied,
-      note: copied
-        ? "Draft copied to clipboard (Cmd+V ready) and composer opened in isolated Chrome profile."
-        : "Composer opened in isolated Chrome profile.",
+      note: openVisible
+        ? copied
+          ? "Draft copied to clipboard (Cmd+V ready) and composer opened in Chrome window."
+          : "Composer opened in Chrome window."
+        : copied
+          ? "Draft copied to clipboard (Cmd+V ready) and staged in Web Box (no app window opened)."
+          : "Staged in Web Box (no app window opened).",
     });
   } catch (err) {
     return NextResponse.json(

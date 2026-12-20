@@ -94,8 +94,10 @@ function getISTNow() {
 function buildMessage(slot, state, dateStr) {
   const rec = state?.dailyRecords?.[dateStr] || {};
   const isSleeping = Boolean(state?.activeSleep?.isSleeping);
+  const alarmPrefs = state?.settings?.alarmPreferences || {};
+  const quietDuringSleep = alarmPrefs.quietDuringSleep !== false;
 
-  if (isSleeping && !FORCE && slot !== "test") {
+  if (isSleeping && quietDuringSleep && !FORCE && slot !== "test") {
     return null;
   }
 
@@ -103,27 +105,75 @@ function buildMessage(slot, state, dateStr) {
     "7am": {
       title: "Morning Pulse (7:00 AM)",
       body: "Plan today's 100-pt allotment and start your first deep sitting!",
-      alarmId: "reset_1",
+      alarmId: "half1-reset",
+      alarmKind: "daily",
+      channelId: "check_me_alarms",
     },
     "1230pm": {
       title: "Midday Check-in (12:30 PM)",
       body: "Review your first half progress and stay on track.",
-      alarmId: "checkin_1",
+      alarmId: "half1-check1",
+      alarmKind: "daily",
+      channelId: "check_me_alarms",
     },
     "530pm": {
       title: "Evening Focus (5:30 PM)",
       body: "Evening college 1h & deep sitting target check-in.",
-      alarmId: "reset_2",
+      alarmId: "half2-reset",
+      alarmKind: "daily",
+      channelId: "check_me_alarms",
     },
     "9pm": {
       title: "Night Wrap-up (9:00 PM)",
       body: "Complete pending tasks to defend your streak today.",
-      alarmId: "checkin_3",
+      alarmId: "half2-check2",
+      alarmKind: "daily",
+      channelId: "check_me_alarms",
+    },
+    upload_log: {
+      title: "I need to upload today",
+      body: "Write your 1st log, 2nd log, what's in mind & pick what to post on.",
+      alarmId: "",
+      alarmKind: "upload_log",
+      uploadKind: "upload_today",
+      channelId: "check_me_upload_logs",
+    },
+    first_log: {
+      title: "1st Log Check-in",
+      body: "Capture what you worked on in your first half.",
+      alarmId: "",
+      alarmKind: "upload_log",
+      uploadKind: "first_log",
+      channelId: "check_me_upload_logs",
+    },
+    second_log: {
+      title: "2nd Log & Pick Platforms",
+      body: "Write your 2nd log, what's in mind & choose where to post.",
+      alarmId: "",
+      alarmKind: "upload_log",
+      uploadKind: "second_log",
+      channelId: "check_me_upload_logs",
+    },
+    automation_error: {
+      title: "Something Went Wrong",
+      body: "Check your Control Panel — a post failed or needs attention.",
+      alarmId: "",
+      alarmKind: "automation_error",
+      channelId: "check_me_errors",
+    },
+    start_automation: {
+      title: "Need to Start Automation",
+      body: "Start your Chrome boxes or local runner so today's posts go out.",
+      alarmId: "",
+      alarmKind: "start_automation",
+      channelId: "check_me_errors",
     },
     test: {
       title: "Check me Test Alert",
       body: "Supabase + GitHub Cron + Firebase Cloud Messaging is working!",
-      alarmId: "reset_1",
+      alarmId: "half1-reset",
+      alarmKind: "daily",
+      channelId: "check_me_alarms",
     },
   };
 
@@ -131,14 +181,54 @@ function buildMessage(slot, state, dateStr) {
     return slotMap[slot];
   }
 
+  // Auto-detect unread automation errors first
+  const autoAlerts = state?.automation?.alerts || [];
+  const alertedIds = new Set(alarmPrefs?.automationAlerts?.alertedIds || []);
+  const unreadErr = autoAlerts.find((a) => !a.read && !alertedIds.has(a.id));
+  if (unreadErr && alarmPrefs?.automationAlerts?.alertOnErrors !== false) {
+    return {
+      title: `Something Went Wrong: ${unreadErr.title || "Automation Error"}`,
+      body: unreadErr.message || "Open Control Panel to fix this issue.",
+      alarmId: "",
+      alarmKind: "automation_error",
+      channelId: "check_me_errors",
+    };
+  }
+
   // Auto-detect based on current IST time
   const { hour, minute } = getISTNow();
   const totalMins = hour * 60 + minute;
+  const dayOfWeek = new Date(Date.now() + 5.5 * 60 * 60 * 1000).getUTCDay();
 
   if (totalMins >= 6 * 60 + 50 && totalMins <= 7 * 60 + 15) return slotMap["7am"];
   if (totalMins >= 12 * 60 + 20 && totalMins <= 12 * 60 + 45) return slotMap["1230pm"];
   if (totalMins >= 17 * 60 + 20 && totalMins <= 17 * 60 + 45) return slotMap["530pm"];
   if (totalMins >= 20 * 60 + 50 && totalMins <= 21 * 60 + 15) return slotMap["9pm"];
+
+  // Check Upload & Log reminders from Supabase alarmPreferences (within 15 min window)
+  const uploadRules = alarmPrefs?.uploadReminders || [];
+  if (alarmPrefs?.categories?.upload_log?.enabled !== false) {
+    for (const rule of uploadRules) {
+      if (!rule?.enabled || !rule?.timeHHMM?.includes(":")) continue;
+      if (Array.isArray(rule.daysOfWeek) && rule.daysOfWeek.length > 0 && !rule.daysOfWeek.includes(dayOfWeek)) {
+        continue;
+      }
+      const [rh, rm] = rule.timeHHMM.split(":").map((n) => parseInt(n, 10));
+      if (isNaN(rh) || isNaN(rm)) continue;
+      const diff = totalMins - (rh * 60 + rm);
+      if (diff >= 0 && diff <= 15) {
+        return {
+          title: rule.label || "I need to upload today",
+          body: rule.message || "Write your 1st log, 2nd log & what's in mind.",
+          alarmId: "",
+          alarmKind: "upload_log",
+          uploadKind: rule.kind || "upload_today",
+          ruleId: rule.id || "",
+          channelId: "check_me_upload_logs",
+        };
+      }
+    }
+  }
 
   // Also check customTimers from Supabase state (within 15 min window)
   const customTimers = state?.settings?.customTimers || [];
@@ -152,12 +242,16 @@ function buildMessage(slot, state, dateStr) {
       return {
         title: timer.label || "Check me Timer",
         body:
-          timer.mode === "buzz_3m"
+          timer.speakText ||
+          (timer.mode === "buzz_3m"
             ? "Reset to work alarm (3m buzz)"
             : timer.mode === "buzz_30s"
             ? "Working check-in alarm (30s buzz)"
-            : "Scheduled study reminder",
-        alarmId: timer.id,
+            : "Scheduled study reminder"),
+        alarmId: "",
+        customTimerId: timer.id,
+        alarmKind: "custom",
+        channelId: "check_me_alarms",
       };
     }
   }
@@ -168,7 +262,9 @@ function buildMessage(slot, state, dateStr) {
       body: rec.sleepEndTime
         ? `Stay consistent today! Wake logged: ${rec.sleepEndTime}`
         : "Keep your study streak going today!",
-      alarmId: "reset_1",
+      alarmId: "half1-reset",
+      alarmKind: "daily",
+      channelId: "check_me_alarms",
     };
   }
 
@@ -194,12 +290,16 @@ async function sendFcm(accessToken, projectId, token, msg) {
           android: {
             priority: "high",
             notification: {
-              channel_id: "check_me_alarms",
+              channel_id: msg.channelId || "check_me_alarms",
               sound: "default",
             },
           },
           data: {
             alarmId: String(msg.alarmId || ""),
+            alarmKind: String(msg.alarmKind || "daily"),
+            uploadKind: String(msg.uploadKind || ""),
+            ruleId: String(msg.ruleId || ""),
+            customTimerId: String(msg.customTimerId || ""),
             source: "github_cron_supabase",
           },
         },

@@ -9,6 +9,8 @@ import {
   getCalculatorWakeNotification,
   MandatoryPushSlot
 } from "@/data/pushNotificationsPlan";
+import { isDayAllowed, mergeAlarmPreferences, UPLOAD_REMINDER_META } from "@/lib/alarmDefaults";
+import { UploadReminderRule } from "@/types/tracker";
 
 const CRON_SECRET = process.env.CRON_SECRET || process.env.SYNC_PASSCODE || process.env.AUTH_SECRET;
 const SYNC_PASSCODE = process.env.SYNC_PASSCODE || process.env.AUTH_SECRET;
@@ -90,14 +92,19 @@ async function handleReminderTrigger(request: NextRequest) {
 
   // Determine which notification to dispatch
   let targetAction: {
-    type: "alarm" | "mandatory" | "calculator";
+    type: "alarm" | "mandatory" | "calculator" | "upload_log" | "automation_error" | "start_automation";
     slot?: MandatoryPushSlot;
     alarm?: DailyAlarmSlot;
+    uploadRule?: UploadReminderRule;
+    alertId?: string;
     title: string;
     body: string;
     tag: string;
     milestoneHour?: number;
   } | null = null;
+
+  const alarmPrefs = mergeAlarmPreferences(state.settings?.alarmPreferences);
+  const reqSlotStr = String(requestedSlot || "auto");
 
   if (requestedSlot === "7am" || requestedSlot === "1230pm" || requestedSlot === "530pm" || requestedSlot === "9pm") {
     // Explicit mandatory slot requested
@@ -119,15 +126,51 @@ async function handleReminderTrigger(request: NextRequest) {
       tag: notif.tag,
       milestoneHour: wakeStatus.currentMilestoneHour
     };
+  } else if (reqSlotStr === "upload_log") {
+    const meta = UPLOAD_REMINDER_META.upload_today;
+    targetAction = {
+      type: "upload_log",
+      title: meta.label,
+      body: meta.defaultMessage,
+      tag: `upload-log-${dateStr}-${Date.now()}`
+    };
+  } else if (reqSlotStr === "automation_error") {
+    targetAction = {
+      type: "automation_error",
+      title: "Something Went Wrong",
+      body: "An automation post failed or Chrome needs attention. Tap to open Control Panel.",
+      tag: `automation-error-${dateStr}-${Date.now()}`
+    };
+  } else if (reqSlotStr === "start_automation") {
+    targetAction = {
+      type: "start_automation",
+      title: "Need to Start Automation",
+      body: "Start your Chrome boxes or local runner so today's posts go out on time.",
+      tag: `start-automation-${dateStr}-${Date.now()}`
+    };
   } else {
-    // "auto" mode: evaluate the 6 dynamic daily alarms (2 Reset-to-Work + 4 Working-or-Not check-ins)
-    if (state.activeSleep?.isSleeping && !force) {
+    // "auto" mode: check errors -> 6 dynamic daily alarms -> upload/log reminders
+    if (state.activeSleep?.isSleeping && alarmPrefs.quietDuringSleep && !force) {
       return NextResponse.json({
         success: true,
         skipped: true,
         reason: "User is currently sleeping. Daily alarms postponed.",
         istTime: timeStr
       });
+    }
+
+    const alertedIds = new Set(alarmPrefs.automationAlerts.alertedIds || []);
+    const unreadErr = (state.automation?.alerts || []).find(
+      (a) => !a.read && !alertedIds.has(a.id)
+    );
+    if (unreadErr && alarmPrefs.automationAlerts.enabled && alarmPrefs.automationAlerts.alertOnErrors) {
+      targetAction = {
+        type: "automation_error",
+        alertId: unreadErr.id,
+        title: `Something Went Wrong: ${unreadErr.title}`,
+        body: unreadErr.message || "Open Control Panel to fix this automation error.",
+        tag: `automation-error-${unreadErr.id}`
+      };
     }
 
     const alarmsTriggered = todayRecord.alarmsTriggeredToday || [];
@@ -138,11 +181,13 @@ async function handleReminderTrigger(request: NextRequest) {
       new Date()
     );
 
-    const dueAlarm = force
-      ? alarms.find((a) => !alarmsTriggered.includes(a.id)) || alarms[0]
-      : alarms.find((a) => a.isDue && !alarmsTriggered.includes(a.id));
+    const dueAlarm = alarmPrefs.categories.daily.enabled
+      ? force
+        ? alarms.find((a) => !alarmsTriggered.includes(a.id)) || alarms[0]
+        : alarms.find((a) => a.isDue && !alarmsTriggered.includes(a.id))
+      : undefined;
 
-    if (dueAlarm) {
+    if (!targetAction && dueAlarm) {
       targetAction = {
         type: "alarm",
         alarm: dueAlarm,
@@ -150,7 +195,35 @@ async function handleReminderTrigger(request: NextRequest) {
         body: dueAlarm.body,
         tag: `alarm-${dueAlarm.id}-${dateStr}`
       };
-    } else {
+    }
+
+    if (!targetAction && alarmPrefs.categories.upload_log.enabled) {
+      const nowISTDate = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+      const totalMins = hour * 60 + minute;
+      const triggeredRules = todayRecord.uploadRemindersTriggeredToday || [];
+      const dueRule = alarmPrefs.uploadReminders.find((rule) => {
+        if (!rule.enabled || rule.lastTriggeredDate === dateStr || triggeredRules.includes(rule.id)) {
+          return false;
+        }
+        if (!isDayAllowed(rule.daysOfWeek, nowISTDate)) return false;
+        const [rh, rm] = (rule.timeHHMM || "").split(":").map((n) => parseInt(n, 10));
+        if (isNaN(rh) || isNaN(rm)) return false;
+        const diff = totalMins - (rh * 60 + rm);
+        return diff >= 0 && diff <= 20;
+      });
+      if (dueRule) {
+        const meta = UPLOAD_REMINDER_META[dueRule.kind];
+        targetAction = {
+          type: "upload_log",
+          uploadRule: dueRule,
+          title: dueRule.label || meta.label,
+          body: dueRule.message || meta.defaultMessage,
+          tag: `upload-log-${dueRule.id}-${dateStr}`
+        };
+      }
+    }
+
+    if (!targetAction) {
       const nextAlarm = alarms.find((a) => !a.isPast);
       return NextResponse.json({
         success: true,
@@ -180,6 +253,7 @@ async function handleReminderTrigger(request: NextRequest) {
     targetAction.type === "alarm" && targetAction.alarm
       ? {
           isAlarm: true,
+          alarmKind: "daily",
           alarmSlot: targetAction.alarm.id,
           requireInteraction: true,
           tag: targetAction.tag,
@@ -190,6 +264,30 @@ async function handleReminderTrigger(request: NextRequest) {
                   { action: "not_working", title: "Not Working" }
                 ]
               : [{ action: "dismiss", title: "Dismiss & Start Working" }]
+        }
+      : targetAction.type === "upload_log"
+      ? {
+          isAlarm: true,
+          alarmKind: "upload_log",
+          uploadKind: targetAction.uploadRule?.kind || "upload_today",
+          ruleId: targetAction.uploadRule?.id,
+          requireInteraction: true,
+          tag: targetAction.tag,
+          actions: [
+            { action: "write_logs", title: "Write Logs" },
+            { action: "dismiss", title: "Later" }
+          ]
+        }
+      : targetAction.type === "automation_error" || targetAction.type === "start_automation"
+      ? {
+          isAlarm: true,
+          alarmKind: targetAction.type,
+          requireInteraction: true,
+          tag: targetAction.tag,
+          actions: [
+            { action: "open_panel", title: "Open Panel" },
+            { action: "dismiss", title: "Dismiss" }
+          ]
         }
       : { tag: targetAction.tag };
 
@@ -211,6 +309,25 @@ async function handleReminderTrigger(request: NextRequest) {
       if (!mandatorySent.includes(targetAction.slot)) {
         todayRecord.mandatoryRemindersSent = [...mandatorySent, targetAction.slot];
       }
+    } else if (targetAction.type === "upload_log" && targetAction.uploadRule) {
+      const existingTriggered = todayRecord.uploadRemindersTriggeredToday || [];
+      if (!existingTriggered.includes(targetAction.uploadRule.id)) {
+        todayRecord.uploadRemindersTriggeredToday = [...existingTriggered, targetAction.uploadRule.id];
+      }
+      state.settings.alarmPreferences = {
+        ...alarmPrefs,
+        uploadReminders: alarmPrefs.uploadReminders.map((r) =>
+          r.id === targetAction!.uploadRule!.id ? { ...r, lastTriggeredDate: dateStr } : r
+        )
+      };
+    } else if (targetAction.type === "automation_error" && targetAction.alertId) {
+      state.settings.alarmPreferences = {
+        ...alarmPrefs,
+        automationAlerts: {
+          ...alarmPrefs.automationAlerts,
+          alertedIds: [...(alarmPrefs.automationAlerts.alertedIds || []), targetAction.alertId].slice(-100)
+        }
+      };
     } else if (targetAction.type === "calculator") {
       const existingWakeSent = todayRecord.wakeRemindersSent || [];
       const milestone = targetAction.milestoneHour || 0;

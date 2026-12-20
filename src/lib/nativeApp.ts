@@ -1,29 +1,70 @@
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { PushNotifications } from "@capacitor/push-notifications";
-import { AlarmSlotId, CustomScheduledTimer } from "@/types/tracker";
+import {
+  ActiveAlarmKind,
+  AlarmPreferences,
+  AlarmSlotId,
+  CustomScheduledTimer,
+  UploadReminderKind,
+} from "@/types/tracker";
 import { DailyAlarmSlot } from "@/lib/sleepSchedule";
 import { saveFcmTokenToSupabase } from "@/lib/supabaseClient";
+import { isDayAllowed, mergeAlarmPreferences } from "@/lib/alarmDefaults";
 
 const ALARM_CHANNEL_ID = "check_me_alarms";
+const ERROR_CHANNEL_ID = "check_me_errors";
+const UPLOAD_CHANNEL_ID = "check_me_upload_logs";
 const FCM_TOKEN_KEY = "check_me_fcm_token";
+const SCHEDULED_IDS_KEY = "check_me_native_scheduled_ids";
 
-// Stable numeric IDs for Android/iOS LocalNotifications
-const DAILY_ALARM_IDS: Record<string, number> = {
-  reset_1: 1001,
-  reset_2: 1002,
-  reset_3: 1003,
-  checkin_1: 1004,
-  checkin_2: 1005,
-  checkin_3: 1006,
+// Exact match with AlarmSlotId in sleepSchedule.ts / types/tracker.ts
+const DAILY_ALARM_IDS: Record<AlarmSlotId, number> = {
+  "half1-reset": 1001,
+  "half1-check1": 1002,
+  "half1-check2": 1003,
+  "half2-reset": 1004,
+  "half2-check1": 1005,
+  "half2-check2": 1006,
 };
 
-function customTimerNumericId(id: string): number {
+function stableNumericId(prefix: number, id: string): number {
   let hash = 0;
   for (let i = 0; i < id.length; i++) {
     hash = (hash * 31 + id.charCodeAt(i)) | 0;
   }
-  return 2000 + (Math.abs(hash) % 10000);
+  return prefix + (Math.abs(hash) % 9000);
+}
+
+function loadPreviousScheduledIds(): number[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(SCHEDULED_IDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((n) => typeof n === "number") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveScheduledIds(ids: number[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(SCHEDULED_IDS_KEY, JSON.stringify(ids));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export interface NativeNotificationEventPayload {
+  kind: ActiveAlarmKind;
+  alarmId?: AlarmSlotId;
+  ruleId?: string;
+  uploadKind?: UploadReminderKind;
+  customTimerId?: string;
+  actionId?: string;
+  title?: string;
+  body?: string;
 }
 
 export function isNativeApp(): boolean {
@@ -43,19 +84,76 @@ export function getSavedFcmToken(): string | null {
 export async function ensureNativeNotificationChannel(): Promise<void> {
   if (!isNativeApp() || Capacitor.getPlatform() !== "android") return;
   try {
-    await LocalNotifications.createChannel({
-      id: ALARM_CHANNEL_ID,
-      name: "Check me Alarms",
-      description: "High-priority study alarms and check-in reminders",
-      importance: 5, // MAX importance for heads-up alarm alerts
-      visibility: 1, // Public on lock screen
-      sound: "default",
-      vibration: true,
-      lights: true,
-      lightColor: "#3b82f6",
-    });
+    await Promise.all([
+      LocalNotifications.createChannel({
+        id: ALARM_CHANNEL_ID,
+        name: "Check me Alarms",
+        description: "High-priority study alarms and check-in reminders",
+        importance: 5, // MAX importance for heads-up alarm alerts
+        visibility: 1, // Public on lock screen
+        sound: "default",
+        vibration: true,
+        lights: true,
+        lightColor: "#3b82f6",
+      }),
+      LocalNotifications.createChannel({
+        id: ERROR_CHANNEL_ID,
+        name: "Automation Errors",
+        description: "Urgent alerts when a post fails or Chrome needs attention",
+        importance: 5,
+        visibility: 1,
+        sound: "default",
+        vibration: true,
+        lights: true,
+        lightColor: "#ef4444",
+      }),
+      LocalNotifications.createChannel({
+        id: UPLOAD_CHANNEL_ID,
+        name: "Upload & Daily Logs",
+        description: "Reminders for 1st log, 2nd log, what's in mind & platforms",
+        importance: 4,
+        visibility: 1,
+        sound: "default",
+        vibration: true,
+        lights: true,
+        lightColor: "#6366f1",
+      }),
+    ]);
   } catch (err) {
-    console.warn("Could not create Android alarm channel:", err);
+    console.warn("Could not create Android notification channels:", err);
+  }
+}
+
+async function ensureNativeActionTypes(): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: "CHECKIN_ACTIONS",
+          actions: [
+            { id: "working", title: "Yes, Working" },
+            { id: "not_working", title: "Not Working" },
+          ],
+        },
+        {
+          id: "UPLOAD_ACTIONS",
+          actions: [
+            { id: "write_logs", title: "Write Logs" },
+            { id: "snooze", title: "Snooze" },
+          ],
+        },
+        {
+          id: "AUTO_ACTIONS",
+          actions: [
+            { id: "open_panel", title: "Open Panel" },
+            { id: "dismiss", title: "Dismiss" },
+          ],
+        },
+      ],
+    });
+  } catch {
+    // Some Android/iOS versions silently ignore action registration
   }
 }
 
@@ -75,7 +173,7 @@ export async function requestNativeNotificationPermissions(): Promise<boolean> {
 }
 
 export async function initNativePushAndAlarms(callbacks: {
-  onAlarmOpen?: (alarmId: AlarmSlotId) => void;
+  onAlarmOpen?: (payload: NativeNotificationEventPayload) => void;
   onFcmToken?: (token: string) => void;
 }): Promise<() => void> {
   if (!isNativeApp()) return () => {};
@@ -84,16 +182,25 @@ export async function initNativePushAndAlarms(callbacks: {
 
   try {
     await ensureNativeNotificationChannel();
+    await ensureNativeActionTypes();
     await requestNativeNotificationPermissions();
 
     // Listen to local alarm taps
     const localActionSub = await LocalNotifications.addListener(
       "localNotificationActionPerformed",
       (event) => {
-        const alarmId = event.notification?.extra?.alarmId as AlarmSlotId | undefined;
-        if (alarmId) {
-          callbacks.onAlarmOpen?.(alarmId);
-        }
+        const extra = (event.notification?.extra || {}) as Record<string, string>;
+        const kind = (extra.alarmKind as ActiveAlarmKind) || "daily";
+        callbacks.onAlarmOpen?.({
+          kind,
+          alarmId: extra.alarmId as AlarmSlotId | undefined,
+          ruleId: extra.ruleId,
+          uploadKind: extra.uploadKind as UploadReminderKind | undefined,
+          customTimerId: extra.customTimerId,
+          actionId: event.actionId,
+          title: event.notification?.title,
+          body: event.notification?.body,
+        });
       }
     );
     cleanups.push(() => localActionSub.remove());
@@ -106,7 +213,6 @@ export async function initNativePushAndAlarms(callbacks: {
         // ignore storage errors
       }
       console.log("[Check me] FCM device token:", token.value);
-      // Persist token to Supabase so GitHub Actions cron can send FCM notifications
       saveFcmTokenToSupabase(token.value).catch(() => {});
       callbacks.onFcmToken?.(token.value);
     });
@@ -123,11 +229,18 @@ export async function initNativePushAndAlarms(callbacks: {
     const pushActionSub = await PushNotifications.addListener(
       "pushNotificationActionPerformed",
       (action) => {
-        const data = action.notification?.data as Record<string, string> | undefined;
-        const alarmId = data?.alarmId as AlarmSlotId | undefined;
-        if (alarmId) {
-          callbacks.onAlarmOpen?.(alarmId);
-        }
+        const data = (action.notification?.data || {}) as Record<string, string>;
+        const kind = (data.alarmKind as ActiveAlarmKind) || "daily";
+        callbacks.onAlarmOpen?.({
+          kind,
+          alarmId: data.alarmId as AlarmSlotId | undefined,
+          ruleId: data.ruleId,
+          uploadKind: data.uploadKind as UploadReminderKind | undefined,
+          customTimerId: data.customTimerId,
+          actionId: action.actionId,
+          title: action.notification?.title,
+          body: action.notification?.body,
+        });
       }
     );
     cleanups.push(() => pushActionSub.remove());
@@ -151,10 +264,55 @@ export async function initNativePushAndAlarms(callbacks: {
   };
 }
 
+function getNextScheduledDate(
+  timeHHMM: string,
+  daysOfWeek: number[] | undefined,
+  repeat: boolean,
+  nowMs: number
+): Date | null {
+  if (!timeHHMM || !timeHHMM.includes(":")) return null;
+  const [hh, mm] = timeHHMM.split(":").map((n) => parseInt(n, 10));
+  if (isNaN(hh) || isNaN(mm)) return null;
+
+  for (let offset = 0; offset < 7; offset++) {
+    const candidate = new Date();
+    candidate.setHours(hh, mm, 0, 0);
+    candidate.setDate(candidate.getDate() + offset);
+    if (candidate.getTime() <= nowMs + 1000) continue;
+    if (!repeat && offset > 0) return null;
+    if (isDayAllowed(daysOfWeek, candidate)) return candidate;
+    if (!repeat) return null;
+  }
+  return null;
+}
+
+export async function cancelAllManagedNativeAlarms(): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    const pending = await LocalNotifications.getPending().catch(() => ({ notifications: [] }));
+    const idSet = new Set<number>([
+      ...Object.values(DAILY_ALARM_IDS),
+      ...loadPreviousScheduledIds(),
+      ...(pending.notifications || []).map((n) => n.id),
+    ]);
+    // Preserve one-off test alarm id 9999 only if needed; safe to clear all managed ids
+    const idsToCancel = Array.from(idSet)
+      .filter((id) => id !== 9999)
+      .map((id) => ({ id }));
+    if (idsToCancel.length > 0) {
+      await LocalNotifications.cancel({ notifications: idsToCancel }).catch(() => {});
+    }
+    saveScheduledIds([]);
+  } catch (err) {
+    console.warn("[Check me] cancelAllManagedNativeAlarms error:", err);
+  }
+}
+
 export async function scheduleNativeDailyAlarms(
   alarms: DailyAlarmSlot[],
   customTimers: CustomScheduledTimer[] = [],
-  todayStr: string
+  todayStr: string,
+  alarmPreferencesInput?: AlarmPreferences | null
 ): Promise<void> {
   if (!isNativeApp()) return;
 
@@ -163,7 +321,12 @@ export async function scheduleNativeDailyAlarms(
     if (perm.display !== "granted") return;
 
     await ensureNativeNotificationChannel();
+    await ensureNativeActionTypes();
 
+    // Always cancel ALL previously scheduled IDs (fixes lingering deleted/disabled timers)
+    await cancelAllManagedNativeAlarms();
+
+    const prefs = mergeAlarmPreferences(alarmPreferencesInput);
     const nowMs = Date.now();
     const notifications: Array<{
       id: number;
@@ -171,80 +334,142 @@ export async function scheduleNativeDailyAlarms(
       body: string;
       schedule: { at: Date; allowWhileIdle: true };
       channelId: string;
+      actionTypeId?: string;
       extra: Record<string, string>;
-      smallIcon?: string;
     }> = [];
 
-    // Cancel previously scheduled alarms managed by us
-    const idsToCancel = [
-      ...Object.values(DAILY_ALARM_IDS).map((id) => ({ id })),
-      ...customTimers.map((t) => ({ id: customTimerNumericId(t.id) })),
-    ];
-    if (idsToCancel.length > 0) {
-      await LocalNotifications.cancel({ notifications: idsToCancel }).catch(() => {});
-    }
-
     // 1. Schedule the 6 daily sleep-derived alarms
-    for (const alarm of alarms) {
-      if (!alarm.scheduledIso) continue;
-      const fireAt = new Date(alarm.scheduledIso);
-      if (isNaN(fireAt.getTime()) || fireAt.getTime() <= nowMs + 1000) continue;
+    if (prefs.categories.daily.enabled) {
+      for (const alarm of alarms) {
+        if (!alarm.scheduledIso) continue;
+        const fireAt = new Date(alarm.scheduledIso);
+        if (isNaN(fireAt.getTime()) || fireAt.getTime() <= nowMs + 1000) continue;
 
-      notifications.push({
-        id: DAILY_ALARM_IDS[alarm.id] || 1099,
-        title: alarm.title,
-        body: alarm.body,
-        schedule: { at: fireAt, allowWhileIdle: true },
-        channelId: ALARM_CHANNEL_ID,
-        extra: { alarmId: alarm.id, date: todayStr },
-      });
+        notifications.push({
+          id: DAILY_ALARM_IDS[alarm.id],
+          title: alarm.title,
+          body: alarm.body,
+          schedule: { at: fireAt, allowWhileIdle: true },
+          channelId: ALARM_CHANNEL_ID,
+          actionTypeId: alarm.type === "checkin" ? "CHECKIN_ACTIONS" : undefined,
+          extra: {
+            alarmKind: "daily",
+            alarmId: alarm.id,
+            date: todayStr,
+          },
+        });
+      }
     }
 
     // 2. Schedule enabled custom timers
-    for (const timer of customTimers) {
-      if (!timer.enabled || !timer.timeHHMM?.includes(":")) continue;
-      const [hh, mm] = timer.timeHHMM.split(":").map((n) => parseInt(n, 10));
-      if (isNaN(hh) || isNaN(mm)) continue;
+    if (prefs.categories.custom.enabled) {
+      for (const timer of customTimers) {
+        if (!timer.enabled) continue;
+        const repeat = timer.repeatDaily || (timer.daysOfWeek && timer.daysOfWeek.length > 0);
+        const fireAt = getNextScheduledDate(timer.timeHHMM, timer.daysOfWeek, Boolean(repeat), nowMs);
+        if (!fireAt) continue;
 
-      const fireAt = new Date();
-      fireAt.setHours(hh, mm, 0, 0);
-      if (fireAt.getTime() <= nowMs + 1000) {
-        if (timer.repeatDaily) {
-          fireAt.setDate(fireAt.getDate() + 1);
-        } else {
-          continue;
-        }
+        notifications.push({
+          id: stableNumericId(2000, timer.id),
+          title: timer.label || "Check me Timer",
+          body:
+            timer.speakText ||
+            (timer.mode === "buzz_3m"
+              ? "Reset to work alarm (3m buzz)"
+              : timer.mode === "buzz_30s"
+              ? "Working check-in alarm (30s buzz)"
+              : "Scheduled study timer"),
+          schedule: { at: fireAt, allowWhileIdle: true },
+          channelId: ALARM_CHANNEL_ID,
+          extra: {
+            alarmKind: "custom",
+            customTimerId: timer.id,
+            date: todayStr,
+          },
+        });
       }
+    }
 
-      notifications.push({
-        id: customTimerNumericId(timer.id),
-        title: timer.label || "Check me Timer",
-        body:
-          timer.mode === "buzz_3m"
-            ? "Reset to work alarm (3m buzz)"
-            : timer.mode === "buzz_30s"
-            ? "Working check-in alarm (30s buzz)"
-            : "Scheduled study timer",
-        schedule: { at: fireAt, allowWhileIdle: true },
-        channelId: ALARM_CHANNEL_ID,
-        extra: { customTimerId: timer.id, date: todayStr },
-      });
+    // 3. Schedule Upload & Daily Log prompt reminders
+    if (prefs.categories.upload_log.enabled) {
+      for (const rule of prefs.uploadReminders) {
+        if (!rule.enabled) continue;
+        const fireAt = getNextScheduledDate(rule.timeHHMM, rule.daysOfWeek, true, nowMs);
+        if (!fireAt) continue;
+
+        notifications.push({
+          id: stableNumericId(12000, rule.id),
+          title: rule.label || "Upload & Log Check-in",
+          body:
+            rule.message ||
+            "Time to write your 1st log, 2nd log, what's in mind & pick what to post on.",
+          schedule: { at: fireAt, allowWhileIdle: true },
+          channelId: UPLOAD_CHANNEL_ID,
+          actionTypeId: "UPLOAD_ACTIONS",
+          extra: {
+            alarmKind: "upload_log",
+            ruleId: rule.id,
+            uploadKind: rule.kind,
+            date: todayStr,
+          },
+        });
+      }
+    }
+
+    // 4. Schedule Daily "Start Automation" check-in reminder
+    if (
+      prefs.categories.start_automation.enabled &&
+      prefs.automationAlerts.enabled &&
+      prefs.automationAlerts.alertOnNeedsStart &&
+      prefs.automationAlerts.dailyStartCheckTimeHHMM
+    ) {
+      const fireAt = getNextScheduledDate(
+        prefs.automationAlerts.dailyStartCheckTimeHHMM,
+        [0, 1, 2, 3, 4, 5, 6],
+        true,
+        nowMs
+      );
+      if (fireAt) {
+        notifications.push({
+          id: 22001,
+          title: "Start Daily Automation?",
+          body: "Check your Mac runner & Chrome boxes so today's posts and clips go out on time.",
+          schedule: { at: fireAt, allowWhileIdle: true },
+          channelId: ERROR_CHANNEL_ID,
+          actionTypeId: "AUTO_ACTIONS",
+          extra: {
+            alarmKind: "start_automation",
+            date: todayStr,
+          },
+        });
+      }
     }
 
     if (notifications.length > 0) {
       await LocalNotifications.schedule({ notifications });
+      saveScheduledIds(notifications.map((n) => n.id));
     }
   } catch (err) {
     console.warn("[Check me] scheduleNativeDailyAlarms error:", err);
   }
 }
 
-export async function showNativeTestAlarm(title: string, body: string): Promise<boolean> {
+export async function showNativeTestAlarm(
+  title: string,
+  body: string,
+  kind: ActiveAlarmKind = "daily"
+): Promise<boolean> {
   if (!isNativeApp()) return false;
   try {
     const granted = await requestNativeNotificationPermissions();
     if (!granted) return false;
     await ensureNativeNotificationChannel();
+    const channelId =
+      kind === "automation_error"
+        ? ERROR_CHANNEL_ID
+        : kind === "upload_log"
+        ? UPLOAD_CHANNEL_ID
+        : ALARM_CHANNEL_ID;
     await LocalNotifications.schedule({
       notifications: [
         {
@@ -252,7 +477,8 @@ export async function showNativeTestAlarm(title: string, body: string): Promise<
           title,
           body,
           schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true },
-          channelId: ALARM_CHANNEL_ID,
+          channelId,
+          extra: { alarmKind: kind },
         },
       ],
     });

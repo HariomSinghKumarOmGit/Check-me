@@ -1,0 +1,65 @@
+# Free cloud Android APK build config for private repos (Codemagic includes 500 free min/month).
+# Connect your private GitHub repo in https://codemagic.io/ and run the `android-apk` workflow.
+#
+# Optional Codemagic Environment Variables (group: `checkme_secrets`):
+#   - NEXT_PUBLIC_SUPABASE_URL
+#   - NEXT_PUBLIC_SUPABASE_ANON_KEY
+#   - NEXT_PUBLIC_API_BASE_URL   (your deployed Vercel app URL, e.g. https://check-me.vercel.app)
+#   - GOOGLE_SERVICES_JSON_BASE64 (optional: base64 of android/app/google-services.json for FCM)
+#   - ANDROID_KEYSTORE_BASE64    (optional: base64 of persistent .jks for in-place updates)
+#   - ANDROID_KEYSTORE_PASSWORD
+#   - ANDROID_KEY_ALIAS
+#   - ANDROID_KEY_PASSWORD
+
+workflows:
+  android-apk:
+    name: Build Check me Android APK
+    max_build_duration: 30
+    instance_type: linux_x2
+    environment:
+      java: 21
+      node: 22
+      groups:
+        - checkme_secrets
+    scripts:
+      - name: Install npm dependencies
+        script: npm ci
+
+      - name: Build Next.js static export for Capacitor
+        script: |
+          export NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-$SUPABASE_URL}"
+          npm run app:build
+
+      - name: Sync Capacitor Android project
+        script: npx cap sync android
+
+      - name: Inject Firebase google-services.json (if provided)
+        script: |
+          if [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
+            echo "Injected android/app/google-services.json"
+          else
+            echo "GOOGLE_SERVICES_JSON_BASE64 not set — building APK with local alarms (no FCM)."
+          fi
+
+      - name: Build signed release APK or debug APK
+        script: |
+          cd android
+          chmod +x gradlew
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/checkme-release.jks
+            export ANDROID_KEYSTORE_PATH="/tmp/checkme-release.jks"
+            export VERSION_CODE="${PROJECT_BUILD_NUMBER:-1}"
+            export VERSION_NAME="1.0.${PROJECT_BUILD_NUMBER:-1}"
+            ./gradlew assembleRelease
+          else
+            export VERSION_CODE="${PROJECT_BUILD_NUMBER:-1}"
+            export VERSION_NAME="1.0.${PROJECT_BUILD_NUMBER:-1}"
+            ./gradlew assembleDebug
+          fi
+    artifacts:
+      - android/app/build/outputs/apk/release/*.apk
+      - android/app/build/outputs/apk/debug/*.apk
+    publishing:
+      email:
+        recipients: []

@@ -55,6 +55,7 @@ interface AutomationControlPanelProps {
   onUpdateRecord: (updates: Partial<DailyTrackingRecord>) => void;
   onSyncNow: () => Promise<void>;
   isSyncing: boolean;
+  onOpenQuickLog?: () => void;
 }
 
 const STATUS_STYLES: Record<
@@ -91,6 +92,7 @@ export const AutomationControlPanel: React.FC<AutomationControlPanelProps> = ({
   onUpdateRecord,
   onSyncNow,
   isSyncing,
+  onOpenQuickLog,
 }) => {
   const [activeTab, setActiveTab] = useState<PanelTab>("overview");
   const [previewPlatform, setPreviewPlatform] = useState<
@@ -201,17 +203,17 @@ export const AutomationControlPanel: React.FC<AutomationControlPanelProps> = ({
       const res = await fetch(getApiUrl(`/api/profiles/${platform}/stage`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, title, visible: true }),
+        body: JSON.stringify({ text, title, visible: false }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         note?: string;
         error?: string;
       };
       if (!res.ok) {
-        showToast(data.error || `Could not open ${platform} Chrome profile.`);
+        showToast(data.error || `Could not stage ${platform} in Web Box.`);
         return;
       }
-      showToast(data.note || `Opened ${platform} composer in Chrome.`);
+      showToast(data.note || `Staged ${platform} composer in Web Box.`);
     } catch {
       showToast("Failed to stage post in Chrome.");
     } finally {
@@ -480,16 +482,30 @@ export const AutomationControlPanel: React.FC<AutomationControlPanelProps> = ({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={onSyncNow}
-            disabled={isSyncing}
-            aria-label="Sync cloud state"
-            className="min-h-[44px] min-w-[44px] px-3 rounded-2xl hairline-border bg-[var(--bg-card)] flex items-center justify-center gap-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)] transition-colors disabled:opacity-50 shrink-0"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">Sync</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenQuickLog && (
+              <button
+                type="button"
+                onClick={onOpenQuickLog}
+                aria-label="Open quick upload & log prompt"
+                title="Write 1st log, 2nd log, what's in mind & pick platforms"
+                className="min-h-[44px] px-3 rounded-2xl hairline-border bg-[var(--bg-card)] flex items-center justify-center gap-1.5 text-xs font-semibold hover:bg-[var(--bg-subtle)] transition-colors shrink-0"
+              >
+                <Bell className="w-3.5 h-3.5 text-indigo-500" />
+                <span className="hidden sm:inline">Log</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onSyncNow}
+              disabled={isSyncing}
+              aria-label="Sync cloud state"
+              className="min-h-[44px] min-w-[44px] px-3 rounded-2xl hairline-border bg-[var(--bg-card)] flex items-center justify-center gap-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)] transition-colors disabled:opacity-50 shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">Sync</span>
+            </button>
+          </div>
         </div>
 
         {/* Sub-Nav Tabs */}

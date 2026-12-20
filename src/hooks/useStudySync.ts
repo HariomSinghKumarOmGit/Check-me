@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { StudyState } from "@/types/tracker";
+import { mergeAlarmPreferences } from "@/lib/alarmDefaults";
 import {
   loadSavedState,
   saveStateLocally,
@@ -51,11 +52,17 @@ function mergeCloudAndLocalState(
       ? {
           settings: {
             ...local.settings,
-            ...remote.settings
+            ...remote.settings,
+            alarmPreferences: mergeAlarmPreferences(
+              remote.settings?.alarmPreferences || local.settings?.alarmPreferences
+            )
           },
-          activeSleep: remote.activeSleep !== undefined ? remote.activeSleep : local.activeSleep
+          activeSleep: remote.activeSleep !== undefined ? remote.activeSleep : local.activeSleep,
+          ...(remote.automation ? { automation: remote.automation } : local.automation ? { automation: local.automation } : {})
         }
-      : {}),
+      : {
+          ...(local.automation ? { automation: local.automation } : remote.automation ? { automation: remote.automation } : {})
+        }),
     dailyRecords: mergedRecords,
     pushSubscriptions: remote.pushSubscriptions || local.pushSubscriptions,
     lastSyncedAt: remoteUpdatedAt || remote.lastSyncedAt || local.lastSyncedAt

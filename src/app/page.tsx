@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { StudyState, DailyTrackingRecord, AppSettings, AlarmSlotId, WorkCheckinStatus, CustomMilestoneItem, AutomationConfig } from "@/types/tracker";
+import { ActiveAlarm, StudyState, DailyTrackingRecord, AppSettings, AlarmSlotId, WorkCheckinStatus, CustomMilestoneItem, AutomationConfig, UploadReminderKind } from "@/types/tracker";
 import {
   getTodayDateString,
   createDefaultRecord,
@@ -18,7 +18,8 @@ import { SleepTrackerModal } from "@/components/SleepTrackerModal";
 import { AlarmOverlayModal } from "@/components/AlarmOverlayModal";
 import { AutomationControlPanel } from "@/components/AutomationControlPanel";
 import { createDefaultAutomationConfig } from "@/lib/automationEngine";
-import { calculateDayHalves, calculateSixDailyAlarms, clearSleepFromRecord, DailyAlarmSlot } from "@/lib/sleepSchedule";
+import { calculateDayHalves, calculateSixDailyAlarms, clearSleepFromRecord } from "@/lib/sleepSchedule";
+import { dailySlotToActiveAlarm, mergeAlarmPreferences, UPLOAD_REMINDER_META } from "@/lib/alarmDefaults";
 import { registerPushSubscription } from "@/lib/notifications";
 import { useStudySync } from "@/hooks/useStudySync";
 import { useReminderPolling } from "@/hooks/useReminderPolling";
@@ -41,7 +42,7 @@ export default function Home() {
   const [isSleepModalOpen, setIsSleepModalOpen] = useState(false);
   const [appMode, setAppMode] = useState<"todo" | "control">("todo");
   const [slideAnim, setSlideAnim] = useState<"left" | "right" | "">("");
-  const [activeAlarm, setActiveAlarm] = useState<DailyAlarmSlot | null>(null);
+  const [activeAlarm, setActiveAlarm] = useState<ActiveAlarm | null>(null);
 
   // Swipe gesture tracking
   const touchStartX = useRef<number | null>(null);
@@ -50,20 +51,59 @@ export default function Home() {
   useReminderPolling(state, persistState, setActiveAlarm);
   useNativeAlarms(state, setActiveAlarm);
 
-  const handleDismissReset = useCallback(() => {
+  const handleDismissAlarm = useCallback(() => {
     setActiveAlarm(null);
   }, []);
 
   const snoozeTimeoutRef = useRef<number | null>(null);
-  const handleSnoozeAlarm = useCallback((alarm: DailyAlarmSlot) => {
-    setActiveAlarm(null);
-    if (snoozeTimeoutRef.current) {
-      window.clearTimeout(snoozeTimeoutRef.current);
-    }
-    snoozeTimeoutRef.current = window.setTimeout(() => {
-      setActiveAlarm(alarm);
-    }, 5 * 60 * 1000);
+  useEffect(() => {
+    return () => {
+      if (snoozeTimeoutRef.current) {
+        window.clearTimeout(snoozeTimeoutRef.current);
+      }
+    };
   }, []);
+
+  const handleSnoozeAlarm = useCallback(
+    (alarm: ActiveAlarm) => {
+      setActiveAlarm(null);
+      if (snoozeTimeoutRef.current) {
+        window.clearTimeout(snoozeTimeoutRef.current);
+      }
+      const mins = mergeAlarmPreferences(state?.settings?.alarmPreferences).snoozeMinutes || 5;
+      snoozeTimeoutRef.current = window.setTimeout(() => {
+        setActiveAlarm({ ...alarm, uid: `${alarm.uid}-snooze-${Date.now()}` });
+      }, mins * 60 * 1000);
+    },
+    [state?.settings?.alarmPreferences]
+  );
+
+  const handleSaveQuickLog = useCallback(
+    (updates: Partial<DailyTrackingRecord>, openPanel = false) => {
+      if (!state) return;
+      const today = getTodayDateString();
+      const existing = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
+      const nextRec: DailyTrackingRecord = {
+        ...existing,
+        ...updates,
+        updatedAt: new Date().toISOString()
+      };
+      persistState(
+        {
+          ...state,
+          dailyRecords: {
+            ...state.dailyRecords,
+            [today]: nextRec
+          }
+        },
+        true
+      );
+      if (openPanel) {
+        setAppMode("control");
+      }
+    },
+    [state, persistState]
+  );
 
   const handleAnswerCheckin = useCallback(
     (slotId: AlarmSlotId, status: WorkCheckinStatus) => {
@@ -97,25 +137,68 @@ export default function Home() {
     [state, persistState]
   );
 
-  // Handle notification click deep-link (?alarm=<slotId>&action=<working|not_working|dismiss|open>)
+  // Handle notification click deep-link (?alarm=<slotId>&kind=<kind>&uploadKind=<...>&action=<...>)
   useEffect(() => {
     if (!state || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const alarmId = params.get("alarm") as AlarmSlotId | null;
+    const kind = params.get("kind");
+    const uploadKindParam = (params.get("uploadKind") || "upload_today") as UploadReminderKind;
+    const ruleId = params.get("ruleId");
     const action = params.get("action");
-    if (!alarmId) return;
+    if (!alarmId && !kind) return;
 
+    const prefs = mergeAlarmPreferences(state.settings?.alarmPreferences);
     const today = getTodayDateString();
     const rec = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
-    const alarms = calculateSixDailyAlarms(rec.sleepStartTime, rec.sleepEndTime, today);
-    const matched = alarms.find((a) => a.id === alarmId);
 
-    if (action === "working" || action === "not_working") {
-      handleAnswerCheckin(alarmId, action);
-    } else if (action === "dismiss") {
-      setActiveAlarm(null);
-    } else if (matched) {
-      setActiveAlarm(matched);
+    if (kind === "upload_log") {
+      if (action !== "dismiss") {
+        const rule = ruleId ? prefs.uploadReminders.find((r) => r.id === ruleId) : undefined;
+        const meta = UPLOAD_REMINDER_META[rule?.kind || uploadKindParam] || UPLOAD_REMINDER_META.upload_today;
+        setActiveAlarm({
+          kind: "upload_log",
+          uid: `dl-upload-${rule?.id || uploadKindParam}-${Date.now()}`,
+          category: "upload_log",
+          title: rule?.label || meta.label,
+          body: rule?.message || meta.defaultMessage,
+          label: meta.badge,
+          scheduledTimeStr: "Now",
+          durationSeconds: prefs.categories.upload_log.durationSeconds,
+          toneOverride: rule?.tone,
+          speakText: rule?.speakText || meta.defaultSpoken,
+          uploadKind: rule?.kind || uploadKindParam
+        });
+      }
+    } else if (kind === "automation_error" || kind === "start_automation") {
+      if (action === "open_panel") {
+        setAppMode("control");
+      } else if (action !== "dismiss") {
+        setActiveAlarm({
+          kind,
+          uid: `dl-${kind}-${Date.now()}`,
+          category: kind,
+          title: kind === "automation_error" ? "Something Went Wrong" : "Need to Start Automation",
+          body:
+            kind === "automation_error"
+              ? "Check Control Panel for failed posts or Chrome profile issues."
+              : "Start your Chrome boxes or local runner so today's posts go out.",
+          label: kind === "automation_error" ? "Error" : "Start",
+          scheduledTimeStr: "Now",
+          durationSeconds: prefs.categories[kind].durationSeconds
+        });
+      }
+    } else if (alarmId) {
+      const alarms = calculateSixDailyAlarms(rec.sleepStartTime, rec.sleepEndTime, today);
+      const matched = alarms.find((a) => a.id === alarmId);
+
+      if (action === "working" || action === "not_working") {
+        handleAnswerCheckin(alarmId, action);
+      } else if (action === "dismiss") {
+        setActiveAlarm(null);
+      } else if (matched) {
+        setActiveAlarm(dailySlotToActiveAlarm(matched));
+      }
     }
 
     // Clean query string without reloading
@@ -485,17 +568,46 @@ export default function Home() {
     );
   };
 
+  const todayRecordForAlarm =
+    state.dailyRecords[todayStr] || createDefaultRecord(todayStr, state.settings?.startDate);
+  const alarmPreferences = mergeAlarmPreferences(state.settings?.alarmPreferences);
+
   if (appMode === "control") {
     return (
-      <AutomationControlPanel
-        state={state}
-        record={currentRecord}
-        onBackToTodo={() => setAppMode("todo")}
-        onUpdateAutomation={handleUpdateAutomation}
-        onUpdateRecord={handleUpdateRecord}
-        onSyncNow={handleManualSync}
-        isSyncing={isSyncing}
-      />
+      <>
+        <AutomationControlPanel
+          state={state}
+          record={currentRecord}
+          onBackToTodo={() => setAppMode("todo")}
+          onUpdateAutomation={handleUpdateAutomation}
+          onUpdateRecord={handleUpdateRecord}
+          onSyncNow={handleManualSync}
+          isSyncing={isSyncing}
+          onOpenQuickLog={() =>
+            setActiveAlarm({
+              kind: "upload_log",
+              uid: `manual-upload-${Date.now()}`,
+              category: "upload_log",
+              title: UPLOAD_REMINDER_META.upload_today.label,
+              body: UPLOAD_REMINDER_META.upload_today.defaultMessage,
+              label: "Quick Capture",
+              scheduledTimeStr: "Now",
+              durationSeconds: alarmPreferences.categories.upload_log.durationSeconds,
+              uploadKind: "upload_today",
+            })
+          }
+        />
+        <AlarmOverlayModal
+          alarm={activeAlarm}
+          alarmPreferences={alarmPreferences}
+          record={todayRecordForAlarm}
+          onDismiss={handleDismissAlarm}
+          onAnswerCheckin={handleAnswerCheckin}
+          onSnooze={handleSnoozeAlarm}
+          onSaveQuickLog={handleSaveQuickLog}
+          onOpenControlPanel={() => setAppMode("control")}
+        />
+      </>
     );
   }
 
@@ -649,12 +761,16 @@ export default function Home() {
         onGoToNextDay={handleGoToNextDay}
         onGoToToday={handleGoToToday}
       />
-      {/* 6. Active Continuous Buzzing Alarm Overlay (3m Reset / 30s Check-in) */}
+      {/* 6. Active Custom-Sound Alarm & Quick-Capture Overlay */}
       <AlarmOverlayModal
         alarm={activeAlarm}
-        onDismissReset={handleDismissReset}
+        alarmPreferences={alarmPreferences}
+        record={todayRecordForAlarm}
+        onDismiss={handleDismissAlarm}
         onAnswerCheckin={handleAnswerCheckin}
         onSnooze={handleSnoozeAlarm}
+        onSaveQuickLog={handleSaveQuickLog}
+        onOpenControlPanel={() => setAppMode("control")}
       />
     </div>
   );

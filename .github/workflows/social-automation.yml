@@ -2,7 +2,9 @@ name: Cloud Social Automation & YouTube Watcher
 
 on:
   schedule:
-    # Daily auto-post at 9:30 PM IST (16:00 UTC)
+    # Bluesky/cloud auto-posts: 8:30 AM, 4:00 PM & 9:30 PM IST (03:00, 10:30, 16:00 UTC)
+    - cron: '0 3 * * *'
+    - cron: '30 10 * * *'
     - cron: '0 16 * * *'
     # Watch YouTube channel RSS for new lives/VODs every 4 hours
     - cron: '15 */4 * * *'
@@ -34,6 +36,9 @@ jobs:
           X_USER_ACCESS_TOKEN: ${{ secrets.X_USER_ACCESS_TOKEN }}
           LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
           LINKEDIN_AUTHOR_URN: ${{ secrets.LINKEDIN_AUTHOR_URN }}
+          BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
+          BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
+          DEVTO_API_KEY: ${{ secrets.DEVTO_API_KEY }}
           YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
           AUTOMATION_MODE: ${{ inputs.mode || (github.event.schedule == '15 */4 * * *' && 'streams' || 'full') }}
         run: node scripts/run-social-automation.mjs

@@ -34,10 +34,16 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
-        <!-- Default FCM notification channel for Firebase Cloud Messaging -->
+        <!-- Default FCM notification channel, icon & accent for Firebase Cloud Messaging -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="check_me_alarms" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_check_me" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
     </application>
 
     <!-- Permissions -->

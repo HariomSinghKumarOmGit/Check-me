@@ -1,5 +1,6 @@
 import { StudyState, DailyTrackingRecord, CustomMilestoneItem } from "@/types/tracker";
 import { getMLDayForDate, getRustDayForDate } from "@/data/syllabus";
+import { createDefaultAlarmPreferences, mergeAlarmPreferences } from "./alarmDefaults";
 import {
   formatDateKey,
   parseDateKey,
@@ -116,6 +117,7 @@ export function createInitialState(): StudyState {
       syncPasscode: "TRACKER-2026",
       customTimers: [],
       scheduledPriorities: [],
+      alarmPreferences: createDefaultAlarmPreferences(),
       weights: {
         ml: 30,
         rust: 10,
@@ -158,13 +160,15 @@ export function loadSavedState(): StudyState {
       lastSyncedAt: parsed.lastSyncedAt || undefined,
       settings: {
         ...initial.settings,
-        ...(parsed.settings || {})
+        ...(parsed.settings || {}),
+        alarmPreferences: mergeAlarmPreferences(parsed.settings?.alarmPreferences)
       },
       dailyRecords: {
         ...(parsed.dailyRecords || {})
       },
       pushSubscriptions: parsed.pushSubscriptions || [],
-      activeSleep: parsed.activeSleep || null
+      activeSleep: parsed.activeSleep || null,
+      ...(parsed.automation ? { automation: parsed.automation } : {})
     };
 
     const today = getTodayDateString();

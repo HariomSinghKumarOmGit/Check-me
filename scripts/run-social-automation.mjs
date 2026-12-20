@@ -13,6 +13,7 @@
  */
 
 import crypto from "node:crypto";
+import { ERROR_CODES, MAX_DAILY_GEMINI_API_CALLS, sanitizePublicText } from "./social-config.mjs";
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -21,6 +22,9 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const X_ACCESS_TOKEN = process.env.X_USER_ACCESS_TOKEN || "";
 const LINKEDIN_ACCESS_TOKEN = process.env.LINKEDIN_ACCESS_TOKEN || "";
 const LINKEDIN_AUTHOR_URN = process.env.LINKEDIN_AUTHOR_URN || ""; // e.g. urn:li:person:XXXX
+const BSKY_HANDLE = process.env.BSKY_HANDLE || "";
+const BSKY_APP_PASSWORD = process.env.BSKY_APP_PASSWORD || "";
+const DEVTO_API_KEY = process.env.DEVTO_API_KEY || "";
 const YOUTUBE_CHANNEL_ID_ENV = process.env.YOUTUBE_CHANNEL_ID || "UCHdJYclIMwOqThhvJrwD7FQ";
 const MODE = (process.env.AUTOMATION_MODE || "full").toLowerCase(); // full | streams | dry_run
 
@@ -193,8 +197,15 @@ function buildDeterministicPost(rec, dateStr, alwaysOn) {
   return { text: lines.join("\n"), isEvergreen: false };
 }
 
-async function polishCaptionWithGemini(rawText) {
-  if (!GEMINI_API_KEY) return rawText;
+async function polishCaptionWithGemini(rawText, automation, dateStr) {
+  if (!GEMINI_API_KEY) return sanitizePublicText(rawText);
+  // Enforce strict daily Gemini API free-tier cap (rest uses Chrome Gemini 9326 on Mac)
+  const usage = automation.geminiApiUsage || { date: dateStr, count: 0 };
+  const used = usage.date === dateStr ? usage.count || 0 : 0;
+  if (used >= MAX_DAILY_GEMINI_API_CALLS) {
+    console.log(`Gemini API cap reached (${used}/${MAX_DAILY_GEMINI_API_CALLS}) — using zero-API template.`);
+    return sanitizePublicText(rawText);
+  }
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
@@ -206,7 +217,7 @@ async function polishCaptionWithGemini(rawText) {
             {
               parts: [
                 {
-                  text: `Tighten the hook and make this build-in-public post crisp, authentic, and under 270 chars without inventing facts or hashtags spam:\n\n${rawText}`,
+                  text: `Make this concise, authentic, casual American English (no city/college names, no hashtag spam, under 265 chars):\n\n${rawText}`,
                 },
               ],
             },
@@ -214,13 +225,65 @@ async function polishCaptionWithGemini(rawText) {
         }),
       }
     );
-    if (!res.ok) return rawText;
+    if (!res.ok) {
+      if (res.status === 429) {
+        const alert = ERROR_CODES.GEMINI_API_EXHAUSTED();
+        await sendErrorPush(alert.title, alert.message, "gemini");
+      }
+      return sanitizePublicText(rawText);
+    }
     const data = await res.json();
+    automation.geminiApiUsage = { date: dateStr, count: used + 1 };
     const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    return out || rawText;
+    return sanitizePublicText(out || rawText);
   } catch {
-    return rawText;
+    return sanitizePublicText(rawText);
   }
+}
+
+async function publishToBluesky(text) {
+  if (!BSKY_HANDLE || !BSKY_APP_PASSWORD) {
+    return { skipped: true, reason: "BSKY_HANDLE or BSKY_APP_PASSWORD not configured" };
+  }
+  const session = await fetch("https://bsky.social/xrpc/com.atproto.server.createSession", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier: BSKY_HANDLE, password: BSKY_APP_PASSWORD }),
+  }).then((r) => r.json());
+  if (!session?.accessJwt || !session?.did) throw new Error("Bluesky auth failed");
+  const res = await fetch("https://bsky.social/xrpc/com.atproto.repo.createRecord", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${session.accessJwt}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      repo: session.did,
+      collection: "app.bsky.feed.post",
+      record: { text: sanitizePublicText(text).slice(0, 300), createdAt: new Date().toISOString() },
+    }),
+  });
+  const body = await res.text();
+  if (!res.ok) throw new Error(`Bluesky API (${res.status}): ${body.slice(0, 200)}`);
+  return { id: JSON.parse(body)?.uri || null };
+}
+
+async function publishToDevTo(text, dateStr) {
+  if (!DEVTO_API_KEY) {
+    return { skipped: true, reason: "DEVTO_API_KEY not configured" };
+  }
+  const res = await fetch("https://dev.to/api/articles", {
+    method: "POST",
+    headers: { "api-key": DEVTO_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      article: {
+        title: `Daily Build Log — ${dateStr}`,
+        body_markdown: sanitizePublicText(text),
+        published: true,
+        tags: ["buildinpublic", "learning", "productivity"],
+      },
+    }),
+  });
+  const body = await res.text();
+  if (!res.ok) throw new Error(`Dev.to API (${res.status}): ${body.slice(0, 200)}`);
+  return { id: String(JSON.parse(body)?.id || "") };
 }
 
 async function publishToX(text) {
@@ -346,22 +409,26 @@ async function main() {
     return;
   }
 
-  // 2. Build daily post (deterministic + optional Gemini caption polish)
+  // 2. Build daily post (deterministic + capped Gemini API polish + privacy scrubber)
   const built = buildDeterministicPost(rec, dateStr, automation.alwaysOnFallback !== false);
-  const finalText =
+  const finalText = sanitizePublicText(
     automation.hybridGeminiCaptions && GEMINI_API_KEY
-      ? await polishCaptionWithGemini(built.text)
-      : built.text;
+      ? await polishCaptionWithGemini(built.text, automation, dateStr)
+      : built.text
+  );
 
-  // 3. Publish to enabled platforms
+  // 3. Publish to enabled cloud API platforms (X, LinkedIn, Bluesky, Dev.to)
   const targets = [
     { platform: "x", enabled: Boolean(automation.platforms?.x), fn: publishToX },
     { platform: "linkedin", enabled: Boolean(automation.platforms?.linkedin), fn: publishToLinkedIn },
+    { platform: "bluesky", enabled: Boolean(BSKY_HANDLE && BSKY_APP_PASSWORD), fn: publishToBluesky },
+    { platform: "devto", enabled: Boolean(DEVTO_API_KEY && new Date().getUTCDay() === 0), fn: (t) => publishToDevTo(t, dateStr) },
   ];
 
   for (const target of targets) {
     if (!target.enabled) continue;
-    const postId = `${dateStr}-${target.platform}-auto`;
+    const hourTag = new Date().toISOString().slice(11, 13);
+    const postId = `${dateStr}-${hourTag}-${target.platform}-auto`;
     if (MODE === "dry_run") {
       console.log(`[DRY RUN] ${target.platform}:\n${finalText}`);
       continue;

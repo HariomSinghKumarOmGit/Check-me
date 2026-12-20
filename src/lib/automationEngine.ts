@@ -132,6 +132,7 @@ export function buildDailySocialPost(params: {
     getCleanLine(record.firstHalfLog) || getCleanLine(record.syllabusNotes);
   const secondHalf =
     getCleanLine(record.secondHalfLog) || getCleanLine(record.sittingNotes);
+  const whatsInMind = getCleanLine(record.whatsInMind);
   const streamMins = record.streamMinutes || 0;
   const streamSummary = getCleanLine(record.streamSummary);
   const sittingHM = formatMinutesToHM(record.sittingMinutes || 0);
@@ -140,6 +141,7 @@ export function buildDailySocialPost(params: {
   const hasUserLog = Boolean(
     firstHalf ||
       secondHalf ||
+      whatsInMind ||
       streamMins > 0 ||
       record.mlCompleted ||
       record.rustCompleted ||
@@ -178,6 +180,7 @@ export function buildDailySocialPost(params: {
       "",
       `**1st half:** ${firstHalf || winsLine}`,
       `**2nd half:** ${secondHalf || `${sittingHM} deep focus session`}`,
+      whatsInMind ? `**On my mind:** ${whatsInMind}` : "",
       streamBlock ? `**Stream:** ${streamBlock}` : "",
       "",
       "Posting daily logs + live streams automatically to keep myself accountable. Happy to share the setup or swap notes.",
@@ -195,6 +198,7 @@ export function buildDailySocialPost(params: {
       "",
       `First half: ${firstHalf || winsLine}`,
       `Second half: ${secondHalf || `${sittingHM} deep sitting`}`,
+      whatsInMind ? `On my mind: ${whatsInMind}` : "",
       streamBlock,
       "",
       `Scorecard: ${score.totalScore}% (${score.label}) · ${streak}-day streak · ${sittingHM} deep focus.`,
@@ -213,6 +217,7 @@ export function buildDailySocialPost(params: {
       `Daily patch notes (${record.date}):`,
       `• 1st half: ${firstHalf || "survived the syntax"}`,
       `• 2nd half: ${secondHalf || `${sittingHM} of staring at code until it obeyed`}`,
+      whatsInMind ? `• Brain tab open: ${whatsInMind}` : "",
       streamMins > 0 ? `• Streamed for ${streamHM} so there are witnesses.` : "",
       `• Score: ${score.totalScore}% | Streak: ${streak}d`,
       "",
@@ -234,6 +239,7 @@ export function buildDailySocialPost(params: {
       streamBlock,
       firstHalf ? `1st half: ${firstHalf}` : "",
       secondHalf ? `2nd half: ${secondHalf}` : "",
+      whatsInMind ? `Note: ${whatsInMind}` : "",
       "",
       isLinkedIn
         ? "Showing up daily compounds faster than cramming. On to the next block.\n\n#consistency #machinelearning #rustlang #buildinpublic"
@@ -253,6 +259,7 @@ export function buildDailySocialPost(params: {
       `2/ 1st Half: ${firstHalf || winsLine}`,
       "",
       `3/ 2nd Half: ${secondHalf || `${sittingHM} deep sitting logged.`}`,
+      whatsInMind ? `\nOn my mind: ${whatsInMind}` : "",
       streamBlock ? `\n4/ ${streamBlock}` : "",
       `\n${streamBlock ? "5/" : "4/"} Moving forward: double down on the unfinished edge tomorrow.`,
       isLinkedIn ? "\n#buildinpublic #dailylog #learninginpublic" : "\n#buildinpublic",
@@ -270,6 +277,7 @@ export function buildDailySocialPost(params: {
     "",
     `1st half: ${firstHalf || winsLine}`,
     `2nd half: ${secondHalf || `${sittingHM} deep focus session`}`,
+    whatsInMind ? `Note: ${whatsInMind}` : "",
     streamBlock,
     "",
     `Score: ${score.totalScore}% · Streak: ${streak}d · Focus: ${sittingHM}`,
@@ -411,11 +419,21 @@ export function createQueuedPostsForToday(params: {
   config: AutomationConfig;
 }): AutomationPost[] {
   const { record, score, streak, config } = params;
+  const textPlatforms: SocialPlatform[] = ["x", "linkedin", "reddit", "substack"];
+  const pickedFromRecord = (record.postOnPlatforms || []).filter((p) =>
+    textPlatforms.includes(p)
+  );
   const targets: SocialPlatform[] = [];
-  if (config.platforms.x) targets.push("x");
-  if (config.platforms.linkedin) targets.push("linkedin");
-  if (config.platforms.reddit) targets.push("reddit");
-  if (config.platforms.substack) targets.push("substack");
+  if (pickedFromRecord.length > 0) {
+    pickedFromRecord.forEach((p) => {
+      if (!targets.includes(p)) targets.push(p);
+    });
+  } else {
+    if (config.platforms.x) targets.push("x");
+    if (config.platforms.linkedin) targets.push("linkedin");
+    if (config.platforms.reddit) targets.push("reddit");
+    if (config.platforms.substack) targets.push("substack");
+  }
 
   const nowIso = new Date().toISOString();
   return targets.map((platform) => {

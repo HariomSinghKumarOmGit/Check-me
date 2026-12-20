@@ -12,6 +12,11 @@ import {
   Eye,
   EyeOff,
   Play,
+  ArrowLeft,
+  ArrowRight,
+  RotateCw,
+  Send,
+  Lock,
 } from "lucide-react";
 import type { ChromeProfileInfo, ChromeProfileStatus } from "@/types/tracker";
 import { getApiUrl } from "@/lib/apiBase";
@@ -75,6 +80,18 @@ export const LiveProfileBoxes: React.FC<LiveProfileBoxesProps> = ({
   const [showAddForm, setShowAddForm] = useState(false);
   const [newLabel, setNewLabel] = useState("");
   const [newUrl, setNewUrl] = useState("");
+  const [webOnlyMode, setWebOnlyMode] = useState(true);
+  const [interacting, setInteracting] = useState(false);
+  const [typeDraft, setTypeDraft] = useState("");
+  const [clickRipple, setClickRipple] = useState<{ x: number; y: number } | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+  const pendingScrollRef = useRef<{ dx: number; dy: number; xNorm: number; yNorm: number }>({
+    dx: 0,
+    dy: 0,
+    xNorm: 0.5,
+    yNorm: 0.5,
+  });
 
   const alertedIdsRef = useRef<Set<string>>(new Set());
 
@@ -125,15 +142,71 @@ export const LiveProfileBoxes: React.FC<LiveProfileBoxesProps> = ({
     fetchProfiles(false);
   }, [fetchProfiles]);
 
-  // Poll live background screenshots while drawer or zoom modal is open
+  // Poll live background screenshots while drawer (4s) or interactive Chrome modal (1.5s) is open
   useEffect(() => {
     if (!isOpen && !zoomId) return;
     fetchProfiles(true);
-    const id = window.setInterval(() => {
-      fetchProfiles(true);
-    }, 4000);
+    const id = window.setInterval(
+      () => {
+        fetchProfiles(true);
+      },
+      zoomId ? 1500 : 4000
+    );
     return () => window.clearInterval(id);
   }, [isOpen, zoomId, fetchProfiles]);
+
+  const sendInteract = useCallback(
+    async (
+      profileId: string,
+      input:
+        | { type: "click"; xNorm: number; yNorm: number }
+        | { type: "scroll"; xNorm: number; yNorm: number; deltaX: number; deltaY: number }
+        | { type: "type"; text: string }
+        | { type: "key"; key: string }
+        | { type: "back" }
+        | { type: "forward" }
+        | { type: "reload" }
+    ) => {
+      setInteracting(true);
+      try {
+        const res = await fetch(getApiUrl(`/api/profiles/${profileId}/action`), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "interact", input }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          profile?: ChromeProfileInfo;
+          error?: string;
+        };
+        if (!res.ok) {
+          setErrorMsg(data.error || "Interaction failed.");
+          return;
+        }
+        if (data.profile) {
+          setProfiles((prev) =>
+            prev.map((item) => (item.id === profileId ? data.profile! : item))
+          );
+          if (input.type === "back" || input.type === "forward" || input.type === "reload") {
+            setNavUrl(data.profile.currentUrl || data.profile.startUrl);
+          }
+        }
+      } catch {
+        setErrorMsg("Could not send input to Chrome profile.");
+      } finally {
+        setInteracting(false);
+      }
+    },
+    []
+  );
+
+  const openInWebChrome = async (profile: ChromeProfileInfo) => {
+    setZoomId(profile.id);
+    setNavUrl(profile.currentUrl || profile.startUrl);
+    if (profile.status === "stopped" || profile.status === "error") {
+      await runAction(profile.id, "start_hidden");
+    }
+    window.setTimeout(() => viewportRef.current?.focus(), 120);
+  };
 
   const runAction = async (
     profileId: string,
@@ -196,7 +269,7 @@ export const LiveProfileBoxes: React.FC<LiveProfileBoxesProps> = ({
       setShowAddForm(false);
       await fetchProfiles(false);
       if (data.profile) {
-        await runAction(data.profile.id, "show");
+        await runAction(data.profile.id, "start_hidden");
       }
     } catch {
       setErrorMsg("Failed to create Chrome profile.");
@@ -244,11 +317,29 @@ export const LiveProfileBoxes: React.FC<LiveProfileBoxesProps> = ({
                   Live Profile Boxes
                 </h3>
                 <span className="text-[11px] text-zinc-400 truncate">
-                  Chrome runs hidden in background — click any preview to zoom
+                  {webOnlyMode
+                    ? "Web-only mode ON — no desktop apps will open"
+                    : "Desktop window unlock active — click Show Window if needed"}
                 </span>
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setWebOnlyMode((v) => !v)}
+                title={
+                  webOnlyMode
+                    ? "Web-only mode ON (blocks desktop Chrome windows). Click to allow window popup."
+                    : "Click to lock back to Web-only mode."
+                }
+                className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1 transition-colors ${
+                  webOnlyMode
+                    ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
+                    : "border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                }`}
+              >
+                <span>{webOnlyMode ? "Web Only: ON" : "Web Only: OFF"}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowAddForm((v) => !v)}
@@ -303,7 +394,7 @@ export const LiveProfileBoxes: React.FC<LiveProfileBoxesProps> = ({
                 type="submit"
                 className="min-h-[36px] px-4 rounded-xl bg-cyan-500 text-zinc-950 text-xs font-bold hover:bg-cyan-400 transition-colors shrink-0"
               >
-                Open Chrome
+                Add in Web Box
               </button>
             </form>
           )}
@@ -371,7 +462,7 @@ export const LiveProfileBoxes: React.FC<LiveProfileBoxesProps> = ({
                             ? "Preview paused (Box: OFF)"
                             : isRunning
                             ? "Capturing live frame…"
-                            : "Stopped — click Show Window or Start Hidden"}
+                            : "Stopped — click Start in Box"}
                         </span>
                       </div>
                     )}
@@ -407,6 +498,16 @@ export const LiveProfileBoxes: React.FC<LiveProfileBoxesProps> = ({
                       >
                         <EyeOff className="w-3 h-3" />
                         <span>Hide</span>
+                      </button>
+                    ) : webOnlyMode ? (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => openInWebChrome(p)}
+                        className="flex-1 min-h-[30px] px-2 rounded-lg bg-white/[0.08] border border-white/12 text-zinc-100 hover:bg-white/[0.14] text-[10px] font-semibold flex items-center justify-center gap-1 disabled:opacity-50"
+                      >
+                        <Globe className="w-3 h-3" />
+                        <span>Open in Web</span>
                       </button>
                     ) : (
                       <button
@@ -457,24 +558,39 @@ export const LiveProfileBoxes: React.FC<LiveProfileBoxesProps> = ({
         </div>
       )}
 
-      {/* Zoom Modal for Clicked Preview */}
+      {/* Interactive Chrome-Style Browser Modal */}
       {zoomedProfile && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl rounded-3xl border border-white/15 bg-[#0d1018] text-zinc-100 overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
-            <div className="px-4 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-sm font-bold">
-                  {zoomedProfile.label} · {zoomedProfile.category}
-                </span>
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                    BADGE_MAP[zoomedProfile.status].className
-                  }`}
-                >
-                  {BADGE_MAP[zoomedProfile.status].label}
-                </span>
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+          <div className="w-full max-w-5xl rounded-2xl border border-[#3c4043] bg-[#202124] text-zinc-100 overflow-hidden shadow-[0_24px_90px_rgba(0,0,0,0.8)] flex flex-col max-h-[92vh]">
+            {/* Chrome Tab Strip */}
+            <div className="px-3 pt-2 bg-[#17181b] flex items-end justify-between gap-2 select-none">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-1.5 pb-2.5 pl-1 shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Close Chrome view"
+                    onClick={() => setZoomId(null)}
+                    className="w-3 h-3 rounded-full bg-[#ff5f57] hover:brightness-110"
+                  />
+                  <span className="w-3 h-3 rounded-full bg-[#febc2e]/70" />
+                  <span className="w-3 h-3 rounded-full bg-[#28c840]/70" />
+                </div>
+                <div className="flex items-center gap-2 px-3 py-2 rounded-t-xl bg-[#202124] border-t border-x border-[#3c4043]/60 max-w-[340px] min-w-[160px]">
+                  <Globe className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                  <span className="text-xs font-medium text-zinc-100 truncate">
+                    {zoomedProfile.title || `${zoomedProfile.label} · ${zoomedProfile.category}`}
+                  </span>
+                  <span
+                    className={`ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 ${
+                      BADGE_MAP[zoomedProfile.status].className
+                    }`}
+                  >
+                    {interacting ? "SYNC" : BADGE_MAP[zoomedProfile.status].label}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
+
+              <div className="flex items-center gap-1.5 pb-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() =>
@@ -483,63 +599,200 @@ export const LiveProfileBoxes: React.FC<LiveProfileBoxesProps> = ({
                       zoomedProfile.isVisible ? "hide" : "show"
                     )
                   }
-                  className="px-3 py-1.5 rounded-xl bg-cyan-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5 hover:bg-cyan-400"
+                  className="px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 text-[11px] font-medium text-zinc-200 flex items-center gap-1.5"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>
-                    {zoomedProfile.isVisible ? "Hide to Background" : "Show Window"}
+                  <ExternalLink className="w-3 h-3" />
+                  <span className="hidden sm:inline">
+                    {zoomedProfile.isVisible ? "Hide Desktop" : "Desktop Chrome"}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setZoomId(null)}
-                  className="p-2 rounded-xl bg-white/10 hover:bg-white/15"
+                  className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-300"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* URL Bar */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (navUrl.trim()) runAction(zoomedProfile.id, "navigate", navUrl.trim());
-              }}
-              className="px-4 py-2 border-b border-white/10 flex gap-2 bg-black/30"
-            >
-              <input
-                type="text"
-                value={navUrl}
-                onChange={(e) => setNavUrl(e.target.value)}
-                placeholder="https://..."
-                className="flex-1 min-h-[34px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-zinc-100 focus:outline-none focus:border-cyan-400/50"
-              />
+            {/* Chrome Toolbar / Omnibox */}
+            <div className="px-2.5 py-2 bg-[#202124] border-b border-[#3c4043]/70 flex items-center gap-1.5">
               <button
-                type="submit"
-                className="px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold"
+                type="button"
+                title="Back"
+                onClick={() => sendInteract(zoomedProfile.id, { type: "back" })}
+                className="w-8 h-8 rounded-full hover:bg-white/10 text-zinc-300 flex items-center justify-center shrink-0"
               >
-                Go
+                <ArrowLeft className="w-4 h-4" />
               </button>
-            </form>
+              <button
+                type="button"
+                title="Forward"
+                onClick={() => sendInteract(zoomedProfile.id, { type: "forward" })}
+                className="w-8 h-8 rounded-full hover:bg-white/10 text-zinc-300 flex items-center justify-center shrink-0"
+              >
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                title="Reload"
+                onClick={() => sendInteract(zoomedProfile.id, { type: "reload" })}
+                className="w-8 h-8 rounded-full hover:bg-white/10 text-zinc-300 flex items-center justify-center shrink-0"
+              >
+                <RotateCw className={`w-3.5 h-3.5 ${interacting ? "animate-spin" : ""}`} />
+              </button>
 
-            {/* Full Preview */}
-            <div className="flex-1 bg-[#080a10] overflow-auto flex items-center justify-center p-3 min-h-[300px]">
-              {zoomedProfile.screenshotDataUrl ? (
-                <img
-                  src={zoomedProfile.screenshotDataUrl}
-                  alt={`${zoomedProfile.label} zoomed preview`}
-                  className="max-w-full max-h-[68vh] rounded-xl border border-white/10 shadow-lg"
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (navUrl.trim()) runAction(zoomedProfile.id, "navigate", navUrl.trim());
+                }}
+                className="flex-1 flex items-center gap-2 h-8 px-3 rounded-full bg-[#303134] border border-transparent focus-within:border-cyan-400/60"
+              >
+                <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                <input
+                  type="text"
+                  value={navUrl}
+                  onChange={(e) => setNavUrl(e.target.value)}
+                  placeholder="Search or enter URL..."
+                  className="flex-1 bg-transparent text-xs font-mono text-zinc-100 focus:outline-none min-w-0"
                 />
+                <button
+                  type="submit"
+                  className="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 px-1.5"
+                >
+                  Go
+                </button>
+              </form>
+            </div>
+
+            {/* Interactive Live Chrome Viewport */}
+            <div
+              ref={viewportRef}
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.metaKey || e.ctrlKey || e.altKey) return;
+                const mappedKeys = [
+                  "Enter",
+                  "Backspace",
+                  "Tab",
+                  "Escape",
+                  "ArrowLeft",
+                  "ArrowRight",
+                  "ArrowUp",
+                  "ArrowDown",
+                  "Delete",
+                  " ",
+                ];
+                if (mappedKeys.includes(e.key)) {
+                  e.preventDefault();
+                  sendInteract(zoomedProfile.id, { type: "key", key: e.key });
+                } else if (e.key.length === 1) {
+                  e.preventDefault();
+                  sendInteract(zoomedProfile.id, { type: "type", text: e.key });
+                }
+              }}
+              className="flex-1 bg-[#121316] overflow-auto flex items-center justify-center p-2 min-h-[340px] focus:outline-none focus:ring-1 focus:ring-inset focus:ring-cyan-500/30"
+            >
+              {zoomedProfile.screenshotDataUrl ? (
+                <div className="relative inline-block max-w-full">
+                  <img
+                    src={zoomedProfile.screenshotDataUrl}
+                    alt={`${zoomedProfile.label} live Chrome viewport`}
+                    draggable={false}
+                    onClick={(e) => {
+                      viewportRef.current?.focus();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const xNorm = (e.clientX - rect.left) / rect.width;
+                      const yNorm = (e.clientY - rect.top) / rect.height;
+                      setClickRipple({ x: xNorm * 100, y: yNorm * 100 });
+                      window.setTimeout(() => setClickRipple(null), 450);
+                      sendInteract(zoomedProfile.id, { type: "click", xNorm, yNorm });
+                    }}
+                    onWheel={(e) => {
+                      e.preventDefault();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      pendingScrollRef.current.dx += e.deltaX;
+                      pendingScrollRef.current.dy += e.deltaY;
+                      pendingScrollRef.current.xNorm = (e.clientX - rect.left) / rect.width;
+                      pendingScrollRef.current.yNorm = (e.clientY - rect.top) / rect.height;
+                      if (scrollTimerRef.current) return;
+                      scrollTimerRef.current = window.setTimeout(() => {
+                        const { dx, dy, xNorm, yNorm } = pendingScrollRef.current;
+                        pendingScrollRef.current = { dx: 0, dy: 0, xNorm, yNorm };
+                        scrollTimerRef.current = null;
+                        sendInteract(zoomedProfile.id, {
+                          type: "scroll",
+                          xNorm,
+                          yNorm,
+                          deltaX: dx,
+                          deltaY: dy,
+                        });
+                      }, 120);
+                    }}
+                    className="max-w-full max-h-[68vh] rounded-md border border-white/10 shadow-lg cursor-pointer select-none block"
+                  />
+                  {clickRipple && (
+                    <span
+                      style={{ left: `${clickRipple.x}%`, top: `${clickRipple.y}%` }}
+                      className="pointer-events-none absolute w-5 h-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-cyan-300 bg-cyan-400/25 animate-ping"
+                    />
+                  )}
+                </div>
               ) : (
                 <div className="text-center space-y-2 py-12">
-                  <Globe className="w-8 h-8 mx-auto text-zinc-600" />
-                  <p className="text-xs text-zinc-400">
+                  <Globe className="w-8 h-8 mx-auto text-zinc-500 animate-pulse" />
+                  <p className="text-xs text-zinc-300">
                     {zoomedProfile.statusMessage}
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => runAction(zoomedProfile.id, "start_hidden")}
+                    className="mt-2 px-3.5 py-1.5 rounded-full bg-cyan-500 text-zinc-950 text-xs font-bold hover:bg-cyan-400"
+                  >
+                    Start Chrome Session
+                  </button>
                 </div>
               )}
             </div>
+
+            {/* Bottom Quick-Type / Paste Bar */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!typeDraft) return;
+                sendInteract(zoomedProfile.id, { type: "type", text: typeDraft });
+                setTypeDraft("");
+              }}
+              className="px-3 py-2 bg-[#17181b] border-t border-[#3c4043]/60 flex items-center gap-2"
+            >
+              <span className="text-[10px] text-zinc-400 shrink-0 hidden sm:inline">
+                Click/scroll page directly or type:
+              </span>
+              <input
+                type="text"
+                value={typeDraft}
+                onChange={(e) => setTypeDraft(e.target.value)}
+                placeholder="Type text into active field inside Chrome…"
+                className="flex-1 min-h-[30px] px-3 rounded-full bg-[#303134] border border-white/10 text-xs text-zinc-100 focus:outline-none focus:border-cyan-400/60"
+              />
+              <button
+                type="submit"
+                disabled={!typeDraft || interacting}
+                className="min-h-[30px] px-3 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 hover:bg-cyan-500/30 text-[11px] font-semibold flex items-center gap-1 disabled:opacity-40"
+              >
+                <Send className="w-3 h-3" />
+                <span>Send</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => sendInteract(zoomedProfile.id, { type: "key", key: "Enter" })}
+                className="min-h-[30px] px-2.5 rounded-full bg-white/[0.07] border border-white/10 text-[11px] text-zinc-200 hover:bg-white/[0.14]"
+              >
+                Enter
+              </button>
+            </form>
           </div>
         </div>
       )}
