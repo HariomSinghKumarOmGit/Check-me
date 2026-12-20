@@ -104,7 +104,13 @@ jobs:
             const fs = require("fs");
             const data = JSON.parse(fs.readFileSync("android/app/google-services.json", "utf8"));
             if (!data.project_info || !Array.isArray(data.client) || data.client.length === 0) {
-              throw new Error("Invalid google-services.json structure.");
+              const keys = Object.keys(data).join(", ");
+              console.error("::error ::GOOGLE_SERVICES_JSON_BASE64 has unexpected JSON keys: " + keys);
+              if (data.type === "service_account" || data.private_key) {
+                console.error("::error ::Looks like you pasted the Firebase Admin Service Account key (which belongs in FIREBASE_SERVICE_ACCOUNT_JSON), NOT Android google-services.json.");
+                console.error("::error ::Download google-services.json from Firebase Console -> Project Settings -> General -> Your apps -> Android app (package: com.checkme.tracker).");
+              }
+              throw new Error("Invalid google-services.json structure (top-level keys: " + keys + ").");
             }
             const pkgs = data.client.map((c) => c?.client_info?.android_client_info?.package_name).filter(Boolean);
             console.log("Firebase project:", data.project_info.project_id, "packages:", pkgs.join(", "));
