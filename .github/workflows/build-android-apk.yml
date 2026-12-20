@@ -10,6 +10,7 @@ on:
       - 'android/**'
       - 'capacitor.config.ts'
       - 'package.json'
+      - 'package-lock.json'
       - 'scripts/build-capacitor.mjs'
       - '.github/workflows/build-android-apk.yml'
   workflow_dispatch:
@@ -46,7 +47,9 @@ jobs:
           java-version: '21'
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm install -g npm@11
+          npm ci
 
       - name: Compute monotonic app version
         id: version
