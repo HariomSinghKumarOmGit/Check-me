@@ -59,4 +59,6 @@ Go to **GitHub Repo → Settings → Secrets and variables → Actions → New r
 2. Download the APK from **Releases** (or the workflow **Artifacts**) and install it as your **base app**.
 3. Open the app once so it registers its FCM token into Supabase `fcm_tokens`.
 4. Trigger **Actions → Supabase + Firebase Cron Notifications → Run workflow** with `slot=test` to verify push delivery!
-5. Whenever you change the app and push to `main`, GitHub builds a new APK with a higher `versionCode` signed with the same key — install it over the base app to update without uninstalling.
+5. Whenever you change the app and push to `main`, GitHub builds a new APK with a higher `versionCode` (`100 + github.run_number`) signed with the same key, uploads `version.json` to GitHub Releases & Supabase (`tracker_state` row `app_release`), and sends an FCM update notification — tap **Settings → Android App Updates → Download APK** to install right over the existing app without losing data.
+
+> **Note on GitHub Actions Billing**: If a workflow fails in ~7s with *"recent account payments have failed or your spending limit needs to be increased"*, fix your GitHub **Settings → Billing and plans → Actions spending limit** so GitHub Actions runners can start. (Private repos use billed minutes; avoid making this repo public unless you review all history.)

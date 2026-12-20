@@ -57,7 +57,7 @@ function saveScheduledIds(ids: number[]): void {
 }
 
 export interface NativeNotificationEventPayload {
-  kind: ActiveAlarmKind;
+  kind: ActiveAlarmKind | "app_update";
   alarmId?: AlarmSlotId;
   ruleId?: string;
   uploadKind?: UploadReminderKind;
@@ -230,7 +230,7 @@ export async function initNativePushAndAlarms(callbacks: {
       "pushNotificationActionPerformed",
       (action) => {
         const data = (action.notification?.data || {}) as Record<string, string>;
-        const kind = (data.alarmKind as ActiveAlarmKind) || "daily";
+        const kind = (data.alarmKind as ActiveAlarmKind | "app_update") || "daily";
         callbacks.onAlarmOpen?.({
           kind,
           alarmId: data.alarmId as AlarmSlotId | undefined,

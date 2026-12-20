@@ -36,6 +36,7 @@ import { getTodayDateString, createDefaultRecord } from "@/lib/storage";
 import { calculateDayHalves, calculateSixDailyAlarms, formatDurationHM } from "@/lib/sleepSchedule";
 import { dailySlotToActiveAlarm, mergeAlarmPreferences } from "@/lib/alarmDefaults";
 import { AlarmSettingsSection } from "@/components/AlarmSettingsSection";
+import { AppUpdateCard } from "@/components/AppUpdateCard";
 import { CircularRing } from "@/components/CircularRing";
 import { SyllabusSection } from "@/components/SyllabusSection";
 import { SittingSection } from "@/components/SittingSection";
@@ -1322,6 +1323,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* Android App Updates (GitHub Actions Releases) */}
+              <AppUpdateCard />
 
               {/* Cloud Sync & Backup */}
               <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3">

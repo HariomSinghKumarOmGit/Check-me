@@ -19,13 +19,17 @@ import {
 
 export function useNativeAlarms(
   state: StudyState | null,
-  onTriggerAlarm: (alarm: ActiveAlarm) => void
+  onTriggerAlarm: (alarm: ActiveAlarm) => void,
+  onOpenAppUpdate?: () => void
 ) {
   const latestStateRef = useRef<StudyState | null>(state);
   latestStateRef.current = state;
 
   const onTriggerAlarmRef = useRef(onTriggerAlarm);
   onTriggerAlarmRef.current = onTriggerAlarm;
+
+  const onOpenAppUpdateRef = useRef(onOpenAppUpdate);
+  onOpenAppUpdateRef.current = onOpenAppUpdate;
 
   // Initialize native notification listeners & FCM registration once
   useEffect(() => {
@@ -41,6 +45,11 @@ export function useNativeAlarms(
         const rec =
           current.dailyRecords[today] ||
           createDefaultRecord(today, current.settings?.startDate);
+
+        if (payload.kind === "app_update") {
+          onOpenAppUpdateRef.current?.();
+          return;
+        }
 
         if (payload.kind === "upload_log") {
           const rule = prefs.uploadReminders.find((r) => r.id === payload.ruleId);

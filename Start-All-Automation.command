@@ -15,7 +15,6 @@ echo "=================================================="
 echo ""
 
 mkdir -p "$HOME/Library/LaunchAgents" "$PROJECT_DIR/.tmp-clips"
-chmod +x "$PROJECT_DIR/scripts/build-apk-local.sh" || true
 
 # 1. Load/refresh 24/7 Check-me web server LaunchAgent
 cp "$WEB_SRC" "$WEB_DST"

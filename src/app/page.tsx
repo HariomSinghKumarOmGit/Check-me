@@ -38,6 +38,7 @@ export default function Home() {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<"calendar" | "push" | "details" | "tweaks" | undefined>(undefined);
   const [isDatesheetOpen, setIsDatesheetOpen] = useState(false);
   const [isSleepModalOpen, setIsSleepModalOpen] = useState(false);
   const [appMode, setAppMode] = useState<"todo" | "control">("todo");
@@ -48,8 +49,14 @@ export default function Home() {
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
 
+  const handleOpenAppUpdate = useCallback(() => {
+    setAppMode("todo");
+    setSettingsInitialTab("tweaks");
+    setIsSettingsOpen(true);
+  }, []);
+
   useReminderPolling(state, persistState, setActiveAlarm);
-  useNativeAlarms(state, setActiveAlarm);
+  useNativeAlarms(state, setActiveAlarm, handleOpenAppUpdate);
 
   const handleDismissAlarm = useCallback(() => {
     setActiveAlarm(null);
@@ -152,7 +159,11 @@ export default function Home() {
     const today = getTodayDateString();
     const rec = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
 
-    if (kind === "upload_log") {
+    if (kind === "app_update") {
+      setAppMode("todo");
+      setSettingsInitialTab("tweaks");
+      setIsSettingsOpen(true);
+    } else if (kind === "upload_log") {
       if (action !== "dismiss") {
         const rule = ruleId ? prefs.uploadReminders.find((r) => r.id === ruleId) : undefined;
         const meta = UPLOAD_REMINDER_META[rule?.kind || uploadKindParam] || UPLOAD_REMINDER_META.upload_today;
@@ -653,7 +664,11 @@ export default function Home() {
       {/* 3. Settings Sheet (Full details, consistency calendar & tweaks) */}
       <SettingsSheet
         isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
+        onClose={() => {
+          setIsSettingsOpen(false);
+          setSettingsInitialTab(undefined);
+        }}
+        initialTab={settingsInitialTab}
         state={state}
         selectedDate={selectedDate}
         onSelectDate={setSelectedDate}
