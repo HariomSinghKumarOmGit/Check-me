@@ -9,7 +9,7 @@ import {
   getCalculatorWakeNotification,
   MandatoryPushSlot
 } from "@/data/pushNotificationsPlan";
-import { isDayAllowed, mergeAlarmPreferences, UPLOAD_REMINDER_META } from "@/lib/alarmDefaults";
+import { mergeAlarmPreferences, UPLOAD_REMINDER_META } from "@/lib/alarmDefaults";
 import { UploadReminderRule } from "@/types/tracker";
 
 const CRON_SECRET = process.env.CRON_SECRET || process.env.SYNC_PASSCODE || process.env.AUTH_SECRET;
@@ -198,14 +198,15 @@ async function handleReminderTrigger(request: NextRequest) {
     }
 
     if (!targetAction && alarmPrefs.categories.upload_log.enabled) {
-      const nowISTDate = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
       const totalMins = hour * 60 + minute;
       const triggeredRules = todayRecord.uploadRemindersTriggeredToday || [];
       const dueRule = alarmPrefs.uploadReminders.find((rule) => {
         if (!rule.enabled || rule.lastTriggeredDate === dateStr || triggeredRules.includes(rule.id)) {
           return false;
         }
-        if (!isDayAllowed(rule.daysOfWeek, nowISTDate)) return false;
+        if (rule.daysOfWeek && rule.daysOfWeek.length > 0 && !rule.daysOfWeek.includes(istNow.weekday)) {
+          return false;
+        }
         const [rh, rm] = (rule.timeHHMM || "").split(":").map((n) => parseInt(n, 10));
         if (isNaN(rh) || isNaN(rm)) return false;
         const diff = totalMins - (rh * 60 + rm);

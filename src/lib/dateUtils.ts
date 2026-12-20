@@ -53,14 +53,26 @@ export function getDayOfWeekName(dateStr: string): string {
   }
 }
 
+const WEEKDAY_INDEX: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
 /**
- * Returns current date, hour, minute, and formatted time string in IST (Asia/Kolkata).
- * Guarantees consistent scheduling regardless of server hosting region (UTC/US/EU).
+ * Returns current date, hour, minute, weekday, UTC ISO timestamp, and formatted time string in IST (Asia/Kolkata).
+ * Anchored directly on the system Universal Time (UTC) clock via Intl.DateTimeFormat.
  */
 export function getISTNow(d: Date = new Date()): {
   dateStr: string;
   hour: number;
   minute: number;
+  weekday: number;
+  utcIso: string;
   timeStr: string;
 } {
   const formatter = new Intl.DateTimeFormat("en-US", {
@@ -70,6 +82,7 @@ export function getISTNow(d: Date = new Date()): {
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
+    weekday: "short",
     hour12: false
   });
   const parts = formatter.formatToParts(d);
@@ -81,7 +94,8 @@ export function getISTNow(d: Date = new Date()): {
   const rawHour = parseInt(m.hour || "0", 10);
   const hour = rawHour === 24 ? 0 : rawHour;
   const minute = parseInt(m.minute || "0", 10);
+  const weekday = WEEKDAY_INDEX[m.weekday] ?? 0;
   const timeStr = `${hour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")} IST`;
 
-  return { dateStr, hour, minute, timeStr };
+  return { dateStr, hour, minute, weekday, utcIso: d.toISOString(), timeStr };
 }

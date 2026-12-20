@@ -109,29 +109,30 @@ export const MUSIC_MOODS = [
 ];
 
 /**
- * Daily IST schedule slots (randomized ±5–20 min jitter at runtime).
+ * Daily UTC schedule slots (referenced directly to the Universal Time clock;
+ * randomized ±5–20 min jitter at runtime).
  * LinkedIn stays strictly professional (job-safe).
  * X / Reddit / Bluesky allow casual Gen-Z / internet builder slang.
  */
 export const DAILY_SLOTS = [
-  { id: "morning-x", timeIST: "08:30", platforms: ["x"], kind: "morning", tone: "casual_genz" },
-  { id: "morning-bsky", timeIST: "08:45", platforms: ["bluesky"], kind: "morning", tone: "casual_genz" },
-  { id: "morning-reddit", timeIST: "09:00", platforms: ["reddit"], kind: "morning", tone: "casual_genz" },
-  { id: "morning-substack", timeIST: "09:15", platforms: ["substack"], kind: "morning", tone: "chill_reflection" },
-  { id: "morning-linkedin", timeIST: "10:30", platforms: ["linkedin"], kind: "morning", tone: "professional" },
-  { id: "midday-x", timeIST: "12:30", platforms: ["x"], kind: "midday_goal", tone: "casual_genz" },
-  { id: "afternoon-x", timeIST: "16:00", platforms: ["x"], kind: "afternoon", tone: "casual_genz" },
-  { id: "afternoon-bsky", timeIST: "16:15", platforms: ["bluesky"], kind: "afternoon", tone: "casual_genz" },
-  { id: "afternoon-reddit", timeIST: "16:30", platforms: ["reddit"], kind: "afternoon", tone: "casual_genz" },
-  { id: "checkin-alert", timeIST: "18:00", platforms: [], kind: "checkin_push", tone: "prompt" },
-  { id: "evening-recap-substack", timeIST: "19:45", platforms: ["substack"], kind: "recap_media", tone: "chill_reflection" },
-  { id: "evening-recap-x", timeIST: "20:00", platforms: ["x"], kind: "recap_media", tone: "casual_genz" },
-  { id: "evening-recap-linkedin", timeIST: "20:15", platforms: ["linkedin"], kind: "recap_media", tone: "professional" },
-  { id: "evening-shorts", timeIST: "20:20", platforms: ["youtube_shorts"], kind: "shorts_reel", tone: "casual_genz" },
-  { id: "evening-recap-bsky", timeIST: "20:30", platforms: ["bluesky"], kind: "recap_media", tone: "casual_genz" },
-  { id: "night-reddit", timeIST: "22:45", platforms: ["reddit"], kind: "night_recap", tone: "casual_genz" },
-  { id: "night-x", timeIST: "23:00", platforms: ["x"], kind: "night", tone: "casual_genz" },
-  { id: "night-substack", timeIST: "23:10", platforms: ["substack"], kind: "night", tone: "chill_reflection" },
+  { id: "morning-x", timeUTC: "03:00", platforms: ["x"], kind: "morning", tone: "casual_genz" }, // 08:30 IST
+  { id: "morning-bsky", timeUTC: "03:15", platforms: ["bluesky"], kind: "morning", tone: "casual_genz" }, // 08:45 IST
+  { id: "morning-reddit", timeUTC: "03:30", platforms: ["reddit"], kind: "morning", tone: "casual_genz" }, // 09:00 IST
+  { id: "morning-substack", timeUTC: "03:45", platforms: ["substack"], kind: "morning", tone: "chill_reflection" }, // 09:15 IST
+  { id: "morning-linkedin", timeUTC: "05:00", platforms: ["linkedin"], kind: "morning", tone: "professional" }, // 10:30 IST
+  { id: "midday-x", timeUTC: "07:00", platforms: ["x"], kind: "midday_goal", tone: "casual_genz" }, // 12:30 IST
+  { id: "afternoon-x", timeUTC: "10:30", platforms: ["x"], kind: "afternoon", tone: "casual_genz" }, // 16:00 IST
+  { id: "afternoon-bsky", timeUTC: "10:45", platforms: ["bluesky"], kind: "afternoon", tone: "casual_genz" }, // 16:15 IST
+  { id: "afternoon-reddit", timeUTC: "11:00", platforms: ["reddit"], kind: "afternoon", tone: "casual_genz" }, // 16:30 IST
+  { id: "checkin-alert", timeUTC: "12:30", platforms: [], kind: "checkin_push", tone: "prompt" }, // 18:00 IST
+  { id: "evening-recap-substack", timeUTC: "14:15", platforms: ["substack"], kind: "recap_media", tone: "chill_reflection" }, // 19:45 IST
+  { id: "evening-recap-x", timeUTC: "14:30", platforms: ["x"], kind: "recap_media", tone: "casual_genz" }, // 20:00 IST
+  { id: "evening-recap-linkedin", timeUTC: "14:45", platforms: ["linkedin"], kind: "recap_media", tone: "professional" }, // 20:15 IST
+  { id: "evening-shorts", timeUTC: "14:50", platforms: ["youtube_shorts"], kind: "shorts_reel", tone: "casual_genz" }, // 20:20 IST
+  { id: "evening-recap-bsky", timeUTC: "15:00", platforms: ["bluesky"], kind: "recap_media", tone: "casual_genz" }, // 20:30 IST
+  { id: "night-reddit", timeUTC: "17:15", platforms: ["reddit"], kind: "night_recap", tone: "casual_genz" }, // 22:45 IST
+  { id: "night-x", timeUTC: "17:30", platforms: ["x"], kind: "night", tone: "casual_genz" }, // 23:00 IST
+  { id: "night-substack", timeUTC: "17:40", platforms: ["substack"], kind: "night", tone: "chill_reflection" }, // 23:10 IST
 ];
 
 export const ERROR_CODES = {
@@ -185,23 +186,97 @@ export function sanitizePublicText(raw = "") {
   return out.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-export function getISTNow() {
-  const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
-  const yyyy = ist.getUTCFullYear();
-  const mm = String(ist.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(ist.getUTCDate()).padStart(2, "0");
-  const hh = ist.getUTCHours();
-  const min = ist.getUTCMinutes();
+const WEEKDAY_INDEX = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+/**
+ * Format an instant in a given IANA timezone using Intl.DateTimeFormat
+ * (never hand-calculating fixed millisecond offsets).
+ */
+export function formatInTimeZone(d = new Date(), timeZone = "UTC") {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    weekday: "short",
+    hour12: false,
+  }).formatToParts(d);
+  const m = {};
+  for (const p of parts) m[p.type] = p.value;
+  const rawHour = Number(m.hour || "0");
+  const hour = rawHour === 24 ? 0 : rawHour;
+  const minute = Number(m.minute || "0");
+  const second = Number(m.second || "0");
+  return {
+    year: Number(m.year),
+    month: Number(m.month),
+    day: Number(m.day),
+    dateStr: `${m.year}-${m.month}-${m.day}`,
+    hour,
+    minute,
+    second,
+    timeMinutes: hour * 60 + minute,
+    hhmm: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+    weekday: WEEKDAY_INDEX[m.weekday] ?? 0,
+  };
+}
+
+/**
+ * Primary clock helper anchored directly on the system Universal Time (UTC) clock.
+ * Includes IST display/record-lookup fields derived via Intl.DateTimeFormat.
+ */
+export function getUTCNow(d = new Date()) {
+  const yyyy = d.getUTCFullYear();
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  const hh = d.getUTCHours();
+  const min = d.getUTCMinutes();
   const dayOfYear = Math.floor(
-    (Date.UTC(yyyy, ist.getUTCMonth(), ist.getUTCDate()) - Date.UTC(yyyy, 0, 0)) / 86400000
+    (Date.UTC(yyyy, d.getUTCMonth(), d.getUTCDate()) - Date.UTC(yyyy, 0, 0)) / 86400000
   );
+  const ist = formatInTimeZone(d, "Asia/Kolkata");
   return {
     dateStr: `${yyyy}-${mm}-${dd}`,
     timeMinutes: hh * 60 + min,
     hhmm: `${String(hh).padStart(2, "0")}:${String(min).padStart(2, "0")}`,
-    weekday: ist.getUTCDay(), // 0 = Sun
+    weekday: d.getUTCDay(), // 0 = Sun
     dayOfYear,
-    iso: new Date().toISOString(),
+    iso: d.toISOString(),
+    epochMs: d.getTime(),
+    istDateStr: ist.dateStr,
+    istHHMM: ist.hhmm,
+    istTimeMinutes: ist.timeMinutes,
+    istWeekday: ist.weekday,
+  };
+}
+
+/**
+ * Returns a date string (YYYY-MM-DD) in IST shifted by deltaDays from the UTC clock.
+ */
+export function getISTDateStrOffset(deltaDays = 0, d = new Date()) {
+  const shifted = new Date(d.getTime() + deltaDays * 86400000);
+  return formatInTimeZone(shifted, "Asia/Kolkata").dateStr;
+}
+
+/**
+ * IST view derived directly from the system UTC clock via Intl.DateTimeFormat
+ * (zero manual +5.5h arithmetic).
+ */
+export function getISTNow(d = new Date()) {
+  const ist = formatInTimeZone(d, "Asia/Kolkata");
+  const dayOfYear = Math.floor(
+    (Date.UTC(ist.year, ist.month - 1, ist.day) - Date.UTC(ist.year, 0, 0)) / 86400000
+  );
+  return {
+    dateStr: ist.dateStr,
+    timeMinutes: ist.timeMinutes,
+    hhmm: ist.hhmm,
+    weekday: ist.weekday, // 0 = Sun
+    dayOfYear,
+    iso: d.toISOString(),
   };
 }
 

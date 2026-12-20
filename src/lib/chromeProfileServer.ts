@@ -590,10 +590,18 @@ async function toProfileInfo(
       profile.currentUrl = profile.startUrl;
       profile.title = undefined;
     }
+    const nextStatus: ChromeProfileStatus = profile.status === "error" ? "error" : "stopped";
+    if (profile.status !== nextStatus || profile.isVisible || profile.pid !== undefined) {
+      profile.status = nextStatus;
+      profile.isVisible = false;
+      profile.pid = undefined;
+      if (nextStatus === "stopped") {
+        profile.statusMessage = "Stopped (port not reachable). Ready to restart.";
+      }
+      profile.lastUpdated = new Date().toISOString();
+    }
     return {
       ...profile,
-      status: profile.status === "error" ? "error" : "stopped",
-      isVisible: false,
       screenshotDataUrl: null,
     };
   }

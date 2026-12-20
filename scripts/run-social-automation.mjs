@@ -13,7 +13,7 @@
  */
 
 import crypto from "node:crypto";
-import { ERROR_CODES, MAX_DAILY_GEMINI_API_CALLS, sanitizePublicText } from "./social-config.mjs";
+import { ERROR_CODES, MAX_DAILY_GEMINI_API_CALLS, getUTCNow, sanitizePublicText } from "./social-config.mjs";
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -34,13 +34,6 @@ const EVERGREEN_POSTS = [
   "Systems > mood. Tracking 1st half output, 2nd half focus, and live stream hours automatically keeps me honest.",
 ];
 
-function getISTNow() {
-  const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
-  const yyyy = ist.getUTCFullYear();
-  const mm = String(ist.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(ist.getUTCDate()).padStart(2, "0");
-  return { dateStr: `${yyyy}-${mm}-${dd}`, iso: new Date().toISOString() };
-}
 
 function base64Url(input) {
   return Buffer.from(input)
@@ -338,7 +331,9 @@ async function main() {
     return;
   }
 
-  const { dateStr, iso } = getISTNow();
+  const utc = getUTCNow();
+  const dateStr = utc.istDateStr;
+  const iso = utc.iso;
   const rows = await supabaseGet("tracker_state?id=eq.primary&select=state,passcode&limit=1");
   const state = rows?.[0]?.state || {};
   const passcode = rows?.[0]?.passcode || "TRACKER-2026";

@@ -78,16 +78,28 @@ async function supabaseGet(path) {
   return res.json();
 }
 
-function getISTNow() {
-  const now = new Date();
-  const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
-  const yyyy = ist.getUTCFullYear();
-  const mm = String(ist.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(ist.getUTCDate()).padStart(2, "0");
+const WEEKDAY_INDEX = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+function getISTNow(d = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    weekday: "short",
+    hour12: false,
+  }).formatToParts(d);
+  const m = {};
+  for (const p of parts) m[p.type] = p.value;
+  const rawHour = Number(m.hour || "0");
   return {
-    dateStr: `${yyyy}-${mm}-${dd}`,
-    hour: ist.getUTCHours(),
-    minute: ist.getUTCMinutes(),
+    dateStr: `${m.year}-${m.month}-${m.day}`,
+    hour: rawHour === 24 ? 0 : rawHour,
+    minute: Number(m.minute || "0"),
+    dayOfWeek: WEEKDAY_INDEX[m.weekday] ?? 0,
+    iso: d.toISOString(),
   };
 }
 
@@ -195,10 +207,9 @@ function buildMessage(slot, state, dateStr) {
     };
   }
 
-  // Auto-detect based on current IST time
-  const { hour, minute } = getISTNow();
+  // Auto-detect based on current UTC clock formatted to IST via Intl.DateTimeFormat
+  const { hour, minute, dayOfWeek } = getISTNow();
   const totalMins = hour * 60 + minute;
-  const dayOfWeek = new Date(Date.now() + 5.5 * 60 * 60 * 1000).getUTCDay();
 
   if (totalMins >= 6 * 60 + 50 && totalMins <= 7 * 60 + 15) return slotMap["7am"];
   if (totalMins >= 12 * 60 + 20 && totalMins <= 12 * 60 + 45) return slotMap["1230pm"];

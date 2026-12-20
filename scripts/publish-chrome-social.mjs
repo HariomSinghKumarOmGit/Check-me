@@ -15,6 +15,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function isLoginOrChallenge(url = "", title = "", bodySample = "") {
   const s = `${url} ${title} ${bodySample}`.toLowerCase();
+  if (/http error 403|access to .* was denied|blocked by network security/.test(s)) {
+    return "CAPTCHA_CHALLENGE";
+  }
   if (/captcha|verify you are human|are you a robot|security check|two-factor|2fa/.test(s)) {
     return "CAPTCHA_CHALLENGE";
   }

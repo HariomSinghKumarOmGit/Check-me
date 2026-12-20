@@ -23,17 +23,25 @@ import path from "node:path";
 import { buildRecapVideos, cleanupMediaDir, renderFramedCardPng } from "./media-pipeline.mjs";
 import { CHROME_PUBLISHERS, runGeminiWebPrompt } from "./publish-chrome-social.mjs";
 import {
+  CHROME_PROFILES,
   DAILY_SLOTS,
   ERROR_CODES,
   RETENTION_HOURS,
   YOUTUBE_CHANNEL_ID,
-  getISTNow,
+  getISTDateStrOffset,
   getStyleForDay,
+  getUTCNow,
   sanitizePublicText,
 } from "./social-config.mjs";
 
 const STATE_FILE = path.resolve(process.cwd(), ".tmp-clips/runner-state.json");
 const LOCAL_STORE = path.resolve(process.cwd(), "data/sync-store.json");
+const ON_TIME_WINDOW_MS = 35 * 60 * 1000;
+const CATCH_UP_MAX_LAG_MS = 6 * 60 * 60 * 1000;
+const PLATFORM_COOLDOWN_MS = 45 * 60 * 1000;
+const RETRY_BACKOFF_MS = 10 * 60 * 1000;
+const MAX_ATTEMPTS = 3;
+const WEB_SERVER_URL = "http://127.0.0.1:3000";
 
 function loadEnvLocal() {
   const envFile = path.resolve(process.cwd(), ".env.local");
@@ -60,9 +68,26 @@ const FIREBASE_SA_RAW = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "";
 
 function readRunnerState() {
   try {
-    return JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    const raw = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    return {
+      completedSlots: raw.completedSlots || {},
+      slotStatus: raw.slotStatus || {},
+      lastPublishedByPlatform: raw.lastPublishedByPlatform || {},
+      suggestedSubreddits: raw.suggestedSubreddits || [],
+      lastSubredditWeek: raw.lastSubredditWeek || "",
+      seenVideoIds: raw.seenVideoIds || [],
+      chromeAlertsSent: raw.chromeAlertsSent || {},
+    };
   } catch {
-    return { completedSlots: {}, suggestedSubreddits: [], lastSubredditWeek: "", seenVideoIds: [] };
+    return {
+      completedSlots: {},
+      slotStatus: {},
+      lastPublishedByPlatform: {},
+      suggestedSubreddits: [],
+      lastSubredditWeek: "",
+      seenVideoIds: [],
+      chromeAlertsSent: {},
+    };
   }
 }
 
@@ -76,16 +101,96 @@ function hashNumber(seed) {
   return h.readUInt32BE(0);
 }
 
+function formatClock(now) {
+  return `${now.iso} | ${now.istHHMM} IST`;
+}
+
+function formatMsUTC(ms) {
+  return new Date(ms).toISOString().replace(".000Z", "Z");
+}
+
 /**
- * Deterministic daily ±5 to ±20 min jitter per slot so posts never hit robotic timestamps.
+ * Deterministic daily ±5 to ±20 min jitter anchored strictly on the UTC date & timeUTC.
  */
-function getJitteredSlotMinutes(slot, dateStr) {
-  const [hh, mm] = slot.timeIST.split(":").map(Number);
-  const base = hh * 60 + mm;
-  const n = hashNumber(`${dateStr}:${slot.id}`);
+function getJitteredSlotUtcMs(slot, utcDateStr) {
+  const [yyyy, mo, dd] = utcDateStr.split("-").map(Number);
+  const [hh, mm] = slot.timeUTC.split(":").map(Number);
+  const baseMs = Date.UTC(yyyy, mo - 1, dd, hh, mm, 0, 0);
+  const dayStartMs = Date.UTC(yyyy, mo - 1, dd, 0, 0, 0, 0);
+  const dayEndMs = Date.UTC(yyyy, mo - 1, dd, 23, 55, 0, 0);
+  const n = hashNumber(`${utcDateStr}:${slot.id}`);
   const mag = 5 + (n % 16); // 5..20 minutes
   const sign = (n >> 8) % 2 === 0 ? 1 : -1;
-  return Math.max(0, Math.min(23 * 60 + 55, base + sign * mag));
+  return Math.max(dayStartMs, Math.min(dayEndMs, baseMs + sign * mag * 60_000));
+}
+
+function getEntryKey(slotId, platform) {
+  return `${slotId}:${platform || "system"}`;
+}
+
+function getEntryState(runnerState, now, slotId, platform) {
+  const utcMap = runnerState.slotStatus[now.dateStr] || {};
+  const key = getEntryKey(slotId, platform);
+  if (utcMap[key]) return utcMap[key];
+  // Legacy compatibility: avoid double-posting slots already completed under IST dateStr
+  const legacyUtc = new Set(runnerState.completedSlots[now.dateStr] || []);
+  const legacyIst = new Set(runnerState.completedSlots[now.istDateStr] || []);
+  if (legacyUtc.has(slotId) || legacyIst.has(slotId)) {
+    return { status: "published", attempts: 1, legacy: true };
+  }
+  return { status: "pending", attempts: 0 };
+}
+
+function setEntryState(runnerState, utcDateStr, slotId, platform, patch) {
+  runnerState.slotStatus[utcDateStr] = runnerState.slotStatus[utcDateStr] || {};
+  const key = getEntryKey(slotId, platform);
+  const prev = runnerState.slotStatus[utcDateStr][key] || { status: "pending", attempts: 0 };
+  runnerState.slotStatus[utcDateStr][key] = { ...prev, ...patch };
+  // Keep only last 14 UTC days of slotStatus history
+  const dates = Object.keys(runnerState.slotStatus).sort();
+  for (const old of dates.slice(0, -14)) {
+    delete runnerState.slotStatus[old];
+  }
+}
+
+async function isChromePortAlive(profileId) {
+  const cfg = CHROME_PROFILES[profileId];
+  if (!cfg) return false;
+  try {
+    const res = await fetch(`http://127.0.0.1:${cfg.port}/json/version`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+const VISIBLE_PREFERRED_PROFILES = new Set(["x", "reddit"]);
+
+async function ensureChromeProfileRunning(platform, dryRun = false) {
+  if (!CHROME_PROFILES[platform]) return { ok: true };
+  if (await isChromePortAlive(platform)) return { ok: true, alreadyRunning: true };
+  if (dryRun) return { ok: false, reason: "port_down_dry_run" };
+  const action = VISIBLE_PREFERRED_PROFILES.has(platform) ? "show" : "start_hidden";
+  try {
+    const res = await fetch(`${WEB_SERVER_URL}/api/profiles/${encodeURIComponent(platform)}/action`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) {
+      return { ok: false, reason: `profile_api_${res.status}` };
+    }
+    const data = await res.json();
+    const ok = await isChromePortAlive(platform);
+    return ok
+      ? { ok: true, autoStarted: true, mode: action, status: data?.profile?.status }
+      : { ok: false, reason: data?.profile?.statusMessage || "port_still_down_after_start" };
+  } catch (err) {
+    return { ok: false, reason: err.message || "auto_start_failed" };
+  }
 }
 
 async function supabaseGet(endpoint) {
@@ -268,6 +373,24 @@ async function checkChromeHealthAndAlert(tracker, now, runnerState, dryRun) {
   runnerState.chromeAlertsSent = runnerState.chromeAlertsSent || {};
   const sentToday = new Set(runnerState.chromeAlertsSent[now.dateStr] || []);
 
+  // 0. Auto-heal stopped enabled Chrome boxes that power scheduled publishing
+  const activeBoxIds = new Set(["x", "linkedin", "reddit", "substack", "bluesky", "gemini"]);
+  for (const p of profiles) {
+    if (p.boxEnabled && activeBoxIds.has(p.id) && p.status === "stopped") {
+      if (dryRun) {
+        const mode = VISIBLE_PREFERRED_PROFILES.has(p.id) ? "visible" : "hidden";
+        console.log(`[DRY RUN][HEALTH][${p.id}] Chrome box is stopped — would auto-start ${mode}.`);
+      } else {
+        const heal = await ensureChromeProfileRunning(p.id, false);
+        if (heal.autoStarted) {
+          console.log(`[HEALTH][${p.id}] Auto-started Chrome box (${heal.mode}, port ${p.port}).`);
+        } else if (!heal.ok) {
+          console.log(`[HEALTH][${p.id}] Failed to auto-start Chrome box: ${heal.reason}`);
+        }
+      }
+    }
+  }
+
   // 1. Check any Chrome box needing human login / CAPTCHA or in error state
   if (autoPrefs.alertOnNeedsHuman !== false) {
     for (const p of profiles) {
@@ -303,8 +426,8 @@ async function checkChromeHealthAndAlert(tracker, now, runnerState, dryRun) {
     if (
       allStopped &&
       !sentToday.has(startKey) &&
-      now.timeMinutes >= checkMin &&
-      now.timeMinutes <= checkMin + 35
+      now.istTimeMinutes >= checkMin &&
+      now.istTimeMinutes <= checkMin + 35
     ) {
       const title = "Need to Start Automation";
       const message =
@@ -469,6 +592,7 @@ async function prepareDailyRecapMedia(latestVideo, contextText, dayOfYear, dryRu
     }
   }
 
+  const nowUtc = getUTCNow();
   // Always build crisp minimal HTML/CSS framed card as hero fallback OR companion frame!
   const framedCard = path.join(workDir, `framed-card-${style.id}.png`);
   renderFramedCardPng({
@@ -478,7 +602,7 @@ async function prepareDailyRecapMedia(latestVideo, contextText, dayOfYear, dryRu
     subtext: sanitizePublicText(contextText).slice(0, 120),
     badges: [style.id, "daily-log"],
     footerLeft: "@Daiylogs",
-    footerRight: getISTNow().dateStr,
+    footerRight: nowUtc.istDateStr,
     style,
     outPath: framedCard,
   });
@@ -520,54 +644,129 @@ async function main() {
   const dryRun = args.includes("--dry-run");
   const forceSlotIdx = args.indexOf("--slot");
   const forcedSlot = forceSlotIdx >= 0 ? args[forceSlotIdx + 1] : null;
+  const forcePlatformIdx = args.indexOf("--platform");
+  const forcedPlatform = forcePlatformIdx >= 0 ? args[forcePlatformIdx + 1] : null;
 
   if (args.includes("--cleanup")) {
     console.log("Cleanup:", cleanupMediaDir(undefined, RETENTION_HOURS, false));
     return;
   }
 
-  const now = getISTNow();
+  const now = getUTCNow();
   const runnerState = readRunnerState();
-  runnerState.completedSlots[now.dateStr] = runnerState.completedSlots[now.dateStr] || [];
-  const doneToday = new Set(runnerState.completedSlots[now.dateStr]);
+  runnerState.completedSlots[now.istDateStr] = runnerState.completedSlots[now.istDateStr] || [];
 
   // Always prune expired (>24h) temp media on every wake
   cleanupMediaDir(undefined, RETENTION_HOURS, false);
 
   const tracker = await fetchTrackerState();
-  const rec = tracker?.dailyRecords?.[now.dateStr] || {};
-  const yesterday = new Date(Date.now() - 86400000 + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const rec = tracker?.dailyRecords?.[now.istDateStr] || {};
+  const yesterday = getISTDateStrOffset(-1, new Date(now.epochMs));
   const yesterdayRec = tracker?.dailyRecords?.[yesterday] || {};
   const latestVideo = await fetchLatestYouTubeVideo(YOUTUBE_CHANNEL_ID);
   const style = getStyleForDay(now.dayOfYear);
 
-  // Check local Chrome profile health & alert automatically on needs_human/error/all_stopped
+  console.log(`[${formatClock(now)}] Runner start${dryRun ? " (dry-run)" : ""}${forcedSlot ? ` (forced slot=${forcedSlot}${forcedPlatform ? `, platform=${forcedPlatform}` : ""})` : ""}.`);
+
+  // Check local Chrome profile health, auto-heal stopped boxes & alert on needs_human/error
   await checkChromeHealthAndAlert(tracker, now, runnerState, dryRun);
 
-  const dueSlots = DAILY_SLOTS.filter((slot) => {
-    if (forcedSlot) return slot.id === forcedSlot;
-    if (doneToday.has(slot.id)) return false;
-    const targetMin = getJitteredSlotMinutes(slot, now.dateStr);
-    // Fire if we're within [targetMin, targetMin + 35m] window
-    return now.timeMinutes >= targetMin && now.timeMinutes <= targetMin + 35;
-  });
+  // Build eligible (slot, platform) tasks referenced strictly to UTC epoch timestamps
+  const candidates = [];
+  for (const slot of DAILY_SLOTS) {
+    if (forcedSlot && slot.id !== forcedSlot) continue;
+    const targetMs = getJitteredSlotUtcMs(slot, now.dateStr);
+    const lagMs = now.epochMs - targetMs;
 
-  if (dueSlots.length === 0) {
+    if (!forcedSlot) {
+      if (lagMs < 0 || lagMs > CATCH_UP_MAX_LAG_MS) continue;
+    }
+
+    const targets = slot.kind === "checkin_push" ? ["system"] : slot.platforms;
+    for (const platform of targets) {
+      if (forcedPlatform && platform !== forcedPlatform) continue;
+      if (platform === "youtube_shorts") continue;
+
+      const st = getEntryState(runnerState, now, slot.id, platform);
+      if (!forcedSlot) {
+        if (st.status === "published" || st.status === "skipped") continue;
+        if (st.attempts >= MAX_ATTEMPTS) continue;
+        if (st.lastAttemptAt && now.epochMs - Date.parse(st.lastAttemptAt) < RETRY_BACKOFF_MS) {
+          continue;
+        }
+      }
+
+      const isCatchUp = !forcedSlot && lagMs > ON_TIME_WINDOW_MS;
+      candidates.push({ slot, platform, targetMs, lagMs, isCatchUp, st });
+    }
+  }
+
+  // Catch-up policy: at most 1 latest missed slot per platform (with 45-min platform cooldown)
+  const selected = [];
+  const catchUpByPlatform = new Map();
+  for (const item of candidates) {
+    if (item.isCatchUp) {
+      const prev = catchUpByPlatform.get(item.platform);
+      if (!prev || item.targetMs > prev.targetMs) {
+        catchUpByPlatform.set(item.platform, item);
+      }
+    } else {
+      selected.push(item);
+    }
+  }
+  for (const [platform, item] of catchUpByPlatform.entries()) {
+    const lastPubIso = runnerState.lastPublishedByPlatform[platform];
+    const lastPubMs = lastPubIso ? Date.parse(lastPubIso) : 0;
+    if (lastPubMs && now.epochMs - lastPubMs < PLATFORM_COOLDOWN_MS) {
+      const waitMin = Math.ceil((PLATFORM_COOLDOWN_MS - (now.epochMs - lastPubMs)) / 60000);
+      console.log(`[COOLDOWN] Skipping catch-up ${item.slot.id} -> ${platform} (wait ~${waitMin}m).`);
+      continue;
+    }
+    selected.push(item);
+  }
+  selected.sort((a, b) => a.targetMs - b.targetMs);
+
+  if (selected.length === 0) {
     if (!dryRun) writeRunnerState(runnerState);
-    console.log(`[${now.dateStr} ${now.hhmm} IST] No due slots right now.`);
+    const nextSlots = DAILY_SLOTS
+      .map((slot) => ({ slot, targetMs: getJitteredSlotUtcMs(slot, now.dateStr) }))
+      .filter((x) => x.targetMs > now.epochMs)
+      .sort((a, b) => a.targetMs - b.targetMs)
+      .slice(0, 3)
+      .map((x) => `${x.slot.id}@${formatMsUTC(x.targetMs)}`);
+    console.log(
+      `[${formatClock(now)}] No due slots right now.${nextSlots.length ? ` Next UTC: ${nextSlots.join(", ")}` : ""}`
+    );
     return;
   }
 
   let cachedMedia = null;
-  for (const slot of dueSlots) {
-    const copy = buildCopy({ slot, rec, yesterdayRec, latestVideo, dateStr: now.dateStr, style });
+  for (const item of selected) {
+    const { slot, platform, targetMs, lagMs, isCatchUp, st } = item;
+    const copy = buildCopy({ slot, rec, yesterdayRec, latestVideo, dateStr: now.istDateStr, style });
+    const lagMin = Math.round(lagMs / 60000);
 
     if (slot.kind === "checkin_push") {
-      const hasContent = Boolean(rec.firstHalfLog || rec.secondHalfLog || (latestVideo?.publishedAt || "").startsWith(now.dateStr));
+      const hasContent = Boolean(rec.firstHalfLog || rec.secondHalfLog || (latestVideo?.publishedAt || "").startsWith(now.istDateStr));
       if (!hasContent && !dryRun) {
         await sendAlert("system", ERROR_CODES.MISSING_DAILY_LOG());
       }
-      if (!dryRun) doneToday.add(slot.id);
+      if (!dryRun) {
+        setEntryState(runnerState, now.dateStr, slot.id, "system", {
+          status: "published",
+          attempts: st.attempts + 1,
+          lastAttemptAt: now.iso,
+          publishedAt: now.iso,
+        });
+      }
+      console.log(`[CHECKIN] ${slot.id} handled (hasContent=${hasContent}).`);
+      continue;
+    }
+
+    if (dryRun) {
+      console.log(
+        `[DRY RUN][${slot.id} -> ${platform}] target=${formatMsUTC(targetMs)} lag=${lagMin}m catchUp=${isCatchUp} attempt=${st.attempts + 1}/${MAX_ATTEMPTS}\n${copy}\n`
+      );
       continue;
     }
 
@@ -576,19 +775,19 @@ async function main() {
       cachedMedia = await prepareDailyRecapMedia(latestVideo, copy, now.dayOfYear, dryRun);
     }
 
-    for (const platform of slot.platforms) {
-      if (dryRun) {
-        console.log(`[DRY RUN][${slot.id} -> ${platform}] (${slot.tone})\n${copy}\n`);
-        continue;
+    let result;
+    const useChrome = !(platform === "bluesky" && process.env.BSKY_APP_PASSWORD);
+    try {
+      if (useChrome && CHROME_PROFILES[platform]) {
+        const ready = await ensureChromeProfileRunning(platform, false);
+        if (!ready.ok) {
+          result = { ok: false, platform, code: "MEDIA_UPLOAD_FAILED", error: `Chrome ${platform} unavailable: ${ready.reason}` };
+        } else if (ready.autoStarted) {
+          console.log(`[CHROME] Auto-started hidden profile "${platform}" before posting.`);
+        }
       }
 
-      if (platform === "youtube_shorts") {
-        console.log(`[INFO] 9:16 reel ready for YouTube Shorts (9323): ${cachedMedia?.verticalReel || "none"}`);
-        continue;
-      }
-
-      let result;
-      try {
+      if (!result) {
         if (platform === "bluesky" && process.env.BSKY_APP_PASSWORD) {
           await publishBlueskyApi(copy);
           result = { ok: true, platform: "bluesky", via: "api" };
@@ -609,37 +808,52 @@ async function main() {
         } else {
           result = { ok: false, platform, code: "UNSUPPORTED_PLATFORM" };
         }
-      } catch (err) {
-        result = { ok: false, platform, code: "MEDIA_UPLOAD_FAILED", error: err.message };
       }
-
-      const postId = `${now.dateStr}-${slot.id}-${platform}`;
-      await supabaseUpsert("automation_posts", {
-        id: postId,
-        date: now.dateStr,
-        platform,
-        preset: slot.tone,
-        content: copy,
-        is_evergreen: !latestVideo,
-        status: result.ok ? "published" : "failed",
-        attempts: 1,
-        error_message: result.ok ? null : result.code || result.error,
-        published_at: result.ok ? now.iso : null,
-        updated_at: now.iso,
-      });
-
-      if (!result.ok) {
-        const alertFn = ERROR_CODES[result.code] || (() => ERROR_CODES.MEDIA_UPLOAD_FAILED(platform, result.error || result.code));
-        await sendAlert(platform, alertFn(platform, result.error || result.code), postId);
-      } else {
-        console.log(`[PUBLISHED] ${slot.id} -> ${platform}`);
-      }
+    } catch (err) {
+      result = { ok: false, platform, code: "MEDIA_UPLOAD_FAILED", error: err.message };
     }
 
-    if (!dryRun) doneToday.add(slot.id);
+    const attempts = st.attempts + 1;
+    const attemptIso = new Date().toISOString();
+    const postId = `${now.dateStr}-${slot.id}-${platform}`;
+    await supabaseUpsert("automation_posts", {
+      id: postId,
+      date: now.istDateStr,
+      platform,
+      preset: slot.tone,
+      content: copy,
+      is_evergreen: !latestVideo,
+      status: result.ok ? "published" : attempts >= MAX_ATTEMPTS ? "dead_letter" : "failed",
+      attempts,
+      error_message: result.ok ? null : result.error || result.code,
+      published_at: result.ok ? attemptIso : null,
+      updated_at: attemptIso,
+    });
+
+    if (!result.ok) {
+      setEntryState(runnerState, now.dateStr, slot.id, platform, {
+        status: attempts >= MAX_ATTEMPTS ? "dead_letter" : "failed",
+        attempts,
+        lastAttemptAt: attemptIso,
+        lastError: result.error || result.code,
+      });
+      const alertFn = ERROR_CODES[result.code] || (() => ERROR_CODES.MEDIA_UPLOAD_FAILED(platform, result.error || result.code));
+      await sendAlert(platform, alertFn(platform, result.error || result.code), postId);
+      console.error(`[FAILED] ${slot.id} -> ${platform} (attempt ${attempts}/${MAX_ATTEMPTS}, lag=${lagMin}m): ${result.error || result.code}`);
+    } else {
+      setEntryState(runnerState, now.dateStr, slot.id, platform, {
+        status: "published",
+        attempts,
+        lastAttemptAt: attemptIso,
+        publishedAt: attemptIso,
+        lastError: null,
+      });
+      runnerState.lastPublishedByPlatform[platform] = attemptIso;
+      console.log(`[PUBLISHED] ${slot.id} -> ${platform} (${attemptIso}${isCatchUp ? ", catch-up" : ""})`);
+    }
+    writeRunnerState(runnerState);
   }
 
-  runnerState.completedSlots[now.dateStr] = Array.from(doneToday);
   writeRunnerState(runnerState);
 }
 

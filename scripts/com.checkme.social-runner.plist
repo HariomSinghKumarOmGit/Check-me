@@ -9,6 +9,11 @@
     <string>/usr/local/bin/node</string>
     <string>/Users/hariomsingh/Desktop/Check-me/scripts/mac-autonomous-runner.mjs</string>
   </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
   <key>WorkingDirectory</key>
   <string>/Users/hariomsingh/Desktop/Check-me</string>
   <key>StartInterval</key>
