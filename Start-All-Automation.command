@@ -10,7 +10,10 @@ WEB_DST="$HOME/Library/LaunchAgents/com.checkme.web-server.plist"
 cd "$PROJECT_DIR"
 clear
 echo "=================================================="
-echo "  CHECK-ME · AUTONOMOUS ENGINE LAUNCHER (24/7)"
+echo "  CHECK-ME · LOCAL POSTING ENGINE (PC-ONLY)"
+echo "  Cloud notifications & daily logs stay ONLINE 24/7"
+echo "  via Supabase + Firebase FCM + GitHub Actions even"
+echo "  when this Mac is off or stopped."
 echo "=================================================="
 echo ""
 

@@ -16,11 +16,11 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: 'Slot to send (auto, 7am, 1230pm, 530pm, 9pm, or test)'
+        description: 'Slot to send (auto, 7am, 1230pm, 530pm, 9pm, upload_log, first_log, second_log, automation_error, start_automation, or test)'
         required: false
         default: 'test'
       force:
-        description: 'Force send even if sleeping or outside window'
+        description: 'Force send even if sleeping, already sent today, or outside window'
         required: false
         type: boolean
         default: true
