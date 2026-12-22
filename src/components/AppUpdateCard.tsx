@@ -126,6 +126,29 @@ export const AppUpdateCard: React.FC = () => {
           {result.error || "Run the GitHub Actions APK workflow once to publish version metadata."}
         </p>
       )}
+
+      {result?.status !== "update_available" && (
+        <div className="flex items-center gap-2 flex-wrap pt-1">
+          <a
+            href={latest?.downloadUrl || latest?.latestReleaseUrl || "https://github.com/HariomSinghKumarOmGit/Check-me/releases/latest"}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download Latest APK</span>
+          </a>
+          <a
+            href="https://github.com/HariomSinghKumarOmGit/Check-me/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-medium flex items-center gap-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>Releases</span>
+          </a>
+        </div>
+      )}
     </div>
   );
 };
