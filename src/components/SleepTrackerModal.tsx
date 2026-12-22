@@ -141,6 +141,31 @@ export const SleepTrackerModal: React.FC<SleepTrackerModalProps> = ({
     }, 450);
   };
 
+  // Quick one-tap: user forgot to tap Start Sleep; log wake time now assuming 8h sleep
+  const handleTapLogAwakeNow = () => {
+    playAppleHapticChime();
+    confetti({
+      particleCount: 50,
+      spread: 60,
+      origin: { y: 0.55 },
+      colors: ["#f59e0b", "#10b981", "#38bdf8"]
+    });
+    const wakeDate = new Date();
+    const sleepMins = 8 * 60; // Default 8 hours sleep -> 16h awake -> 8h half-time
+    const bedDate = new Date(wakeDate.getTime() - sleepMins * 60 * 1000);
+    const calc = calculateDayHalves(bedDate.toISOString(), wakeDate.toISOString(), selectedDate);
+
+    onUpdateRecord({
+      sleepStartTime: bedDate.toISOString(),
+      sleepEndTime: wakeDate.toISOString(),
+      sleepDurationMinutes: sleepMins,
+      halfTime: calc.halfTimeStr,
+      wakeRemindersSent: [],
+      lastWakeReminderSentAt: undefined,
+      wakeRemindersSentCount: 0
+    });
+  };
+
   const handleSaveManualTimes = () => {
     playAppleHapticChime();
     const [by, bm, bd] = selectedDate.split("-").map(Number);
@@ -452,6 +477,21 @@ export const SleepTrackerModal: React.FC<SleepTrackerModalProps> = ({
                 </h3>
                 <p className="text-xs text-zinc-300/80 max-w-sm mx-auto leading-relaxed">
                   Tap above when going to bed. When you wake up, one tap calculates your 2 day halves and automatically sends notifications directly to your phone every 4 hours!
+                </p>
+              </div>
+
+              {/* Quick Awake-Only Log (assumes 8h sleep -> calculates 16h awake & half time) */}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={handleTapLogAwakeNow}
+                  className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-500/20 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 border border-amber-400/40 text-amber-200 hover:text-white text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                >
+                  <Sun className="w-4 h-4 text-amber-400" />
+                  <span>I Am Awake (Assume 8h Sleep &amp; Calc Half Time)</span>
+                </button>
+                <p className="text-[10px] text-zinc-500 mt-1.5">
+                  Forgot to tap Start Sleep? Logs wake time as right now with 8h sleep (16h awake / 8h halves).
                 </p>
               </div>
 
