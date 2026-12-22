@@ -81,6 +81,82 @@ export function getSavedFcmToken(): string | null {
   }
 }
 
+/**
+ * Fires an immediate native Android/iOS notification using Capacitor LocalNotifications
+ * (never relies on WebView ServiceWorker or /api/push/test) and verifies/syncs the FCM token.
+ */
+export async function sendNativeTestNotification(
+  title: string,
+  body: string,
+  passcode = "TRACKER-2026"
+): Promise<{ success: boolean; message: string; hasFcmToken: boolean; fcmSynced: boolean }> {
+  if (!isNativeApp()) {
+    return {
+      success: false,
+      message: "Not running in native app.",
+      hasFcmToken: false,
+      fcmSynced: false,
+    };
+  }
+
+  try {
+    await ensureNativeNotificationChannel();
+    const granted = await requestNativeNotificationPermissions();
+    if (!granted) {
+      return {
+        success: false,
+        message: "Notifications are blocked. Enable them in Android Settings → Apps → Check me → Notifications.",
+        hasFcmToken: Boolean(getSavedFcmToken()),
+        fcmSynced: false,
+      };
+    }
+
+    // Attempt FCM registration refresh if no token saved yet
+    let token = getSavedFcmToken();
+    if (!token) {
+      await PushNotifications.register().catch(() => {});
+      await new Promise((r) => setTimeout(r, 1200));
+      token = getSavedFcmToken();
+    }
+
+    const fcmSynced = token ? await saveFcmTokenToSupabase(token, passcode) : false;
+
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: Math.floor(Date.now() % 100000) + 50000,
+          title,
+          body,
+          channelId: ALARM_CHANNEL_ID,
+          sound: "default",
+          schedule: { at: new Date(Date.now() + 800), allowWhileIdle: true },
+          extra: { alarmKind: "daily", source: "native_test" },
+        },
+      ],
+    });
+
+    const fcmStatus = fcmSynced
+      ? "Cloud FCM connected & synced to Supabase!"
+      : token
+      ? "Local alert sent! (FCM token exists locally, Supabase sync failed — check internet/keys.)"
+      : "Local alert sent! (Cloud FCM token not generated yet — check GOOGLE_SERVICES_JSON_BASE64 in APK build.)";
+
+    return {
+      success: true,
+      message: fcmStatus,
+      hasFcmToken: Boolean(token),
+      fcmSynced,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: `Native notification error: ${err instanceof Error ? err.message : String(err)}`,
+      hasFcmToken: Boolean(getSavedFcmToken()),
+      fcmSynced: false,
+    };
+  }
+}
+
 export async function ensureNativeNotificationChannel(): Promise<void> {
   if (!isNativeApp() || Capacitor.getPlatform() !== "android") return;
   try {

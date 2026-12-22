@@ -1,5 +1,6 @@
 // Mobile & Desktop Push Notification and Audio/Haptic Chime Engine
 import { getApiUrl } from "./apiBase";
+import { isNativeApp, sendNativeTestNotification } from "./nativeApp";
 
 const FALLBACK_VAPID_PUBLIC = "BP3t5ZGFmKN4n4GyOAsKQ5rv2lBTUJ3_WxrXzIwDoJoaTYtoBacuRiS2k0uhunC5wW-CV6BV3XNseVH3GLOEnjQ";
 const VAPID_CACHE_KEY = "check_me_vapid_public_key";
@@ -423,6 +424,20 @@ export async function triggerComprehensiveTestPush(
     };
   }
 
+  // Native Capacitor APK: fire real Android/iOS heads-up notification & check FCM sync
+  if (isNativeApp()) {
+    const res = await sendNativeTestNotification(
+      "⚡ Check me Notification Active",
+      "Native alarms & reminders are working on your phone!",
+      passcode
+    );
+    if (res.success) playAppleHapticChime();
+    return {
+      success: res.success,
+      message: res.message,
+    };
+  }
+
   // 1. Request permission & register subscription
   const regResult = await registerPushSubscription(passcode);
   if (!regResult.success) {
@@ -511,6 +526,26 @@ export async function triggerMandatorySlotTestPush(
   slot: "7am" | "1230pm" | "530pm" | "9pm" | "calculator",
   passcode: string
 ): Promise<{ success: boolean; message: string; title?: string; body?: string }> {
+  // Native Capacitor APK: fire native heads-up notification for the selected slot
+  if (isNativeApp()) {
+    const slotCopy: Record<typeof slot, { title: string; body: string }> = {
+      "7am": { title: "Morning Pulse (7:00 AM)", body: "Plan today's 100-pt allotment and start your first deep sitting!" },
+      "1230pm": { title: "Midday Check-in (12:30 PM)", body: "Review your first half progress and stay on track." },
+      "530pm": { title: "Evening Focus (5:30 PM)", body: "Evening college 1h & deep sitting target check-in." },
+      "9pm": { title: "Night Wrap-up (9:00 PM)", body: "Complete pending tasks to defend your streak today." },
+      calculator: { title: "4-Hour Wake Check-in", body: "Quick check-in on your active study block." },
+    };
+    const copy = slotCopy[slot];
+    const res = await sendNativeTestNotification(copy.title, copy.body, passcode);
+    if (res.success) playAppleHapticChime();
+    return {
+      success: res.success,
+      message: res.message,
+      title: copy.title,
+      body: copy.body,
+    };
+  }
+
   const regResult = await registerPushSubscription(passcode);
   if (!regResult.success) {
     return {
