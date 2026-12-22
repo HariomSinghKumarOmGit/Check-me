@@ -422,6 +422,44 @@ export default function Home() {
     }
   }, [state, persistState]);
 
+  // Quick Wake Log: logs awake right now assuming 8h sleep -> 16h awake -> 8h halves
+  const handleLogAwakeNow = useCallback(() => {
+    if (!state) return;
+    const wakeDate = new Date();
+    const sleepMins = 8 * 60;
+    const bedDate = new Date(wakeDate.getTime() - sleepMins * 60 * 1000);
+    const today = getTodayDateString();
+    const existingRec = state.dailyRecords[today] || createDefaultRecord(today, state.settings?.startDate);
+    const calc = calculateDayHalves(bedDate.toISOString(), wakeDate.toISOString(), today);
+
+    const nextRec: DailyTrackingRecord = {
+      ...existingRec,
+      sleepStartTime: bedDate.toISOString(),
+      sleepEndTime: wakeDate.toISOString(),
+      sleepDurationMinutes: sleepMins,
+      halfTime: calc.halfTimeStr,
+      wakeRemindersSent: [],
+      lastWakeReminderSentAt: undefined,
+      wakeRemindersSentCount: 0,
+      updatedAt: wakeDate.toISOString()
+    };
+
+    const nextState: StudyState = {
+      ...state,
+      activeSleep: null,
+      dailyRecords: {
+        ...state.dailyRecords,
+        [today]: nextRec
+      }
+    };
+    persistState(nextState, true);
+    setSelectedDate(today);
+
+    if (state.settings?.syncPasscode) {
+      registerPushSubscription(state.settings.syncPasscode).catch(() => {});
+    }
+  }, [state, persistState]);
+
   // Handler to delete/clear a sleep record for any date
   const handleDeleteSleepRecord = useCallback(
     (targetDate: string) => {
@@ -655,6 +693,7 @@ export default function Home() {
         activeSleep={state.activeSleep}
         onStartSleep={handleStartSleep}
         onStopSleepAndStartDay={handleStopSleepAndStartDay}
+        onLogAwakeNow={handleLogAwakeNow}
         onCancelActiveSleep={handleCancelActiveSleep}
         onDeleteSleepRecord={handleDeleteSleepRecord}
         onResetAllData={handleResetAllToZero}
@@ -698,6 +737,7 @@ export default function Home() {
         activeSleep={state.activeSleep}
         onStartSleep={handleStartSleep}
         onStopSleepAndStartDay={handleStopSleepAndStartDay}
+        onLogAwakeNow={handleLogAwakeNow}
         record={currentRecord}
         onUpdateRecord={handleUpdateRecord}
         selectedDate={selectedDate}

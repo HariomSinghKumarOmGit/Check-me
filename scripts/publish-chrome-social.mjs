@@ -268,39 +268,71 @@ export async function publishLinkedInChrome({ text, mediaFiles = [] }) {
     await sleep(600);
 
     const existing = mediaFiles.filter((f) => fs.existsSync(f));
+    let uploadedCount = 0;
     if (existing.length > 0) {
-      await s.eval(`document.querySelector('button[aria-label="Media"]')?.click()`);
-      await sleep(1800);
-      const inputs = await s.findFileInputs();
-      const target = inputs.find((i) => /video|image/i.test(i.accept)) || inputs[0];
-      if (target) {
-        await s.uploadFiles(target.nodeId, existing.slice(0, 4));
-        await sleep(6000);
-        const nxt = await s.waitFor(`(() => {
-          const b = Array.from(document.querySelectorAll('button')).find(el => /^next$/i.test((el.innerText || "").trim()) && !el.disabled && el.getBoundingClientRect().width > 30);
-          if (!b) return null;
-          b.click();
-          return true;
-        })()`, 25000, 1000);
-        if (nxt) await sleep(2500);
+      let inputs = await s.findFileInputs();
+      if (!inputs.find((i) => /video|image/i.test(i.accept))) {
+        await s.eval(`(() => {
+          const btn =
+            document.querySelector('button[aria-label="Media"]') ||
+            document.querySelector('button[aria-label*="Add media" i]') ||
+            document.querySelector('button[aria-label*="Add a photo" i]') ||
+            document.querySelector('button[aria-label*="media" i]');
+          if (btn) btn.click();
+          return !!btn;
+        })()`);
+        await sleep(1800);
+        inputs = await s.findFileInputs();
       }
+      const target = inputs.find((i) => /video|image/i.test(i.accept)) || inputs[0];
+      if (!target) {
+        return { ok: false, platform: "linkedin", code: "MEDIA_UPLOAD_FAILED" };
+      }
+      await s.uploadFiles(target.nodeId, existing.slice(0, 4));
+      uploadedCount = existing.slice(0, 4).length;
+      await sleep(6000);
+      const nxt = await s.waitFor(`(() => {
+        const b = Array.from(document.querySelectorAll('button')).find(el => /^next$/i.test((el.innerText || "").trim()) && !el.disabled && el.getBoundingClientRect().width > 30);
+        if (!b) return null;
+        b.click();
+        return true;
+      })()`, 25000, 1000);
+      if (nxt) await sleep(2500);
     }
 
     const postBtn = await s.waitFor(`(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled && b.getBoundingClientRect().width > 30 && b.getBoundingClientRect().top < 780);
+      const scope = document.querySelector('[role="dialog"]') || document;
+      const btn =
+        Array.from(scope.querySelectorAll('button')).find(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled && b.getBoundingClientRect().width > 30) ||
+        Array.from(document.querySelectorAll('button')).find(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled && b.getBoundingClientRect().width > 30);
       if (!btn) return null;
+      btn.scrollIntoView({ block: 'center' });
       const r = btn.getBoundingClientRect();
       return { x: r.left + r.width/2, y: r.top + r.height/2 };
     })()`, 30000, 1000);
     if (!postBtn) return { ok: false, platform: "linkedin", code: "POST_BUTTON_DISABLED" };
 
     await s.click(postBtn.x, postBtn.y);
-    // Keep page open until LinkedIn's upload bar clears
-    await sleep(6000);
+    await sleep(3000);
+    // Fallback DOM click if the composer modal is still open
+    const stillOpen = await s.eval(`!!document.querySelector('[role="dialog"] div[contenteditable="true"], .ql-editor[contenteditable="true"]')`);
+    if (stillOpen) {
+      await s.eval(`(() => {
+        const scope = document.querySelector('[role="dialog"]') || document;
+        const btn = Array.from(scope.querySelectorAll('button')).find(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled);
+        if (btn) btn.click();
+      })()`);
+      await sleep(3000);
+    }
+    // Keep page open until LinkedIn's upload bar clears and modal closes
     if (existing.length > 0) {
       await s.waitFor(`!/uploading/i.test(document.body.innerText.slice(0, 700))`, 45000, 2000);
     }
-    return { ok: true, platform: "linkedin", mediaCount: existing.length };
+    const closed = await s.waitFor(`!document.querySelector('[role="dialog"] div[contenteditable="true"], .ql-editor[contenteditable="true"]')`, 12000, 1000);
+    if (!closed) {
+      return { ok: false, platform: "linkedin", code: "POST_SUBMIT_UNCONFIRMED" };
+    }
+    return { ok: true, platform: "linkedin", mediaCount: uploadedCount };
   } finally {
     s.close();
   }
@@ -559,13 +591,33 @@ export async function publishBlueskyChrome({ text, mediaFiles = [] }) {
     await sleep(400);
 
     const images = mediaFiles.filter((f) => fs.existsSync(f) && /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, 4);
+    let uploadedCount = 0;
     if (images.length > 0) {
-      const inputs = await s.findFileInputs();
-      const imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
-      if (imgInput) {
-        await s.uploadFiles(imgInput.nodeId, images);
-        await sleep(5000);
+      let inputs = await s.findFileInputs();
+      let imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
+      if (!imgInput) {
+        await s.eval(`(() => {
+          const btn =
+            document.querySelector('[data-testid="openGalleryBtn"]') ||
+            document.querySelector('button[aria-label*="Add image" i]') ||
+            document.querySelector('button[aria-label*="image" i]') ||
+            document.querySelector('button[aria-label*="media" i]') ||
+            document.querySelector('button[aria-label*="photo" i]');
+          if (btn) btn.click();
+          return !!btn;
+        })()`);
+        await sleep(1500);
+        inputs = await s.findFileInputs();
+        imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
       }
+      if (!imgInput) {
+        return { ok: false, platform: "bluesky", code: "MEDIA_UPLOAD_FAILED" };
+      }
+      await s.uploadFiles(imgInput.nodeId, images);
+      uploadedCount = images.length;
+      // Wait for thumbnail preview(s) to render in the composer
+      await s.waitFor(`document.querySelectorAll('img[src^="blob:"], img[src^="data:"], button[aria-label*="Remove image" i]').length > 0`, 10000, 500);
+      await sleep(2500);
     }
 
     const postBtn = await s.waitFor(`(() => {
@@ -577,7 +629,7 @@ export async function publishBlueskyChrome({ text, mediaFiles = [] }) {
     if (!postBtn) return { ok: false, platform: "bluesky", code: "POST_BUTTON_DISABLED" };
     await s.click(postBtn.x, postBtn.y);
     await sleep(4000);
-    return { ok: true, platform: "bluesky" };
+    return { ok: true, platform: "bluesky", mediaCount: uploadedCount };
   } finally {
     s.close();
   }

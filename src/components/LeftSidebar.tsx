@@ -25,6 +25,7 @@ interface LeftSidebarProps {
   activeSleep?: StudyState["activeSleep"];
   onStartSleep?: () => void;
   onStopSleepAndStartDay?: () => void;
+  onLogAwakeNow?: () => void;
   onCancelActiveSleep?: () => void;
   onDeleteSleepRecord?: (dateStr: string) => void;
   onResetAllData?: () => void;
@@ -47,6 +48,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   activeSleep,
   onStartSleep,
   onStopSleepAndStartDay,
+  onLogAwakeNow,
   onCancelActiveSleep,
   onDeleteSleepRecord,
   onResetAllData,
@@ -74,7 +76,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const dayHalves = hasSleepData && record
     ? calculateDayHalves(record.sleepStartTime, record.sleepEndTime, record.date)
     : null;
-  const sleepStartedStr = activeSleep?.startedAt ? formatTimeAMPM(new Date(activeSleep.startedAt)) : "";
+  const sleepStartedDate = activeSleep?.startedAt ? new Date(activeSleep.startedAt) : null;
+  const sleepStartedStr = sleepStartedDate ? formatTimeAMPM(sleepStartedDate) : "";
+  const expectedWakeStr = sleepStartedDate
+    ? formatTimeAMPM(new Date(sleepStartedDate.getTime() + 8 * 60 * 60 * 1000))
+    : "";
+  const sleepTargetProgress = Math.min(100, Math.round((elapsedSleepSeconds / (8 * 3600)) * 100));
   const formatElapsedShort = (seconds: number) => {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
@@ -181,107 +188,149 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </div>
 
         {/* Quick Links: Sleep & Awake Calculator, Notion Lunar Calendar & Exam Datesheet */}
-        <div className="p-3 border-b border-zinc-100 dark:border-zinc-800 space-y-2">
-          {/* Sleep & Awake Calculator (Moved from Home Screen) */}
-          <div className="rounded-2xl border border-indigo-200/70 dark:border-indigo-900/40 bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/10 p-3 space-y-2.5 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenSleepTracker();
-                }}
-                className="flex items-center gap-2 text-left group min-w-0"
-              >
-                <div className="w-7 h-7 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-xs shadow-sm shrink-0">
-                  🌙
+        <div className="p-3 border-b border-zinc-100 dark:border-zinc-800 space-y-2.5">
+          {/* Sleep & Awake Calculator Card */}
+          <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-500/25 bg-gradient-to-br from-indigo-50/90 via-white to-violet-50/60 dark:from-indigo-950/50 dark:via-[#14141d] dark:to-violet-950/30 p-3 space-y-2.5 shadow-sm">
+            {/* Header Row: Full title, never truncated */}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSleepTracker();
+              }}
+              className="w-full flex items-center justify-between gap-2 text-left group rounded-xl -m-1 p-1 hover:bg-indigo-500/[0.06] dark:hover:bg-white/[0.04] transition-colors"
+              aria-label="Open Sleep and Awake Calculator"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-sm ${
+                  isSleeping
+                    ? "bg-indigo-600 text-white"
+                    : "bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300"
+                }`}>
+                  <Moon className="w-4 h-4 stroke-[2.2]" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">
-                    Sleep &amp; Awake Calculator
+                  <p className="text-[13px] font-bold leading-tight text-zinc-900 dark:text-zinc-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">
+                    Sleep Calculator
                   </p>
-                  <p className="text-[10px] text-indigo-700 dark:text-indigo-300 font-medium truncate">
+                  <p className="text-[11px] leading-snug text-indigo-700/90 dark:text-indigo-300/90 font-medium mt-0.5 tabular-nums">
                     {isSleeping
-                      ? `Sleeping${sleepStartedStr ? ` since ${sleepStartedStr}` : ""} (${formatElapsedShort(elapsedSleepSeconds)})`
+                      ? `Asleep ${formatElapsedShort(elapsedSleepSeconds)}${expectedWakeStr ? ` • Wake ${expectedWakeStr}` : ""}`
                       : dayHalves
                       ? `${dayHalves.bedtimeStr} → ${dayHalves.wakeTimeStr} (${dayHalves.sleepDurationFormatted})`
-                      : "Tap to open calculator"}
+                      : "8h cycle & day halves"}
                   </p>
                 </div>
-              </button>
-
-              <div className="flex items-center gap-1 shrink-0">
-                {isSleeping ? (
-                  <>
-                    {onCancelActiveSleep && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playAppleHapticChime();
-                          onCancelActiveSleep();
-                        }}
-                        title="Cancel sleep"
-                        className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playAppleHapticChime();
-                        if (onStopSleepAndStartDay) onStopSleepAndStartDay();
-                        else onOpenSleepTracker();
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-zinc-950 text-[11px] font-bold flex items-center gap-1"
-                    >
-                      <Sun className="w-3 h-3" />
-                      <span>Wake</span>
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {isToday && onStartSleep && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playAppleHapticChime();
-                          onStartSleep();
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold flex items-center gap-1"
-                      >
-                        <Moon className="w-3 h-3" />
-                        <span>Sleep</span>
-                      </button>
-                    )}
-                    {dayHalves && record && onDeleteSleepRecord && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playAppleHapticChime();
-                          onDeleteSleepRecord(record.date);
-                        }}
-                        title="Clear sleep times"
-                        className="p-1 text-zinc-400 hover:text-red-500 rounded-lg"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </>
-                )}
               </div>
+              <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-300 shrink-0 transition-colors" />
+            </button>
+
+            {/* Sleeping progress bar OR logged Day Halves summary */}
+            {isSleeping ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-medium text-zinc-600 dark:text-zinc-400 tabular-nums">
+                  <span>{sleepStartedStr ? `Started ${sleepStartedStr}` : "Sleeping now"}</span>
+                  <span>8h target ({sleepTargetProgress}%)</span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-indigo-200/70 dark:bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-500"
+                    style={{ width: `${Math.max(4, sleepTargetProgress)}%` }}
+                  />
+                </div>
+              </div>
+            ) : dayHalves ? (
+              <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                <div className="px-2 py-1.5 rounded-xl bg-white/80 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800/80 text-zinc-700 dark:text-zinc-300">
+                  <span className="block text-[9px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">
+                    1st Half
+                  </span>
+                  <span className="font-mono font-semibold text-[10px] tabular-nums">{dayHalves.firstHalfWindow}</span>
+                </div>
+                <div className="px-2 py-1.5 rounded-xl bg-white/80 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800/80 text-zinc-700 dark:text-zinc-300">
+                  <span className="block text-[9px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+                    2nd Half
+                  </span>
+                  <span className="font-mono font-semibold text-[10px] tabular-nums">{dayHalves.secondHalfWindow}</span>
+                </div>
+              </div>
+            ) : null}
+
+            {/* Action Buttons: Always clear Sleep Log & Wake Log */}
+            <div className="grid grid-cols-2 gap-2">
+              {isSleeping ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playAppleHapticChime();
+                      if (onCancelActiveSleep) onCancelActiveSleep();
+                    }}
+                    className="min-h-[38px] px-2.5 rounded-xl bg-white/80 dark:bg-zinc-900/70 hover:bg-red-50 dark:hover:bg-red-500/15 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-600 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98]"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Cancel</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playAppleHapticChime();
+                      if (onStopSleepAndStartDay) onStopSleepAndStartDay();
+                      else onOpenSleepTracker();
+                    }}
+                    className="min-h-[38px] px-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-zinc-950 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors active:scale-[0.98]"
+                  >
+                    <Sun className="w-3.5 h-3.5 stroke-[2.2]" />
+                    <span>Wake Log</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playAppleHapticChime();
+                      if (onStartSleep) onStartSleep();
+                      else onOpenSleepTracker();
+                    }}
+                    className="min-h-[38px] px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition-colors active:scale-[0.98]"
+                  >
+                    <Moon className="w-3.5 h-3.5 stroke-[2.2]" />
+                    <span>Sleep Log</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playAppleHapticChime();
+                      if (onLogAwakeNow) onLogAwakeNow();
+                      else onOpenSleepTracker();
+                    }}
+                    className="min-h-[38px] px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border border-amber-400/50 text-amber-800 dark:text-amber-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98]"
+                  >
+                    <Sun className="w-3.5 h-3.5 stroke-[2.2]" />
+                    <span>Wake Log</span>
+                  </button>
+                </>
+              )}
             </div>
 
-            {dayHalves && !isSleeping && (
-              <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-                <div className="px-2 py-1 rounded-lg bg-white/70 dark:bg-zinc-900/60 border border-zinc-200/60 dark:border-zinc-800/60 text-zinc-700 dark:text-zinc-300">
-                  <span className="block text-[9px] font-semibold uppercase opacity-70">1st Half</span>
-                  <span className="font-mono font-semibold">{dayHalves.firstHalfWindow}</span>
-                </div>
-                <div className="px-2 py-1 rounded-lg bg-white/70 dark:bg-zinc-900/60 border border-zinc-200/60 dark:border-zinc-800/60 text-zinc-700 dark:text-zinc-300">
-                  <span className="block text-[9px] font-semibold uppercase opacity-70">2nd Half</span>
-                  <span className="font-mono font-semibold">{dayHalves.secondHalfWindow}</span>
-                </div>
+            {dayHalves && !isSleeping && record && onDeleteSleepRecord && (
+              <div className="flex items-center justify-between pt-0.5 text-[10px]">
+                <span className="text-zinc-500 dark:text-zinc-400">
+                  {isToday ? "Logged for today" : `Logged for ${record.date}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playAppleHapticChime();
+                    onDeleteSleepRecord(record.date);
+                  }}
+                  aria-label="Clear sleep log"
+                  className="text-zinc-400 hover:text-red-500 flex items-center gap-1 font-medium transition-colors"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Clear</span>
+                </button>
               </div>
             )}
           </div>
