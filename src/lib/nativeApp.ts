@@ -12,9 +12,18 @@ import { DailyAlarmSlot } from "@/lib/sleepSchedule";
 import { saveFcmTokenToSupabase } from "@/lib/supabaseClient";
 import { isDayAllowed, mergeAlarmPreferences } from "@/lib/alarmDefaults";
 
-const ALARM_CHANNEL_ID = "check_me_alarms";
-const ERROR_CHANNEL_ID = "check_me_errors";
-const UPLOAD_CHANNEL_ID = "check_me_upload_logs";
+// Versioned channel IDs: Android locks notification sound per channel after creation,
+// so using _v2 guarantees phones switch away from the old default sound immediately.
+const ALARM_CHANNEL_ID = "check_me_alarms_v2";
+const ERROR_CHANNEL_ID = "check_me_errors_v2";
+const UPLOAD_CHANNEL_ID = "check_me_upload_logs_v2";
+const LEGACY_CHANNEL_IDS = ["check_me_alarms", "check_me_errors", "check_me_upload_logs"];
+
+// Bundled in android/app/src/main/res/raw/
+const ALARM_SOUND = "check_me_alarm.wav";
+const ERROR_SOUND = "check_me_error.wav";
+const UPLOAD_SOUND = "check_me_upload.wav";
+
 const FCM_TOKEN_KEY = "check_me_fcm_token";
 const SCHEDULED_IDS_KEY = "check_me_native_scheduled_ids";
 
@@ -128,7 +137,7 @@ export async function sendNativeTestNotification(
           title,
           body,
           channelId: ALARM_CHANNEL_ID,
-          sound: "default",
+          sound: ALARM_SOUND,
           schedule: { at: new Date(Date.now() + 800), allowWhileIdle: true },
           extra: { alarmKind: "daily", source: "native_test" },
         },
@@ -161,13 +170,14 @@ export async function ensureNativeNotificationChannel(): Promise<void> {
   if (!isNativeApp() || Capacitor.getPlatform() !== "android") return;
   try {
     await Promise.all([
+      ...LEGACY_CHANNEL_IDS.map((id) => LocalNotifications.deleteChannel({ id }).catch(() => {})),
       LocalNotifications.createChannel({
         id: ALARM_CHANNEL_ID,
         name: "Check me Alarms",
-        description: "High-priority study alarms and check-in reminders",
+        description: "High-priority study alarms and check-in reminders (custom tone)",
         importance: 5, // MAX importance for heads-up alarm alerts
         visibility: 1, // Public on lock screen
-        sound: "default",
+        sound: ALARM_SOUND,
         vibration: true,
         lights: true,
         lightColor: "#3b82f6",
@@ -175,10 +185,10 @@ export async function ensureNativeNotificationChannel(): Promise<void> {
       LocalNotifications.createChannel({
         id: ERROR_CHANNEL_ID,
         name: "Automation Errors",
-        description: "Urgent alerts when a post fails or Chrome needs attention",
+        description: "Urgent alerts when a post fails or Chrome needs attention (custom alert)",
         importance: 5,
         visibility: 1,
-        sound: "default",
+        sound: ERROR_SOUND,
         vibration: true,
         lights: true,
         lightColor: "#ef4444",
@@ -186,10 +196,10 @@ export async function ensureNativeNotificationChannel(): Promise<void> {
       LocalNotifications.createChannel({
         id: UPLOAD_CHANNEL_ID,
         name: "Upload & Daily Logs",
-        description: "Reminders for 1st log, 2nd log, what's in mind & platforms",
+        description: "Reminders for 1st log, 2nd log, what's in mind & platforms (custom chime)",
         importance: 4,
         visibility: 1,
-        sound: "default",
+        sound: UPLOAD_SOUND,
         vibration: true,
         lights: true,
         lightColor: "#6366f1",
@@ -410,6 +420,7 @@ export async function scheduleNativeDailyAlarms(
       body: string;
       schedule: { at: Date; allowWhileIdle: true };
       channelId: string;
+      sound?: string;
       actionTypeId?: string;
       extra: Record<string, string>;
     }> = [];
@@ -427,6 +438,7 @@ export async function scheduleNativeDailyAlarms(
           body: alarm.body,
           schedule: { at: fireAt, allowWhileIdle: true },
           channelId: ALARM_CHANNEL_ID,
+          sound: ALARM_SOUND,
           actionTypeId: alarm.type === "checkin" ? "CHECKIN_ACTIONS" : undefined,
           extra: {
             alarmKind: "daily",
@@ -457,6 +469,7 @@ export async function scheduleNativeDailyAlarms(
               : "Scheduled study timer"),
           schedule: { at: fireAt, allowWhileIdle: true },
           channelId: ALARM_CHANNEL_ID,
+          sound: ALARM_SOUND,
           extra: {
             alarmKind: "custom",
             customTimerId: timer.id,
@@ -481,6 +494,7 @@ export async function scheduleNativeDailyAlarms(
             "Time to write your 1st log, 2nd log, what's in mind & pick what to post on.",
           schedule: { at: fireAt, allowWhileIdle: true },
           channelId: UPLOAD_CHANNEL_ID,
+          sound: UPLOAD_SOUND,
           actionTypeId: "UPLOAD_ACTIONS",
           extra: {
             alarmKind: "upload_log",
@@ -512,6 +526,7 @@ export async function scheduleNativeDailyAlarms(
           body: "Check your Mac runner & Chrome boxes so today's posts and clips go out on time.",
           schedule: { at: fireAt, allowWhileIdle: true },
           channelId: ERROR_CHANNEL_ID,
+          sound: ERROR_SOUND,
           actionTypeId: "AUTO_ACTIONS",
           extra: {
             alarmKind: "start_automation",
@@ -546,6 +561,12 @@ export async function showNativeTestAlarm(
         : kind === "upload_log"
         ? UPLOAD_CHANNEL_ID
         : ALARM_CHANNEL_ID;
+    const sound =
+      kind === "automation_error"
+        ? ERROR_SOUND
+        : kind === "upload_log"
+        ? UPLOAD_SOUND
+        : ALARM_SOUND;
     await LocalNotifications.schedule({
       notifications: [
         {
@@ -554,6 +575,7 @@ export async function showNativeTestAlarm(
           body,
           schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true },
           channelId,
+          sound,
           extra: { alarmKind: kind },
         },
       ],

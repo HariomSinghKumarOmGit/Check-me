@@ -167,6 +167,44 @@ async function isChromePortAlive(profileId) {
 }
 
 const VISIBLE_PREFERRED_PROFILES = new Set(["x", "reddit"]);
+const EPHEMERAL_CHROME_MODE = process.env.KEEP_CHROME_OPEN !== "true";
+
+async function stopChromeProfile(platform) {
+  if (!CHROME_PROFILES[platform]) return;
+  try {
+    await fetch(`${WEB_SERVER_URL}/api/profiles/${encodeURIComponent(platform)}/action`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "stop" }),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {}
+  // Fallback: if the debug port is still open, close Chrome cleanly over CDP
+  if (await isChromePortAlive(platform)) {
+    try {
+      const cfg = CHROME_PROFILES[platform];
+      const ver = await fetch(`http://127.0.0.1:${cfg.port}/json/version`, {
+        signal: AbortSignal.timeout(1500),
+      }).then((r) => r.json());
+      if (ver?.webSocketDebuggerUrl) {
+        const ws = new WebSocket(ver.webSocketDebuggerUrl);
+        await new Promise((resolve) => {
+          const t = setTimeout(resolve, 2000);
+          ws.addEventListener("open", () => {
+            ws.send(JSON.stringify({ id: 1, method: "Browser.close" }));
+            clearTimeout(t);
+            setTimeout(resolve, 300);
+          });
+          ws.addEventListener("error", () => {
+            clearTimeout(t);
+            resolve();
+          });
+        });
+        try { ws.close(); } catch {}
+      }
+    } catch {}
+  }
+}
 
 async function ensureChromeProfileRunning(platform, dryRun = false) {
   if (!CHROME_PROFILES[platform]) return { ok: true };
@@ -303,8 +341,8 @@ async function sendAlert(platform, alertObj, postId = null, alarmKind = "automat
             android: {
               priority: "high",
               notification: {
-                channel_id: alarmKind === "automation_error" ? "check_me_errors" : "check_me_alarms",
-                sound: "default",
+                channel_id: alarmKind === "automation_error" ? "check_me_errors_v2" : "check_me_alarms_v2",
+                sound: alarmKind === "automation_error" ? "check_me_error" : "check_me_alarm",
               },
             },
             data: {
@@ -373,19 +411,22 @@ async function checkChromeHealthAndAlert(tracker, now, runnerState, dryRun) {
   runnerState.chromeAlertsSent = runnerState.chromeAlertsSent || {};
   const sentToday = new Set(runnerState.chromeAlertsSent[now.dateStr] || []);
 
-  // 0. Auto-heal stopped enabled Chrome boxes that power scheduled publishing
-  const activeBoxIds = new Set(["x", "linkedin", "reddit", "substack", "bluesky", "gemini"]);
-  for (const p of profiles) {
-    if (p.boxEnabled && activeBoxIds.has(p.id) && p.status === "stopped") {
-      if (dryRun) {
-        const mode = VISIBLE_PREFERRED_PROFILES.has(p.id) ? "visible" : "hidden";
-        console.log(`[DRY RUN][HEALTH][${p.id}] Chrome box is stopped — would auto-start ${mode}.`);
-      } else {
-        const heal = await ensureChromeProfileRunning(p.id, false);
-        if (heal.autoStarted) {
-          console.log(`[HEALTH][${p.id}] Auto-started Chrome box (${heal.mode}, port ${p.port}).`);
-        } else if (!heal.ok) {
-          console.log(`[HEALTH][${p.id}] Failed to auto-start Chrome box: ${heal.reason}`);
+  // 0. Auto-heal stopped enabled Chrome boxes ONLY when KEEP_CHROME_OPEN=true.
+  // In default ephemeral mode (Mac health), Chrome boxes stay OFF until a slot is actually due.
+  if (!EPHEMERAL_CHROME_MODE) {
+    const activeBoxIds = new Set(["x", "linkedin", "reddit", "substack", "bluesky", "gemini"]);
+    for (const p of profiles) {
+      if (p.boxEnabled && activeBoxIds.has(p.id) && p.status === "stopped") {
+        if (dryRun) {
+          const mode = VISIBLE_PREFERRED_PROFILES.has(p.id) ? "visible" : "hidden";
+          console.log(`[DRY RUN][HEALTH][${p.id}] Chrome box is stopped — would auto-start ${mode}.`);
+        } else {
+          const heal = await ensureChromeProfileRunning(p.id, false);
+          if (heal.autoStarted) {
+            console.log(`[HEALTH][${p.id}] Auto-started Chrome box (${heal.mode}, port ${p.port}).`);
+          } else if (!heal.ok) {
+            console.log(`[HEALTH][${p.id}] Failed to auto-start Chrome box: ${heal.reason}`);
+          }
         }
       }
     }
@@ -415,8 +456,8 @@ async function checkChromeHealthAndAlert(tracker, now, runnerState, dryRun) {
     }
   }
 
-  // 2. Daily "Need to Start Automation" check if all boxes are stopped
-  if (autoPrefs.alertOnNeedsStart !== false && tracker?.automation?.enabled !== false) {
+  // 2. Daily "Need to Start Automation" check if all boxes are stopped (skipped in ephemeral mode — stopped is healthy!)
+  if (!EPHEMERAL_CHROME_MODE && autoPrefs.alertOnNeedsStart !== false && tracker?.automation?.enabled !== false) {
     const checkHHMM = autoPrefs.dailyStartCheckTimeHHMM || "10:00";
     const [ch, cm] = String(checkHHMM).split(":").map(Number);
     const checkMin = !isNaN(ch) && !isNaN(cm) ? ch * 60 + cm : 600;
@@ -530,63 +571,160 @@ function buildCopy({ slot, rec, yesterdayRec, latestVideo, dateStr, style }) {
   );
 }
 
+const CLOUD_CLIP_URL =
+  process.env.CLOUD_CLIP_URL ||
+  "https://github.com/HariomSinghKumarOmGit/Check-me/releases/download/daily-clip/recap-clip.mp4";
+const LOCAL_YTDLP_ENABLED = process.env.LOCAL_YTDLP_ENABLED === "true";
+
+async function downloadCloudClipIfFresh(outPath) {
+  try {
+    const head = await fetch(CLOUD_CLIP_URL, { method: "HEAD", signal: AbortSignal.timeout(8000) });
+    if (!head.ok) return null;
+    const len = Number(head.headers.get("content-length") || "0");
+    // Data-saver guardrail: skip if larger than 12 MB
+    if (len > 12 * 1024 * 1024) return null;
+    const lastMod = head.headers.get("last-modified");
+    if (lastMod && Date.now() - Date.parse(lastMod) > 36 * 60 * 60 * 1000) return null;
+    const res = await fetch(CLOUD_CLIP_URL, { signal: AbortSignal.timeout(25000) });
+    if (!res.ok) return null;
+    fs.writeFileSync(outPath, Buffer.from(await res.arrayBuffer()));
+    return outPath;
+  } catch {
+    return null;
+  }
+}
+
 async function prepareDailyRecapMedia(latestVideo, contextText, dayOfYear, dryRun) {
   const style = getStyleForDay(dayOfYear);
   const workDir = path.resolve(process.cwd(), ".tmp-clips/daily");
   fs.mkdirSync(workDir, { recursive: true });
   const rawThumb = path.join(workDir, "stream-thumb.jpg");
+  const framedCard = path.join(workDir, `framed-card-${style.id}.png`);
+  const geminiOut = path.join(workDir, `gemini-${style.id}.png`);
+  const cloudClipPath = path.join(workDir, "cloud-recap-clip.mp4");
+  const maxReuseAgeMs = 2 * 60 * 60 * 1000;
+
+  // Reuse fresh media generated earlier in the last 2 hours so retry ticks don't re-download streams
+  if (!dryRun && fs.existsSync(framedCard)) {
+    const ageMs = Date.now() - fs.statSync(framedCard).mtimeMs;
+    if (ageMs >= 0 && ageMs < maxReuseAgeMs) {
+      const cachedLandscape = fs.existsSync(cloudClipPath)
+        ? cloudClipPath
+        : path.join(workDir, "recap-16x9.mp4");
+      const cachedVertical = path.join(workDir, "recap-9x16.mp4");
+      const images = [geminiOut, framedCard].filter((p) => fs.existsSync(p));
+      return {
+        landscapeVideo: fs.existsSync(cachedLandscape) ? cachedLandscape : null,
+        verticalReel: fs.existsSync(cachedVertical) ? cachedVertical : null,
+        images,
+        style,
+      };
+    }
+  }
+
   let baseFrame = null;
   let videos = null;
 
   if (latestVideo?.videoId && !dryRun) {
     try {
       const thumbUrl = `https://i.ytimg.com/vi/${latestVideo.videoId}/maxresdefault.jpg`;
-      const res = await fetch(thumbUrl);
+      const res = await fetch(thumbUrl, { signal: AbortSignal.timeout(10000) });
       if (res.ok) {
         fs.writeFileSync(rawThumb, Buffer.from(await res.arrayBuffer()));
         baseFrame = rawThumb;
       }
-      // Download & render 16:9 + 9:16 animated reel with 10% calm music
-      const rawVideo = path.join(workDir, `${latestVideo.videoId}-raw.mp4`);
-      if (!fs.existsSync(rawVideo)) {
-        execFileSync(
-          "yt-dlp",
-          ["-f", "298/134/bestvideo[height<=720]", "--no-playlist", "-o", rawVideo, latestVideo.url],
-          { stdio: "ignore", timeout: 180000 }
-        );
-      }
-      if (fs.existsSync(rawVideo)) {
-        videos = buildRecapVideos({
-          sourceVideoPath: rawVideo,
-          titleText: "Daily Reset Stream",
-          subtitleText: latestVideo.title.slice(0, 38) || "Study & Build Log",
-          targetSeconds: 38,
-          dayOfYear,
-          outDir: workDir,
-        });
-        const frame2 = path.join(workDir, "frame-mid.jpg");
-        execFileSync("ffmpeg", ["-y", "-ss", "360", "-i", rawVideo, "-frames:v", "1", "-q:v", "3", frame2], {
-          stdio: "ignore",
-        });
-        if (fs.existsSync(frame2)) baseFrame = frame2;
-      }
     } catch (err) {
-      console.warn("Video clip build skipped:", err.message);
+      console.warn("Thumbnail fetch skipped:", err.message);
+    }
+
+    // Data-saver mode (default): fetch tiny cloud-clipped MP4 from GitHub Actions instead of downloading full YouTube stream locally
+    if (!LOCAL_YTDLP_ENABLED) {
+      const fetched = await downloadCloudClipIfFresh(cloudClipPath);
+      if (fetched) {
+        videos = { landscapePath: fetched, verticalPath: null };
+        console.log(`[CLOUD-CLIP] Downloaded small pre-clipped recap from GitHub Actions (${(fs.statSync(fetched).size / (1024 * 1024)).toFixed(2)} MB).`);
+      } else {
+        console.log("[DATA-SAVER] Skipping local yt-dlp download; using cloud card/thumbnail (set LOCAL_YTDLP_ENABLED=true to force local download).");
+      }
+    } else {
+      const rawVideo = path.join(workDir, `${latestVideo.videoId}-raw.mp4`);
+      const partVideo = `${rawVideo}.part`;
+      try {
+        // Download only a bounded short clip (max 3 min / 60 MB) so multi-hour streams never stall or fill disk
+        if (!fs.existsSync(rawVideo)) {
+          if (fs.existsSync(partVideo)) {
+            try { fs.unlinkSync(partVideo); } catch {}
+          }
+          execFileSync(
+            "yt-dlp",
+            [
+              "-f", "18/134/bestvideo[height<=480]",
+              "--no-playlist",
+              "--no-part",
+              "--max-filesize", "60M",
+              "--download-sections", "*00:00:00-00:03:00",
+              "--force-keyframes-at-cuts",
+              "-o", rawVideo,
+              latestVideo.url,
+            ],
+            { stdio: "ignore", timeout: 60000 }
+          );
+        }
+        if (fs.existsSync(rawVideo)) {
+          videos = buildRecapVideos({
+            sourceVideoPath: rawVideo,
+            titleText: "Daily Reset Stream",
+            subtitleText: latestVideo.title.slice(0, 38) || "Study & Build Log",
+            targetSeconds: 38,
+            dayOfYear,
+            outDir: workDir,
+          });
+          const frame2 = path.join(workDir, "frame-mid.jpg");
+          try {
+            execFileSync("ffmpeg", ["-y", "-ss", "120", "-i", rawVideo, "-frames:v", "1", "-q:v", "3", frame2], {
+              stdio: "ignore",
+            });
+          } catch {
+            try {
+              execFileSync("ffmpeg", ["-y", "-ss", "5", "-i", rawVideo, "-frames:v", "1", "-q:v", "3", frame2], {
+                stdio: "ignore",
+              });
+            } catch {}
+          }
+          if (fs.existsSync(frame2)) baseFrame = frame2;
+        }
+      } catch (err) {
+        if (fs.existsSync(partVideo)) {
+          try { fs.unlinkSync(partVideo); } catch {}
+        }
+        console.warn("Video clip build skipped:", err.message);
+      }
     }
   }
 
-  // Try Chrome Gemini (9326) to restyle the frame in today's art form (zero API cost!)
+  // Try Chrome Gemini (9326) to restyle the frame in today's art form (on-demand launch & immediate close)
   let heroImagePath = null;
   if (!dryRun) {
-    const geminiOut = path.join(workDir, `gemini-${style.id}.png`);
-    const gRes = await runGeminiWebPrompt({
-      prompt: `${style.prompt}\nContext: ${sanitizePublicText(contextText).slice(0, 240)}`,
-      attachImagePath: baseFrame,
-      expectImage: true,
-      outImagePath: geminiOut,
-    });
-    if (gRes.ok && fs.existsSync(gRes.imagePath)) {
-      heroImagePath = gRes.imagePath;
+    const geminiReady = await ensureChromeProfileRunning("gemini", false);
+    if (geminiReady.ok) {
+      try {
+        const gRes = await runGeminiWebPrompt({
+          prompt: `${style.prompt}\nContext: ${sanitizePublicText(contextText).slice(0, 240)}`,
+          attachImagePath: baseFrame,
+          expectImage: true,
+          outImagePath: geminiOut,
+        });
+        if (gRes.ok && fs.existsSync(gRes.imagePath)) {
+          heroImagePath = gRes.imagePath;
+        } else {
+          await sendAlert("gemini", ERROR_CODES.GEMINI_WEB_FALLBACK());
+        }
+      } finally {
+        if (EPHEMERAL_CHROME_MODE) {
+          await stopChromeProfile("gemini");
+          console.log("[CHROME] Closed gemini box after art generation (ephemeral mode).");
+        }
+      }
     } else {
       await sendAlert("gemini", ERROR_CODES.GEMINI_WEB_FALLBACK());
     }
@@ -594,7 +732,6 @@ async function prepareDailyRecapMedia(latestVideo, contextText, dayOfYear, dryRu
 
   const nowUtc = getUTCNow();
   // Always build crisp minimal HTML/CSS framed card as hero fallback OR companion frame!
-  const framedCard = path.join(workDir, `framed-card-${style.id}.png`);
   renderFramedCardPng({
     imagePath: heroImagePath || baseFrame,
     eyebrow: `DAILYLOGS · ${style.label.toUpperCase()}`,
@@ -668,7 +805,13 @@ async function main() {
 
   console.log(`[${formatClock(now)}] Runner start${dryRun ? " (dry-run)" : ""}${forcedSlot ? ` (forced slot=${forcedSlot}${forcedPlatform ? `, platform=${forcedPlatform}` : ""})` : ""}.`);
 
-  // Check local Chrome profile health, auto-heal stopped boxes & alert on needs_human/error
+  // Respect global automation toggle (keep Mac completely idle when posting is turned off)
+  if (!forcedSlot && tracker?.automation?.enabled === false) {
+    console.log(`[${formatClock(now)}] Automation is OFF in settings — exiting immediately (no Chrome launched).`);
+    return;
+  }
+
+  // Check local Chrome profile health & alert on needs_human/error (no idle Chrome launch in ephemeral mode)
   await checkChromeHealthAndAlert(tracker, now, runnerState, dryRun);
 
   // Build eligible (slot, platform) tasks referenced strictly to UTC epoch timestamps
@@ -715,6 +858,27 @@ async function main() {
     }
   }
   for (const [platform, item] of catchUpByPlatform.entries()) {
+    // Skip stale catch-up if a newer slot on the same platform was already published or is selected today
+    const hasNewerPublished = DAILY_SLOTS.some((s) => {
+      if (!s.platforms.includes(platform)) return false;
+      const sTargetMs = getJitteredSlotUtcMs(s, now.dateStr);
+      if (sTargetMs <= item.targetMs) return false;
+      const sState = getEntryState(runnerState, now, s.id, platform);
+      return sState.status === "published";
+    });
+    const hasNewerSelected = selected.some((s) => s.platform === platform && s.targetMs > item.targetMs);
+    if (hasNewerPublished || hasNewerSelected) {
+      if (!dryRun) {
+        setEntryState(runnerState, now.dateStr, item.slot.id, platform, {
+          status: "skipped",
+          lastAttemptAt: now.iso,
+          lastError: "superseded_by_newer_slot",
+        });
+      }
+      console.log(`[SKIPPED] Stale catch-up ${item.slot.id} -> ${platform} (newer slot already published/queued).`);
+      continue;
+    }
+
     const lastPubIso = runnerState.lastPublishedByPlatform[platform];
     const lastPubMs = lastPubIso ? Date.parse(lastPubIso) : 0;
     if (lastPubMs && now.epochMs - lastPubMs < PLATFORM_COOLDOWN_MS) {
@@ -728,14 +892,21 @@ async function main() {
 
   if (selected.length === 0) {
     if (!dryRun) writeRunnerState(runnerState);
-    const nextSlots = DAILY_SLOTS
+    let nextSlots = DAILY_SLOTS
       .map((slot) => ({ slot, targetMs: getJitteredSlotUtcMs(slot, now.dateStr) }))
       .filter((x) => x.targetMs > now.epochMs)
       .sort((a, b) => a.targetMs - b.targetMs)
-      .slice(0, 3)
-      .map((x) => `${x.slot.id}@${formatMsUTC(x.targetMs)}`);
+      .slice(0, 3);
+    if (nextSlots.length === 0) {
+      const tomorrowUtc = new Date(now.epochMs + 86400000).toISOString().slice(0, 10);
+      nextSlots = DAILY_SLOTS
+        .map((slot) => ({ slot, targetMs: getJitteredSlotUtcMs(slot, tomorrowUtc) }))
+        .sort((a, b) => a.targetMs - b.targetMs)
+        .slice(0, 3);
+    }
+    const nextLabel = nextSlots.map((x) => `${x.slot.id}@${formatMsUTC(x.targetMs)}`).join(", ");
     console.log(
-      `[${formatClock(now)}] No due slots right now.${nextSlots.length ? ` Next UTC: ${nextSlots.join(", ")}` : ""}`
+      `[${formatClock(now)}] No due slots right now.${nextLabel ? ` Next UTC: ${nextLabel}` : ""}`
     );
     return;
   }
@@ -777,13 +948,17 @@ async function main() {
 
     let result;
     const useChrome = !(platform === "bluesky" && process.env.BSKY_APP_PASSWORD);
+    let chromeStarted = false;
     try {
       if (useChrome && CHROME_PROFILES[platform]) {
         const ready = await ensureChromeProfileRunning(platform, false);
         if (!ready.ok) {
           result = { ok: false, platform, code: "MEDIA_UPLOAD_FAILED", error: `Chrome ${platform} unavailable: ${ready.reason}` };
-        } else if (ready.autoStarted) {
-          console.log(`[CHROME] Auto-started hidden profile "${platform}" before posting.`);
+        } else {
+          chromeStarted = Boolean(ready.autoStarted);
+          if (ready.autoStarted) {
+            console.log(`[CHROME] Launched "${platform}" on demand for ${slot.id}.`);
+          }
         }
       }
 
@@ -793,9 +968,11 @@ async function main() {
           result = { ok: true, platform: "bluesky", via: "api" };
         } else if (CHROME_PUBLISHERS[platform]) {
           const mediaFiles = needsMedia
-            ? platform === "x" || platform === "linkedin"
+            ? platform === "x"
               ? [cachedMedia?.landscapeVideo, ...(cachedMedia?.images || [])].filter(Boolean)
-              : cachedMedia?.images || []
+              : platform === "linkedin"
+                ? (cachedMedia?.images?.length ? cachedMedia.images : [cachedMedia?.landscapeVideo]).filter(Boolean)
+                : cachedMedia?.images || []
             : [];
           result =
             platform === "reddit"
@@ -811,6 +988,12 @@ async function main() {
       }
     } catch (err) {
       result = { ok: false, platform, code: "MEDIA_UPLOAD_FAILED", error: err.message };
+    } finally {
+      // Ephemeral mode (Mac health): close this Chrome profile immediately after posting
+      if (useChrome && EPHEMERAL_CHROME_MODE && CHROME_PROFILES[platform] && (chromeStarted || await isChromePortAlive(platform))) {
+        await stopChromeProfile(platform);
+        console.log(`[CHROME] Closed "${platform}" box after ${slot.id} (ephemeral mode).`);
+      }
     }
 
     const attempts = st.attempts + 1;

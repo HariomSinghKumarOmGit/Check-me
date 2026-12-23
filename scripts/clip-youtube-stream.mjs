@@ -58,15 +58,37 @@ async function markSupabaseClipped(videoId, status, note) {
   }
 }
 
+async function fetchLatestYouTubeUrl(channelId) {
+  if (!channelId) return "";
+  try {
+    const res = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`, {
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return "";
+    const xml = await res.text();
+    const block = (xml.match(/<entry>([\s\S]*?)<\/entry>/) || [])[1];
+    const videoId = block ? (block.match(/<yt:videoId>([^<]+)<\/yt:videoId>/) || [])[1] : "";
+    return videoId ? `https://www.youtube.com/watch?v=${videoId}` : "";
+  } catch {
+    return "";
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const videoUrl = args.url || process.env.VIDEO_URL || "";
+  const channelId = args.channel || process.env.YOUTUBE_CHANNEL_ID || "UCHdJYclIMwOqThhvJrwD7FQ";
+  let videoUrl = (args.url || process.env.VIDEO_URL || "").trim();
   const speed = Math.max(2, Math.min(64, parseInt(args.speed || process.env.SPEED_FACTOR || "12", 10) || 12));
-  const clipSeconds = Math.max(10, Math.min(180, parseInt(args.seconds || process.env.CLIP_SECONDS || "45", 10) || 45));
+  const clipSeconds = Math.max(10, Math.min(180, parseInt(args.seconds || process.env.CLIP_SECONDS || "38", 10) || 38));
   const maxSourceSeconds = speed * clipSeconds;
 
+  if (!videoUrl) {
+    console.log("No VIDEO_URL provided — checking latest video from YouTube RSS...");
+    videoUrl = await fetchLatestYouTubeUrl(channelId);
+  }
+
   if (!videoUrl || !/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(videoUrl)) {
-    console.error("Error: Provide a valid YouTube URL via --url or VIDEO_URL.");
+    console.error("Error: Provide a valid YouTube URL via --url, VIDEO_URL, or YOUTUBE_CHANNEL_ID.");
     process.exit(1);
   }
 

@@ -64,7 +64,7 @@ class CdpSession {
       } catch {}
     });
   }
-  send(method, params = {}, timeoutMs = 20000) {
+  send(method, params = {}, timeoutMs = method === "Page.navigate" ? 35000 : 25000) {
     const id = this.seq++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -242,24 +242,52 @@ export async function publishLinkedInChrome({ text, mediaFiles = [] }) {
   const s = await openProfileSession("linkedin");
   try {
     await s.send("Page.navigate", { url: "https://www.linkedin.com/feed/" });
-    await sleep(3500);
+    await sleep(4000);
     const gate = await s.checkAuth();
     if (gate) return { ok: false, platform: "linkedin", code: gate };
 
-    const startBtn = await s.waitFor(`(() => {
-      const el = Array.from(document.querySelectorAll('button, [role="button"], div, span')).find(e => /^start a post$/i.test((e.innerText || "").trim()) && e.getBoundingClientRect().width > 40);
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return { x: r.left + r.width/2, y: r.top + r.height/2 };
-    })()`, 15000);
-    if (startBtn) await s.click(startBtn.x, startBtn.y);
+    const clickStartPost = async () => {
+      const startBtn = await s.waitFor(`(() => {
+        const direct = Array.from(document.querySelectorAll('button, [role="button"]')).find(e => {
+          const txt = (e.innerText || "").trim();
+          const aria = (e.getAttribute("aria-label") || "").trim();
+          const r = e.getBoundingClientRect();
+          return r.width > 40 && r.height > 20 && (/^start a post/i.test(txt) || /start a post/i.test(aria));
+        });
+        const fallback = direct || (() => {
+          const inner = Array.from(document.querySelectorAll('span, p, strong')).find(e => /^start a post/i.test((e.innerText || "").trim()) && e.getBoundingClientRect().width > 40);
+          return inner ? (inner.closest('button, [role="button"]') || inner) : null;
+        })();
+        if (!fallback) return null;
+        fallback.scrollIntoView({ block: "center" });
+        const r = fallback.getBoundingClientRect();
+        return r.width > 20 ? { x: r.left + r.width/2, y: r.top + r.height/2 } : null;
+      })()`, 18000);
+      if (startBtn) {
+        await s.click(startBtn.x, startBtn.y);
+        return true;
+      }
+      return false;
+    };
 
-    const editor = await s.waitFor(`(() => {
-      const el = document.querySelector('div[contenteditable="true"][role="textbox"]') || document.querySelector('.ql-editor[contenteditable="true"]');
+    await clickStartPost();
+    const findEditor = () => s.waitFor(`(() => {
+      const el =
+        document.querySelector('[role="dialog"] div[contenteditable="true"][role="textbox"]') ||
+        document.querySelector('div[contenteditable="true"][role="textbox"]') ||
+        document.querySelector('.ql-editor[contenteditable="true"]');
       if (!el) return null;
       const r = el.getBoundingClientRect();
       return r.width > 100 ? { x: r.left + 60, y: r.top + 25 } : null;
-    })()`, 15000);
+    })()`, 10000);
+
+    let editor = await findEditor();
+    if (!editor) {
+      // Retry once: click Start a post again or fall back to direct /feed/?shareActive=true
+      await s.send("Page.navigate", { url: "https://www.linkedin.com/feed/?shareActive=true" });
+      await sleep(3500);
+      editor = await findEditor();
+    }
     if (!editor) return { ok: false, platform: "linkedin", code: "COMPOSER_NOT_FOUND" };
 
     await s.click(editor.x, editor.y);
@@ -267,30 +295,45 @@ export async function publishLinkedInChrome({ text, mediaFiles = [] }) {
     await s.insertText(cleanText);
     await sleep(600);
 
+    // LinkedIn does not allow mixing video + images in one post; prefer images if multiple provided, else 1 video
     const existing = mediaFiles.filter((f) => fs.existsSync(f));
+    const images = existing.filter((f) => /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, 4);
+    const videos = existing.filter((f) => /\.(mp4|mov)$/i.test(f)).slice(0, 1);
+    const chosenMedia = images.length > 0 ? images : videos;
     let uploadedCount = 0;
-    if (existing.length > 0) {
-      let inputs = await s.findFileInputs();
-      if (!inputs.find((i) => /video|image/i.test(i.accept))) {
+    if (chosenMedia.length > 0) {
+      const findDialogInput = async () => {
+        const inputs = await s.findFileInputs();
+        return (
+          inputs.find((i) => i.inDialog && /image|video/i.test(i.accept)) ||
+          inputs.find((i) => i.inDialog) ||
+          inputs.find((i) => /image|video/i.test(i.accept)) ||
+          inputs[0] ||
+          null
+        );
+      };
+      let target = await findDialogInput();
+      if (!target) {
         await s.eval(`(() => {
+          const scope = document.querySelector('[role="dialog"]') || document;
           const btn =
-            document.querySelector('button[aria-label="Media"]') ||
-            document.querySelector('button[aria-label*="Add media" i]') ||
-            document.querySelector('button[aria-label*="Add a photo" i]') ||
-            document.querySelector('button[aria-label*="media" i]');
+            scope.querySelector('button[aria-label="Media"]') ||
+            scope.querySelector('button[aria-label*="Add media" i]') ||
+            scope.querySelector('button[aria-label*="Add a photo" i]') ||
+            scope.querySelector('button[aria-label*="media" i]') ||
+            Array.from(scope.querySelectorAll('button')).find(b => /media|photo|image|video/i.test(b.getAttribute("aria-label") || ""));
           if (btn) btn.click();
           return !!btn;
         })()`);
-        await sleep(1800);
-        inputs = await s.findFileInputs();
+        await sleep(2000);
+        target = await findDialogInput();
       }
-      const target = inputs.find((i) => /video|image/i.test(i.accept)) || inputs[0];
       if (!target) {
-        return { ok: false, platform: "linkedin", code: "MEDIA_UPLOAD_FAILED" };
+        return { ok: false, platform: "linkedin", code: "MEDIA_UPLOAD_FAILED", error: "No LinkedIn media file input found" };
       }
-      await s.uploadFiles(target.nodeId, existing.slice(0, 4));
-      uploadedCount = existing.slice(0, 4).length;
-      await sleep(6000);
+      await s.uploadFiles(target.nodeId, chosenMedia);
+      uploadedCount = chosenMedia.length;
+      await sleep(chosenMedia.some((f) => /\.(mp4|mov)$/i.test(f)) ? 8000 : 5000);
       const nxt = await s.waitFor(`(() => {
         const b = Array.from(document.querySelectorAll('button')).find(el => /^next$/i.test((el.innerText || "").trim()) && !el.disabled && el.getBoundingClientRect().width > 30);
         if (!b) return null;
@@ -351,10 +394,18 @@ export async function publishSubstackChrome({ text, mediaFiles = [] }) {
     if (gate) return { ok: false, platform: "substack", code: gate };
 
     const trig = await s.waitFor(`(() => {
-      const b = document.querySelector('button[aria-label="New post"]');
+      const b =
+        document.querySelector('button[aria-label="New post"]') ||
+        document.querySelector('button[aria-label="New note" i]') ||
+        document.querySelector('button[aria-label*="Create" i]') ||
+        Array.from(document.querySelectorAll('button, a')).find(el => {
+          const t = (el.innerText || "").trim();
+          const r = el.getBoundingClientRect();
+          return r.width > 40 && r.height > 20 && /^(create|new post|new note|write a note)$/i.test(t);
+        });
       if (!b) return null;
       const r = b.getBoundingClientRect();
-      return r.width > 50 ? { x: r.left + r.width/2, y: r.top + r.height/2 } : null;
+      return r.width > 40 ? { x: r.left + r.width/2, y: r.top + r.height/2 } : null;
     })()`, 15000);
     if (!trig) return { ok: false, platform: "substack", code: "COMPOSER_NOT_FOUND" };
     await sleep(1200);
@@ -409,18 +460,41 @@ export async function publishRedditChrome({ title, body = "", subreddit = "", me
   const s = await openProfileSession("reddit");
   try {
     await s.send("Page.navigate", { url: "https://www.reddit.com/" });
-    await sleep(2500);
+    await sleep(3500);
     const gate = await s.checkAuth();
     if (gate) return { ok: false, platform: "reddit", code: gate };
 
-    const me = await s.eval(`fetch("/api/me.json").then(r=>r.json()).then(d=>d?.data?.name || "")`);
-    if (!me) return { ok: false, platform: "reddit", code: "LOGIN_REQUIRED" };
+    // Safely read logged-in username (Reddit sometimes returns HTML or blocks /api/me.json on wake-up)
+    const me = await s.eval(`(async () => {
+      try {
+        const r = await fetch("/api/me.json", { credentials: "same-origin" });
+        const ct = r.headers.get("content-type") || "";
+        if (r.ok && ct.includes("json")) {
+          const d = await r.json();
+          if (d?.data?.name) return d.data.name;
+        }
+      } catch {}
+      try {
+        const app = document.querySelector("shreddit-app");
+        const attrUser = app?.getAttribute("user-id") ? (app?.getAttribute("username") || "") : "";
+        if (attrUser) return attrUser;
+        const link = Array.from(document.querySelectorAll('a[href^="/user/"]')).find(a => /\/user\/[A-Za-z0-9_-]+\/?$/.test(a.getAttribute("href") || ""));
+        const m = (link?.getAttribute("href") || "").match(/\/user\/([A-Za-z0-9_-]+)/);
+        if (m) return m[1];
+      } catch {}
+      return "";
+    })()`);
 
+    const images = mediaFiles.filter((f) => fs.existsSync(f) && /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, 4);
+    const submitType = images.length ? "IMAGE" : "TEXT";
     const dest = subreddit
-      ? `https://www.reddit.com/r/${encodeURIComponent(subreddit.replace(/^r\//, ""))}/submit/?type=${mediaFiles.length ? "IMAGE" : "TEXT"}`
-      : `https://www.reddit.com/user/${me}/submit/?type=${mediaFiles.length ? "IMAGE" : "TEXT"}`;
+      ? `https://www.reddit.com/r/${encodeURIComponent(subreddit.replace(/^r\//, ""))}/submit/?type=${submitType}`
+      : me
+        ? `https://www.reddit.com/user/${me}/submit/?type=${submitType}`
+        : `https://www.reddit.com/submit?type=${submitType}`;
 
     await s.send("Page.navigate", { url: dest });
+    await sleep(2500);
     const titleRect = await s.waitFor(`(() => {
       function qDeep(root, sel) {
         const d = root.querySelector(sel);
@@ -501,18 +575,27 @@ export async function publishRedditChrome({ title, body = "", subreddit = "", me
       }
     }
 
-    // Upload images to Reddit's main r-post-media-input (NOT hidden edit-gallery-modal)
-    const images = mediaFiles.filter((f) => fs.existsSync(f) && /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, 4);
+    // Upload images to Reddit's main r-post-media-input (retry briefly while shadow DOM mounts)
+    let uploadedImages = 0;
     if (images.length > 0) {
-      const inputs = await s.findFileInputs();
-      const galleryInput =
-        inputs.find((i) => i.multiple && /image\/jpeg/i.test(i.accept) && /video\/mp4/i.test(i.accept)) ||
-        inputs.find((i) => i.multiple && /image\/jpeg/i.test(i.accept)) ||
-        inputs[0];
-      if (galleryInput) {
-        await s.uploadFiles(galleryInput.nodeId, images);
-        await sleep(10000);
+      let galleryInput = null;
+      const start = Date.now();
+      while (Date.now() - start < 10000 && !galleryInput) {
+        const inputs = await s.findFileInputs();
+        galleryInput =
+          inputs.find((i) => i.multiple && /image\/jpeg/i.test(i.accept) && /video\/mp4/i.test(i.accept)) ||
+          inputs.find((i) => i.multiple && /image\//i.test(i.accept)) ||
+          inputs.find((i) => /image\//i.test(i.accept)) ||
+          inputs[0] ||
+          null;
+        if (!galleryInput) await sleep(800);
       }
+      if (!galleryInput) {
+        return { ok: false, platform: "reddit", code: "MEDIA_UPLOAD_FAILED", error: "Reddit image file input not found" };
+      }
+      await s.uploadFiles(galleryInput.nodeId, images);
+      uploadedImages = images.length;
+      await sleep(8000);
     }
 
     const postBtn = await s.waitFor(`(() => {
@@ -536,22 +619,30 @@ export async function publishRedditChrome({ title, body = "", subreddit = "", me
     await sleep(6500);
 
     // Verify post landed & check if Reddit auto-removed/flagged it
-    const check = await s.eval(`fetch("/user/${me}/submitted.json?limit=3").then(r=>r.json()).then(d=>{
-      const top = d?.data?.children?.[0]?.data;
-      if (!top) return null;
-      return {
-        title: top.title,
-        url: "https://www.reddit.com" + top.permalink,
-        removedBy: top.removed_by_category || null,
-        hasBody: Boolean(top.selftext),
-        hasMedia: Boolean(top.is_gallery || top.url_overridden_by_dest),
-      };
-    }).catch(()=>null)`);
+    const check = me
+      ? await s.eval(`(async () => {
+          try {
+            const r = await fetch("/user/${me}/submitted.json?limit=3", { credentials: "same-origin" });
+            const ct = r.headers.get("content-type") || "";
+            if (!r.ok || !ct.includes("json")) return null;
+            const d = await r.json();
+            const top = d?.data?.children?.[0]?.data;
+            if (!top) return null;
+            return {
+              title: top.title,
+              url: "https://www.reddit.com" + top.permalink,
+              removedBy: top.removed_by_category || null,
+              hasBody: Boolean(top.selftext),
+              hasMedia: Boolean(top.is_gallery || top.url_overridden_by_dest),
+            };
+          } catch { return null; }
+        })()`)
+      : null;
 
     if (check?.removedBy) {
       return { ok: false, platform: "reddit", code: "REDDIT_FLAGGED", url: check.url, removedBy: check.removedBy };
     }
-    return { ok: true, platform: "reddit", user: me, verified: check };
+    return { ok: true, platform: "reddit", user: me || "unknown", mediaCount: uploadedImages, verified: check };
   } finally {
     s.close();
   }

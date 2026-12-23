@@ -295,7 +295,7 @@ jobs:
                       },
                       android: {
                         priority: "high",
-                        notification: { channel_id: "check_me_alarms", sound: "default" }
+                        notification: { channel_id: "check_me_alarms_v2", sound: "check_me_alarm" }
                       },
                       data: {
                         alarmKind: "app_update",

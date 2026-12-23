@@ -37,7 +37,7 @@
         <!-- Default FCM notification channel, icon & accent for Firebase Cloud Messaging -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="check_me_alarms" />
+            android:value="check_me_alarms_v2" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_check_me" />

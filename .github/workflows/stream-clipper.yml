@@ -1,11 +1,14 @@
 name: YouTube Stream Timelapse Clipper
 
 on:
+  schedule:
+    # Auto-clip latest YouTube stream daily at 13:00 UTC (6:30 PM IST) using GitHub's internet (0 MB on Mac)
+    - cron: '0 13 * * *'
   workflow_dispatch:
     inputs:
       video_url:
-        description: 'YouTube live VOD URL (e.g. https://www.youtube.com/watch?v=...)'
-        required: true
+        description: 'YouTube live VOD URL (leave blank to auto-pick latest from RSS)'
+        required: false
         type: string
       speed_factor:
         description: 'Timelapse speed multiplier (e.g. 8, 12, 16)'
@@ -15,8 +18,11 @@ on:
       clip_seconds:
         description: 'Target clip length in seconds (e.g. 30, 45, 60)'
         required: false
-        default: '45'
+        default: '38'
         type: string
+
+permissions:
+  contents: write
 
 jobs:
   clip-stream:
@@ -40,15 +46,25 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
           VIDEO_URL: ${{ inputs.video_url }}
-          SPEED_FACTOR: ${{ inputs.speed_factor }}
-          CLIP_SECONDS: ${{ inputs.clip_seconds }}
+          SPEED_FACTOR: ${{ inputs.speed_factor || '12' }}
+          CLIP_SECONDS: ${{ inputs.clip_seconds || '38' }}
           OUT_PATH: ./out-clips/recap-clip.mp4
         run: node scripts/clip-youtube-stream.mjs
 
       - name: Upload timelapse MP4 artifact
+        if: hashFiles('out-clips/recap-clip.mp4') != ''
         uses: actions/upload-artifact@v4
         with:
           name: dailylogs-timelapse-clip
           path: ./out-clips/recap-clip.mp4
-          retention-days: 14
+          retention-days: 7
+
+      - name: Publish rolling low-data release asset (daily-clip)
+        if: hashFiles('out-clips/recap-clip.mp4') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view daily-clip >/dev/null 2>&1 || gh release create daily-clip --title "Latest Daily Cloud Clip" --notes "Auto-built on GitHub Actions to save local internet data." --latest=false
+          gh release upload daily-clip ./out-clips/recap-clip.mp4 --clobber

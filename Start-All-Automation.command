@@ -38,13 +38,13 @@ node scripts/mac-autonomous-runner.mjs --dry-run || true
 echo ""
 
 echo "=================================================="
-echo "  ALL SYSTEMS LIVE!"
+echo "  ALL SYSTEMS ARMED (LIGHTWEIGHT LAUNCHD TIMER)"
 echo "  - App:         http://localhost:3000"
+echo "  - Mode:        Launch Chrome ONLY at post time, then close"
 echo "  - Runner log:  .tmp-clips/runner.log"
-echo "  - Server log:  .tmp-clips/web-server.log"
+echo "  - Error log:   .tmp-clips/runner.err.log"
 echo "  - Stop all:    double-click Stop-All-Automation.command"
 echo "=================================================="
 echo ""
-echo "Streaming live runner log (safe to close this window anytime):"
-touch "$PROJECT_DIR/.tmp-clips/runner.log"
-tail -n 20 -f "$PROJECT_DIR/.tmp-clips/runner.log"
+echo "You can close this Terminal window — the lightweight macOS launchd timer keeps running at 0% idle CPU."
+exit 0

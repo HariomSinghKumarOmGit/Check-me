@@ -126,7 +126,7 @@ async function sendErrorPush(title, body, platform) {
             notification: { title, body },
             android: {
               priority: "high",
-              notification: { channel_id: "check_me_alarms", sound: "default" },
+              notification: { channel_id: "check_me_errors_v2", sound: "check_me_error" },
             },
             data: { source: "automation_error", platform: String(platform) },
           },

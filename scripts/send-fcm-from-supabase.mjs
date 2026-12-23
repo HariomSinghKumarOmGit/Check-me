@@ -149,7 +149,8 @@ function buildDueMessages(slot, state, dateStr) {
       body: "Plan today's 100-pt allotment and start your first deep sitting!",
       alarmId: "half1-reset",
       alarmKind: "daily",
-      channelId: "check_me_alarms",
+      channelId: "check_me_alarms_v2",
+      sound: "check_me_alarm",
       dedupeKey: `mandatory:7am:${dateStr}`,
       mandatorySlot: "7am",
     },
@@ -158,7 +159,8 @@ function buildDueMessages(slot, state, dateStr) {
       body: "Review your first half progress and stay on track.",
       alarmId: "half1-check1",
       alarmKind: "daily",
-      channelId: "check_me_alarms",
+      channelId: "check_me_alarms_v2",
+      sound: "check_me_alarm",
       dedupeKey: `mandatory:1230pm:${dateStr}`,
       mandatorySlot: "1230pm",
     },
@@ -167,7 +169,8 @@ function buildDueMessages(slot, state, dateStr) {
       body: "Evening college 1h & deep sitting target check-in.",
       alarmId: "half2-reset",
       alarmKind: "daily",
-      channelId: "check_me_alarms",
+      channelId: "check_me_alarms_v2",
+      sound: "check_me_alarm",
       dedupeKey: `mandatory:530pm:${dateStr}`,
       mandatorySlot: "530pm",
     },
@@ -176,7 +179,8 @@ function buildDueMessages(slot, state, dateStr) {
       body: "Complete pending tasks to defend your streak today.",
       alarmId: "half2-check2",
       alarmKind: "daily",
-      channelId: "check_me_alarms",
+      channelId: "check_me_alarms_v2",
+      sound: "check_me_alarm",
       dedupeKey: `mandatory:9pm:${dateStr}`,
       mandatorySlot: "9pm",
     },
@@ -186,7 +190,8 @@ function buildDueMessages(slot, state, dateStr) {
       alarmId: "",
       alarmKind: "upload_log",
       uploadKind: "upload_today",
-      channelId: "check_me_upload_logs",
+      channelId: "check_me_upload_logs_v2",
+      sound: "check_me_upload",
     },
     first_log: {
       title: "1st Log Check-in",
@@ -194,7 +199,8 @@ function buildDueMessages(slot, state, dateStr) {
       alarmId: "",
       alarmKind: "upload_log",
       uploadKind: "first_log",
-      channelId: "check_me_upload_logs",
+      channelId: "check_me_upload_logs_v2",
+      sound: "check_me_upload",
     },
     second_log: {
       title: "2nd Log & Pick Platforms",
@@ -202,28 +208,32 @@ function buildDueMessages(slot, state, dateStr) {
       alarmId: "",
       alarmKind: "upload_log",
       uploadKind: "second_log",
-      channelId: "check_me_upload_logs",
+      channelId: "check_me_upload_logs_v2",
+      sound: "check_me_upload",
     },
     automation_error: {
       title: "Something Went Wrong",
       body: "Check your Control Panel — a post failed or needs attention.",
       alarmId: "",
       alarmKind: "automation_error",
-      channelId: "check_me_errors",
+      channelId: "check_me_errors_v2",
+      sound: "check_me_error",
     },
     start_automation: {
       title: "Need to Start Automation",
       body: "Start your Chrome boxes or local runner so today's posts go out.",
       alarmId: "",
       alarmKind: "start_automation",
-      channelId: "check_me_errors",
+      channelId: "check_me_errors_v2",
+      sound: "check_me_error",
     },
     test: {
       title: "Check me Test Alert",
       body: "Supabase + GitHub Cron + Firebase Cloud Messaging is working!",
       alarmId: "half1-reset",
       alarmKind: "daily",
-      channelId: "check_me_alarms",
+      channelId: "check_me_alarms_v2",
+      sound: "check_me_alarm",
     },
   };
 
@@ -246,7 +256,8 @@ function buildDueMessages(slot, state, dateStr) {
       body: unreadErr.message || "Open Control Panel to fix this issue.",
       alarmId: "",
       alarmKind: "automation_error",
-      channelId: "check_me_errors",
+      channelId: "check_me_errors_v2",
+      sound: "check_me_error",
       alertId: unreadErr.id,
     });
   }
@@ -292,7 +303,8 @@ function buildDueMessages(slot, state, dateStr) {
           alarmKind: "upload_log",
           uploadKind: rule.kind || "upload_today",
           ruleId: rule.id || "",
-          channelId: "check_me_upload_logs",
+          channelId: "check_me_upload_logs_v2",
+          sound: "check_me_upload",
         });
       }
     }
@@ -320,7 +332,8 @@ function buildDueMessages(slot, state, dateStr) {
         alarmId: "",
         customTimerId: timer.id,
         alarmKind: "custom",
-        channelId: "check_me_alarms",
+        channelId: "check_me_alarms_v2",
+        sound: "check_me_alarm",
       });
     }
   }
@@ -333,7 +346,8 @@ function buildDueMessages(slot, state, dateStr) {
         : "Keep your study streak going today!",
       alarmId: "half1-reset",
       alarmKind: "daily",
-      channelId: "check_me_alarms",
+      channelId: "check_me_alarms_v2",
+      sound: "check_me_alarm",
     });
   }
 
@@ -359,8 +373,8 @@ async function sendFcm(accessToken, projectId, token, msg) {
           android: {
             priority: "high",
             notification: {
-              channel_id: msg.channelId || "check_me_alarms",
-              sound: "default",
+              channel_id: msg.channelId || "check_me_alarms_v2",
+              sound: msg.sound || "check_me_alarm",
             },
           },
           data: {
