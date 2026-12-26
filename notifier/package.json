@@ -1,0 +1,16 @@
+{
+  "name": "checkme-notifier",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated cloud FCM push notifier for Check me. Runs on GitHub Actions with zero external dependencies and zero Mac impact.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node send-fcm.mjs",
+    "dry-run": "DRY_RUN=true node send-fcm.mjs",
+    "test-push": "SLOT=test FORCE=true node send-fcm.mjs",
+    "work-checkin": "SLOT=work_checkin FORCE=true node send-fcm.mjs"
+  }
+}

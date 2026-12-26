@@ -5,6 +5,7 @@ import {
   AlarmPreferences,
   AlarmToneId,
   BuiltinAlarmToneId,
+  PhonePushControlPreferences,
   SocialPlatform,
   UploadReminderKind,
   UploadReminderRule,
@@ -156,6 +157,23 @@ export function createDefaultUploadReminders(): UploadReminderRule[] {
   ];
 }
 
+export function createDefaultPhonePushPreferences(): PhonePushControlPreferences {
+  return {
+    enabled: true,
+    pushOnlyMode: true,
+    workCheckinEnabled: true,
+    workCheckinIntervalMinutes: 5,
+    workCheckinStartHHMM: "08:00",
+    workCheckinEndHHMM: "23:00",
+    quietHoursEnabled: false,
+    quietHoursStartHHMM: "23:30",
+    quietHoursEndHHMM: "06:30",
+    cooldownMinutes: 0,
+    quickActionsEnabled: true,
+    snoozeMinutes: 15,
+  };
+}
+
 export function createDefaultAlarmPreferences(): AlarmPreferences {
   return {
     volume: 0.8,
@@ -211,6 +229,7 @@ export function createDefaultAlarmPreferences(): AlarmPreferences {
       dailyStartCheckTimeHHMM: "10:00",
       alertedIds: [],
     },
+    phonePush: createDefaultPhonePushPreferences(),
   };
 }
 
@@ -256,6 +275,10 @@ export function mergeAlarmPreferences(
       alertedIds: Array.isArray(saved.automationAlerts?.alertedIds)
         ? saved.automationAlerts.alertedIds.slice(-100)
         : defaults.automationAlerts.alertedIds,
+    },
+    phonePush: {
+      ...createDefaultPhonePushPreferences(),
+      ...(saved.phonePush || {}),
     },
   };
 }

@@ -218,8 +218,9 @@ async function ensureNativeActionTypes(): Promise<void> {
         {
           id: "CHECKIN_ACTIONS",
           actions: [
-            { id: "working", title: "Yes, Working" },
-            { id: "not_working", title: "Not Working" },
+            { id: "working", title: "Working" },
+            { id: "not_working", title: "Not working" },
+            { id: "snooze_15m", title: "Snooze 15m" },
           ],
         },
         {
@@ -394,6 +395,45 @@ export async function cancelAllManagedNativeAlarms(): Promise<void> {
   }
 }
 
+function isMinutesInWindow(totalMins: number, startHHMM: string, endHHMM: string): boolean {
+  const [sh, sm] = (startHHMM || "").split(":").map((n) => parseInt(n, 10));
+  const [eh, em] = (endHHMM || "").split(":").map((n) => parseInt(n, 10));
+  if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return true;
+  const start = sh * 60 + sm;
+  const end = eh * 60 + em;
+  if (start === end) return true;
+  if (start < end) return totalMins >= start && totalMins <= end;
+  return totalMins >= start || totalMins <= end;
+}
+
+export async function scheduleSnoozedWorkCheckin(minutes = 15): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await ensureNativeNotificationChannel();
+    await ensureNativeActionTypes();
+    const fireAt = new Date(Date.now() + Math.max(1, minutes) * 60 * 1000);
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: 30999,
+          title: "Are you working?",
+          body: `Snooze ended (${minutes}m) — back on track?`,
+          schedule: { at: fireAt, allowWhileIdle: true },
+          channelId: ALARM_CHANNEL_ID,
+          sound: ALARM_SOUND,
+          actionTypeId: "CHECKIN_ACTIONS",
+          extra: {
+            alarmKind: "work_checkin",
+            source: "snooze",
+          },
+        },
+      ],
+    });
+  } catch (err) {
+    console.warn("[Check me] scheduleSnoozedWorkCheckin error:", err);
+  }
+}
+
 export async function scheduleNativeDailyAlarms(
   alarms: DailyAlarmSlot[],
   customTimers: CustomScheduledTimer[] = [],
@@ -413,6 +453,10 @@ export async function scheduleNativeDailyAlarms(
     await cancelAllManagedNativeAlarms();
 
     const prefs = mergeAlarmPreferences(alarmPreferencesInput);
+    const phonePush = prefs.phonePush;
+    if (phonePush && !phonePush.enabled) {
+      return;
+    }
     const nowMs = Date.now();
     const notifications: Array<{
       id: number;
@@ -531,6 +575,45 @@ export async function scheduleNativeDailyAlarms(
           extra: {
             alarmKind: "start_automation",
             date: todayStr,
+          },
+        });
+      }
+    }
+
+    // 5. Schedule exact native 5-min (or configured interval) "Are you working?" phone push check-ins
+    if (phonePush?.workCheckinEnabled) {
+      const intervalMin = Math.max(5, Number(phonePush.workCheckinIntervalMinutes) || 5);
+      const intervalMs = intervalMin * 60 * 1000;
+      // Align next tick to interval boundary for crisp predictable timing
+      const firstTickMs = Math.ceil((nowMs + 5000) / intervalMs) * intervalMs;
+      const maxSlots = 24; // Keeps Android AlarmManager light; refreshes whenever app opens/syncs
+      let added = 0;
+      for (let i = 0; i < 96 && added < maxSlots; i++) {
+        const fireAt = new Date(firstTickMs + i * intervalMs);
+        const mins = fireAt.getHours() * 60 + fireAt.getMinutes();
+        if (!isMinutesInWindow(mins, phonePush.workCheckinStartHHMM, phonePush.workCheckinEndHHMM)) {
+          continue;
+        }
+        if (
+          phonePush.quietHoursEnabled &&
+          isMinutesInWindow(mins, phonePush.quietHoursStartHHMM, phonePush.quietHoursEndHHMM)
+        ) {
+          continue;
+        }
+        added++;
+        notifications.push({
+          id: 30000 + added,
+          title: "Are you working?",
+          body: `Every ${intervalMin}m focus check-in — tap Working, Not working, or Snooze ${phonePush.snoozeMinutes || 15}m.`,
+          schedule: { at: fireAt, allowWhileIdle: true },
+          channelId: ALARM_CHANNEL_ID,
+          sound: ALARM_SOUND,
+          actionTypeId: phonePush.quickActionsEnabled ? "CHECKIN_ACTIONS" : undefined,
+          extra: {
+            alarmKind: "work_checkin",
+            alarmId: "half1-check1",
+            date: todayStr,
+            source: "native_interval",
           },
         });
       }

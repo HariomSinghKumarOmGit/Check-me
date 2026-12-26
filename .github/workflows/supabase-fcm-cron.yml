@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: 'Slot to send (auto, 7am, 1230pm, 530pm, 9pm, upload_log, first_log, second_log, automation_error, start_automation, or test)'
+        description: 'Slot to send (auto, work_checkin, 7am, 1230pm, 530pm, 9pm, upload_log, first_log, second_log, automation_error, start_automation, or test)'
         required: false
         default: 'test'
       force:
@@ -44,4 +44,4 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           SLOT: ${{ inputs.slot || 'auto' }}
           FORCE: ${{ inputs.force || 'false' }}
-        run: node scripts/send-fcm-from-supabase.mjs
+        run: node notifier/send-fcm.mjs

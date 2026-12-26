@@ -44,6 +44,7 @@ import {
 } from "@/lib/alarmAudio";
 import { calculateSixDailyAlarms } from "@/lib/sleepSchedule";
 import { showBrowserNotification } from "@/lib/notifications";
+import { PhonePushControlPanel } from "@/components/PhonePushControlPanel";
 
 interface AlarmSettingsSectionProps {
   preferences?: AlarmPreferences;
@@ -283,6 +284,12 @@ export const AlarmSettingsSection: React.FC<AlarmSettingsSectionProps> = ({
 
   return (
     <div className="space-y-3">
+      {/* 0. Direct-to-Phone Push Control (Synced to Supabase / GitHub Actions) */}
+      <PhonePushControlPanel
+        preferences={prefs}
+        onUpdatePreferences={onUpdatePreferences}
+      />
+
       {/* 1. Sound, Custom Audio & Voice Card */}
       <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30 space-y-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">

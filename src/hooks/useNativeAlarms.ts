@@ -15,12 +15,14 @@ import {
   isNativeApp,
   NativeNotificationEventPayload,
   scheduleNativeDailyAlarms,
+  scheduleSnoozedWorkCheckin,
 } from "@/lib/nativeApp";
 
 export function useNativeAlarms(
   state: StudyState | null,
   onTriggerAlarm: (alarm: ActiveAlarm) => void,
-  onOpenAppUpdate?: () => void
+  onOpenAppUpdate?: () => void,
+  onQuickWorkCheckin?: (status: "working" | "not_working", slotId?: string) => void
 ) {
   const latestStateRef = useRef<StudyState | null>(state);
   latestStateRef.current = state;
@@ -30,6 +32,9 @@ export function useNativeAlarms(
 
   const onOpenAppUpdateRef = useRef(onOpenAppUpdate);
   onOpenAppUpdateRef.current = onOpenAppUpdate;
+
+  const onQuickWorkCheckinRef = useRef(onQuickWorkCheckin);
+  onQuickWorkCheckinRef.current = onQuickWorkCheckin;
 
   // Initialize native notification listeners & FCM registration once
   useEffect(() => {
@@ -48,6 +53,37 @@ export function useNativeAlarms(
 
         if (payload.kind === "app_update") {
           onOpenAppUpdateRef.current?.();
+          return;
+        }
+
+        // Handle phone notification quick action buttons directly without popping in-app modals
+        if (payload.actionId === "snooze_15m") {
+          scheduleSnoozedWorkCheckin(prefs.phonePush?.snoozeMinutes || 15);
+          return;
+        }
+        if (payload.actionId === "working" || payload.actionId === "not_working") {
+          onQuickWorkCheckinRef.current?.(payload.actionId, payload.alarmId);
+          return;
+        }
+
+        // Respect push-only mode for routine work check-in notifications
+        if (payload.kind === "work_checkin" && prefs.phonePush?.pushOnlyMode) {
+          return;
+        }
+
+        if (payload.kind === "work_checkin") {
+          onTriggerAlarmRef.current({
+            kind: "work_checkin",
+            uid: `work-checkin-${Date.now()}`,
+            slotId: payload.alarmId || "half1-check1",
+            dailyType: "checkin",
+            category: "daily",
+            title: payload.title || "Are you working?",
+            body: payload.body || "Quick focus check-in — are you working right now?",
+            label: "Check-in",
+            scheduledTimeStr: "Now",
+            durationSeconds: 30,
+          });
           return;
         }
 

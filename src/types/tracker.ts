@@ -95,6 +95,26 @@ export interface AutomationAlertPreferences {
   alertedIds: string[];
 }
 
+export interface PhonePushControlPreferences {
+  enabled: boolean;
+  /** Suppresses in-app modal/audio popups and pushes directly to phone notifications. */
+  pushOnlyMode: boolean;
+  /** Enables exact 5-min (or configurable) "Are you working?" direct-to-phone push check-ins. */
+  workCheckinEnabled: boolean;
+  workCheckinIntervalMinutes: number; // 5 | 10 | 15 | 30
+  workCheckinStartHHMM: string; // "HH:mm" IST
+  workCheckinEndHHMM: string; // "HH:mm" IST
+  quietHoursEnabled: boolean;
+  quietHoursStartHHMM: string; // "HH:mm" IST
+  quietHoursEndHHMM: string; // "HH:mm" IST
+  cooldownMinutes: number; // 0 = no cooldown
+  quickActionsEnabled: boolean; // Working / Not working / Snooze 15m
+  snoozeMinutes: number;
+  lastSentAt?: string;
+  lastWorkCheckinSentAt?: string;
+  lastStatusMessage?: string;
+}
+
 export interface AlarmPreferences {
   volume: number; // 0..1
   defaultTone: AlarmToneId;
@@ -106,6 +126,7 @@ export interface AlarmPreferences {
   categories: Record<AlarmCategory, AlarmCategoryPreference>;
   uploadReminders: UploadReminderRule[];
   automationAlerts: AutomationAlertPreferences;
+  phonePush?: PhonePushControlPreferences;
 }
 
 export type ActiveAlarmKind =
@@ -114,7 +135,8 @@ export type ActiveAlarmKind =
   | "priority"
   | "upload_log"
   | "automation_error"
-  | "start_automation";
+  | "start_automation"
+  | "work_checkin";
 
 export interface ActiveAlarm {
   kind: ActiveAlarmKind;

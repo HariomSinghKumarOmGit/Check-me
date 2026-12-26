@@ -55,8 +55,50 @@ export default function Home() {
     setIsSettingsOpen(true);
   }, []);
 
-  useReminderPolling(state, persistState, setActiveAlarm);
-  useNativeAlarms(state, setActiveAlarm, handleOpenAppUpdate);
+  const handleBackgroundAlarmTrigger = useCallback(
+    (alarm: ActiveAlarm) => {
+      const prefs = mergeAlarmPreferences(state?.settings?.alarmPreferences);
+      if (prefs.phonePush?.pushOnlyMode) {
+        // Push-Only Mode: suppress in-app modal/audio popups; alerts push directly to phone.
+        return;
+      }
+      setActiveAlarm(alarm);
+    },
+    [state?.settings?.alarmPreferences]
+  );
+
+  const handleQuickWorkCheckin = useCallback(
+    (status: "working" | "not_working", slotId?: string) => {
+      if (!state) return;
+      const today = getTodayDateString();
+      const targetSlot = (slotId || "half1-check1") as AlarmSlotId;
+      const currentRecord =
+        state.dailyRecords[today] || createDefaultRecord(today, state.settings.startDate);
+      const nextState: StudyState = {
+        ...state,
+        dailyRecords: {
+          ...state.dailyRecords,
+          [today]: {
+            ...currentRecord,
+            workCheckins: {
+              ...(currentRecord.workCheckins || {}),
+              [targetSlot]: {
+                slotId: targetSlot,
+                status,
+                respondedAt: new Date().toISOString(),
+              },
+            },
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      };
+      persistState(nextState, true);
+    },
+    [state, persistState]
+  );
+
+  useReminderPolling(state, persistState, handleBackgroundAlarmTrigger);
+  useNativeAlarms(state, setActiveAlarm, handleOpenAppUpdate, handleQuickWorkCheckin);
 
   const handleDismissAlarm = useCallback(() => {
     setActiveAlarm(null);
