@@ -6,6 +6,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { sanitizePublicText } from "./social-config.mjs";
@@ -360,12 +361,19 @@ export async function buildCloudPostMedia({
   }
   images.push({ path: heroFinal, alt: copy.headline || `Daily build log — ${dateStr}` });
 
-  // 2. Real YouTube live stream / VOD thumbnails (clean framed, zero text/badges)
-  for (const v of (recentVideos || []).slice(0, 2)) {
-    if (!v?.videoId) continue;
+  // 2. Real YouTube live stream / VOD thumbnails (clean framed, zero text/badges, deduped by bytes)
+  const seenHashes = new Set();
+  try {
+    seenHashes.add(crypto.createHash("sha256").update(fs.readFileSync(heroFinal)).digest("hex"));
+  } catch {}
+  for (const v of (recentVideos || []).slice(0, 4)) {
+    if (!v?.videoId || images.length >= 4) continue;
     const rawThumb = path.join(outDir, `yt-${v.videoId}.jpg`);
     const got = await fetchYouTubeThumb(v.videoId, rawThumb);
     if (!got) continue;
+    const thumbHash = crypto.createHash("sha256").update(fs.readFileSync(got)).digest("hex");
+    if (seenHashes.has(thumbHash)) continue;
+    seenHashes.add(thumbHash);
     const cleanThumb = path.join(outDir, `yt-${v.videoId}-framed.jpg`);
     try {
       polishCardWithPython({
