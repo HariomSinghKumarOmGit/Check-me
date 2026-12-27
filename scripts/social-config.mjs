@@ -38,7 +38,7 @@ export const ART_STYLES = [
     bgTop: "#0f172a",
     bgBottom: "#1e293b",
     prompt:
-      "Crisp Japanese Ukiyo-e woodblock illustration with subtle indigo, warm parchment, and muted vermilion accents. Depict a cute stylized illustrated boy character (anime/editorial mascot style, NOT photorealistic) with glasses, short dark hair, cozy hoodie, and laptop focused on studying at a tidy desk. Modest, calm, professional composition — no text or badges.",
+      "Crisp Japanese Ukiyo-e woodblock illustration with subtle indigo, warm parchment, and muted vermilion accents. Depict a small cute cartoon boy mascot character (chibi/storybook editorial style, NOT a real person or portrait) with round glasses, short dark hair, cozy hoodie, and tiny laptop studying happily at a desk. Wholesome, clean, professional — no text or badges.",
   },
   {
     id: "pixel-art",
@@ -47,7 +47,7 @@ export const ART_STYLES = [
     bgTop: "#090d16",
     bgBottom: "#162033",
     prompt:
-      "Tasteful 16-bit indie-game pixel art with crisp lighting and cozy late-night desk colors. Depict a cute stylized pixel-art boy character (charming indie mascot style, NOT realistic) with glasses, short dark hair, headphones, dark hoodie, and laptop focused on coding. Modest, clean, professional — no cluttered neon slop or text.",
+      "Tasteful 16-bit indie-game pixel art with crisp lighting and cozy late-night desk colors. Depict a small cute pixel-art boy mascot character (tiny charming indie game sprite/mascot, NOT a real person) with round glasses, short dark hair, oversized headphones, hoodie, and laptop coding calmly. Wholesome, clean, professional — no cluttered neon slop or text.",
   },
   {
     id: "watercolor",
@@ -56,7 +56,7 @@ export const ART_STYLES = [
     bgTop: "#111827",
     bgBottom: "#1f2937",
     prompt:
-      "Minimal architectural watercolor and fine ink sketch on matte textured paper. Depict a cute stylized storybook boy character (soft editorial illustration, NOT photorealistic) with glasses, short dark hair, and neat casual shirt working calmly at a tidy laptop desk. Modest, calm, professional margins — no text.",
+      "Minimal architectural watercolor and fine ink sketch on matte textured paper. Depict a small cute storybook boy mascot character (adorable little illustrated mascot, NOT a real person or portrait) with round glasses, short dark hair, and neat casual sweater working calmly at a tidy laptop desk. Wholesome, calm, professional — no text.",
   },
   {
     id: "pop-art",
@@ -65,7 +65,7 @@ export const ART_STYLES = [
     bgTop: "#18181b",
     bgBottom: "#27272a",
     prompt:
-      "Clean modern American pop art with subtle halftone shading, crisp black ink outlines, and restrained primary accent colors. Depict a cute stylized illustrated boy character (clean comic/mascot style, NOT photorealistic) with glasses, short dark hair, and neat casual jacket focused on his laptop. Modest, professional poster look — no text.",
+      "Clean modern American pop art with subtle halftone shading, crisp black ink outlines, and restrained primary accent colors. Depict a small cute cartoon boy mascot character (clean stylized mascot, NOT a real person or portrait) with round glasses, short dark hair, and cozy jacket focused on a laptop. Wholesome, professional poster look — no text.",
   },
   {
     id: "risograph",
@@ -74,7 +74,7 @@ export const ART_STYLES = [
     bgTop: "#0c1512",
     bgBottom: "#172621",
     prompt:
-      "2-color retro risograph zine print (deep charcoal + teal/emerald + subtle warm grain). Depict a cute stylized illustrated boy character (charming editorial mascot style, NOT photorealistic) with glasses, short dark hair, and hoodie working at a laptop desk. Quiet, modest, professional editorial layout — no text.",
+      "2-color retro risograph zine print (deep charcoal + teal/emerald + subtle warm grain). Depict a small cute cartoon boy mascot character (charming little editorial mascot, NOT a real person) with round glasses, short dark hair, and hoodie working at a laptop desk. Quiet, wholesome, professional editorial layout — no text.",
   },
   {
     id: "anime-dusk",
@@ -83,7 +83,7 @@ export const ART_STYLES = [
     bgTop: "#121024",
     bgBottom: "#231e3d",
     prompt:
-      "Serene, cinematic Studio-Ghibli-inspired lofi anime study illustration with soft dusk lamp light and muted lavender-blue shadows. Depict a cute stylized anime boy character (NOT photorealistic) with glasses, short dark hair, headphones, and dark hoodie studying calmly at his laptop desk. Modest, cozy, professional vibe — no text.",
+      "Serene, cinematic Studio-Ghibli-inspired lofi anime illustration with soft dusk lamp light and muted lavender-blue shadows. Depict a small cute cartoon/chibi boy mascot character (charming little illustrated mascot, NOT a real person or adult portrait) with round glasses, short dark hair, oversized headphones, and cozy hoodie studying calmly at a laptop desk. Wholesome, professional vibe — no text.",
   },
   {
     id: "blueprint",
@@ -92,7 +92,7 @@ export const ART_STYLES = [
     bgTop: "#0a192f",
     bgBottom: "#112240",
     prompt:
-      "Refined technical engineering blueprint illustration with delicate white/cyan linework over deep drafting navy. Depict a cute stylized illustrated boy character (clean flat/anime editorial mascot, NOT photorealistic) with glasses, short dark hair, and neat hoodie/jacket working at a laptop desk. Modest, clean geometric aesthetic, professional — no text.",
+      "Refined technical engineering blueprint illustration with delicate white/cyan linework over deep drafting navy. Depict a small cute stylized boy mascot character (clean flat/chibi editorial mascot, NOT a real person or portrait) with round glasses, short dark hair, and cozy hoodie working at a laptop desk. Wholesome, clean geometric aesthetic, professional — no text.",
   },
   {
     id: "retro-zine",
@@ -101,7 +101,7 @@ export const ART_STYLES = [
     bgTop: "#141414",
     bgBottom: "#222222",
     prompt:
-      "Minimal monochrome editorial zine poster with warm paper grain and one restrained mustard-yellow accent. Depict a cute stylized illustrated boy character (charming editorial mascot, NOT photorealistic) with glasses, short dark hair, and hoodie focused on his laptop at a tidy desk. Modest, professional composition — no text.",
+      "Minimal monochrome editorial zine poster with warm paper grain and one restrained mustard-yellow accent. Depict a small cute cartoon boy mascot character (charming little editorial mascot, NOT a real person or portrait) with round glasses, short dark hair, and hoodie focused on a laptop at a tidy desk. Wholesome, professional composition — no text.",
   },
 ];
 

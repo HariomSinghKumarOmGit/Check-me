@@ -51,7 +51,7 @@ async function callGroq(promptText, apiKey) {
             {
               role: "system",
               content:
-                "You are a concise editorial social writer and art director for a male software/study creator. Return ONLY strict JSON with keys: caption, headline, imagePrompt. Never include city names, college names, emails, or hype spam. Any character in imagePrompt MUST be a cute, stylized illustrated boy character (clean anime/Ghibli/indie-mascot style — NOT photorealistic, NOT an adult man portrait, NOT a female character) wearing glasses, headphones, and a modest cozy hoodie or neat shirt at a laptop desk. Strictly wholesome, clean, and professional — zero thirst-trap/suggestive imagery.",
+                "You are a concise editorial social writer and art director. Return ONLY strict JSON with keys: caption, headline, imagePrompt. Never include city names, college names, emails, or hype spam. Any character in imagePrompt MUST be a small, cute stylized cartoon/chibi/storybook boy mascot character (charming tiny illustrated mascot wearing round glasses, oversized headphones, and a cozy hoodie at a laptop desk — clearly NOT a real person, NOT a portrait of the creator, NOT photorealistic, NOT an adult man, NOT a female character). Strictly wholesome, clean, and professional.",
             },
             { role: "user", content: promptText },
           ],
@@ -127,7 +127,7 @@ export async function generateCopyAndPrompt({
     `Return JSON with exactly:`,
     `- "caption": 1 short authentic build-in-public post (2-4 short lines, max 240 chars so it fits LinkedIn & Bluesky cleanly, max 2 subtle hashtags like #buildinpublic).`,
     `- "headline": crisp 4-7 word poster headline (no quotes, no hashtags).`,
-    `- "imagePrompt": vivid English prompt for Pollinations.ai (single cohesive visual style, crisp sharp editorial composition, NO blurry bokeh, NO text, NO badges, NO watermarks). Depict a cute, stylized illustrated boy character (clean anime/Ghibli/editorial mascot style — NOT photorealistic, NOT a realistic adult man, NOT a girl) with round glasses, short dark hair, headphones, and a modest cozy hoodie or neat shirt working calmly at a laptop desk, matching "${style.label}" — wholesome, clean, and professional.`,
+    `- "imagePrompt": vivid English prompt for Pollinations.ai (single cohesive visual style, crisp sharp editorial composition, NO blurry bokeh, NO text, NO badges, NO watermarks). Depict a small, cute stylized cartoon/chibi/storybook boy mascot character (adorable tiny illustrated mascot with round glasses, short dark hair, oversized headphones, and cozy hoodie at a laptop desk — clearly NOT a real person, NOT photorealistic, NOT the creator himself, NOT a girl), matching "${style.label}" — wholesome, clean, and professional.`,
   ].join("\n");
 
   let result = null;
@@ -147,7 +147,7 @@ export async function generateCopyAndPrompt({
     caption: sanitizePublicText(safeCtx),
     headline: `Build Log — ${dateStr}`,
     imagePrompt: sanitizePublicText(
-      `minimal editorial ${style.label} illustration of a cute stylized illustrated boy character (anime mascot style, not photorealistic) with glasses, short dark hair, headphones, and a dark hoodie focused on his laptop at a tidy desk, warm lamp light, wholesome professional composition, no text, no watermark`
+      `minimal editorial ${style.label} illustration of a small cute cartoon chibi boy mascot character (storybook mascot style, NOT a real person) with round glasses, short dark hair, oversized headphones, and a cozy hoodie focused on a tiny laptop at a tidy desk, warm lamp light, wholesome professional composition, no text, no watermark`
     ),
     provider: "template-fallback",
   };
