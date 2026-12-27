@@ -38,7 +38,7 @@ export const ART_STYLES = [
     bgTop: "#0f172a",
     bgBottom: "#1e293b",
     prompt:
-      "Restyle the uploaded real study/stream frame into a crisp Japanese Ukiyo-e woodblock print with subtle indigo, warm parchment, and muted vermilion accents. Keep the person's real face, glasses, hoodie, and laptop clearly recognizable. Add minimal clean editorial framing with a thin border and small headline text.",
+      "Restyle into a crisp Japanese Ukiyo-e woodblock print with subtle indigo, warm parchment, and muted vermilion accents. Depict a young South Asian man in his early 20s with glasses, short dark hair, neat light beard, casual hoodie, and laptop focused on studying at a desk. Clean, modest, professional editorial composition — no text or badges.",
   },
   {
     id: "pixel-art",
@@ -47,7 +47,7 @@ export const ART_STYLES = [
     bgTop: "#090d16",
     bgBottom: "#162033",
     prompt:
-      "Restyle the uploaded real study/stream frame into tasteful 16-bit indie-game pixel art with crisp lighting and cozy late-night desk colors. Keep the person's real face, glasses, headphones, and laptop recognizable. Minimal clean card frame, no cluttered neon slop.",
+      "Tasteful 16-bit indie-game pixel art with crisp lighting and cozy late-night desk colors. Depict a young South Asian man in his early 20s with glasses, short dark hair, neat light beard, headphones, casual hoodie, and laptop focused on coding. Clean, modest, professional composition — no cluttered neon slop or text.",
   },
   {
     id: "watercolor",
@@ -56,7 +56,7 @@ export const ART_STYLES = [
     bgTop: "#111827",
     bgBottom: "#1f2937",
     prompt:
-      "Restyle the uploaded real study/stream frame into a minimal architectural watercolor and fine ink sketch on matte textured paper. Keep the person's likeness and glasses recognizable. Add subtle calm margins and clean editorial typography.",
+      "Minimal architectural watercolor and fine ink sketch on matte textured paper. Depict a young South Asian man in his early 20s with glasses, short dark hair, neat light beard, and casual shirt working calmly at a tidy laptop desk. Subtle calm margins, modest and professional — no text.",
   },
   {
     id: "pop-art",
@@ -65,7 +65,7 @@ export const ART_STYLES = [
     bgTop: "#18181b",
     bgBottom: "#27272a",
     prompt:
-      "Restyle the uploaded real study/stream frame into clean modern American pop art with subtle halftone shading, crisp black ink outlines, and restrained primary accent colors. Keep the person recognizable. Minimal framed poster look, not overly loud.",
+      "Clean modern American pop art with subtle halftone shading, crisp black ink outlines, and restrained primary accent colors. Depict a young South Asian man in his early 20s with glasses, short dark hair, neat light beard, and casual jacket focused on his laptop. Modest, professional framed poster look — no text.",
   },
   {
     id: "risograph",
@@ -74,7 +74,7 @@ export const ART_STYLES = [
     bgTop: "#0c1512",
     bgBottom: "#172621",
     prompt:
-      "Restyle the uploaded real study/stream frame into a 2-color retro risograph zine print (deep charcoal + teal/emerald + subtle warm grain). Keep the person's likeness recognizable. Clean minimal border framing with quiet editorial layout.",
+      "2-color retro risograph zine print (deep charcoal + teal/emerald + subtle warm grain). Depict a young South Asian man in his early 20s with glasses, short dark hair, neat light beard, and hoodie working at a laptop desk. Quiet, modest, professional editorial layout — no text.",
   },
   {
     id: "anime-dusk",
@@ -83,7 +83,7 @@ export const ART_STYLES = [
     bgTop: "#121024",
     bgBottom: "#231e3d",
     prompt:
-      "Restyle the uploaded real study/stream frame into a serene, cinematic lofi anime study illustration with soft dusk lamp light and muted lavender-blue shadows. Keep the person's glasses, hair, headphones, and setup recognizable. Clean minimal framing.",
+      "Serene, cinematic lofi anime study illustration with soft dusk lamp light and muted lavender-blue shadows. Depict a young South Asian man in his early 20s with glasses, short dark hair, neat light beard, headphones, and dark hoodie studying at his laptop desk. Modest, professional, calm vibe — no text.",
   },
   {
     id: "blueprint",
@@ -92,7 +92,7 @@ export const ART_STYLES = [
     bgTop: "#0a192f",
     bgBottom: "#112240",
     prompt:
-      "Restyle the uploaded real study/stream frame into a refined technical engineering blueprint illustration with delicate white/cyan linework over deep drafting navy. Keep the person recognizable with clean geometric corner ticks and minimal text framing.",
+      "Refined technical engineering blueprint illustration with delicate white/cyan linework over deep drafting navy. Depict a young South Asian man in his early 20s with glasses, short dark hair, neat light beard, and casual jacket working at a laptop desk. Clean geometric aesthetic, modest and professional — no text.",
   },
   {
     id: "retro-zine",
@@ -101,7 +101,7 @@ export const ART_STYLES = [
     bgTop: "#141414",
     bgBottom: "#222222",
     prompt:
-      "Restyle the uploaded real study/stream frame into a minimal monochrome editorial zine poster with warm paper grain, clean matte tape framing, and one restrained mustard-yellow accent bar. Keep the person clearly recognizable.",
+      "Minimal monochrome editorial zine poster with warm paper grain and one restrained mustard-yellow accent. Depict a young South Asian man in his early 20s with glasses, short dark hair, neat light beard, and casual hoodie focused on his laptop at a tidy desk. Modest, professional composition — no text.",
   },
 ];
 

@@ -51,7 +51,7 @@ async function callGroq(promptText, apiKey) {
             {
               role: "system",
               content:
-                "You are a concise editorial social writer and art director. Return ONLY strict JSON with keys: caption, headline, imagePrompt. Never include city names, college names, emails, or hype spam.",
+                "You are a concise editorial social writer and art director for a male software/study creator in his early 20s. Return ONLY strict JSON with keys: caption, headline, imagePrompt. Never include city names, college names, emails, or hype spam. Any person depicted in imagePrompt MUST be a young South Asian man (glasses, short dark hair, neat light beard, fully clothed in casual hoodie/shirt/jacket) — strictly professional, modest, focused on work/studying, NO women avatars, NO suggestive or thirst-trap imagery.",
             },
             { role: "user", content: promptText },
           ],
@@ -127,7 +127,7 @@ export async function generateCopyAndPrompt({
     `Return JSON with exactly:`,
     `- "caption": 1 short authentic build-in-public post (2-4 short lines, max 240 chars so it fits LinkedIn & Bluesky cleanly, max 2 subtle hashtags like #buildinpublic).`,
     `- "headline": crisp 4-7 word poster headline (no quotes, no hashtags).`,
-    `- "imagePrompt": vivid English prompt for Pollinations.ai (single cohesive visual style, crisp sharp editorial composition, NO blurry bokeh, NO text, NO badges, NO watermarks).`,
+    `- "imagePrompt": vivid English prompt for Pollinations.ai (single cohesive visual style, crisp sharp editorial composition, NO blurry bokeh, NO text, NO badges, NO watermarks). Depict ONLY a young South Asian man in his early 20s (short dark hair, neat light beard, glasses, headphones, fully clothed in a casual dark hoodie or jacket) working calmly at a laptop desk, matching "${style.label}" — strictly professional, modest, zero thirst-trap/suggestive framing, never depict a woman.`,
   ].join("\n");
 
   let result = null;
@@ -147,7 +147,7 @@ export async function generateCopyAndPrompt({
     caption: sanitizePublicText(safeCtx),
     headline: `Build Log — ${dateStr}`,
     imagePrompt: sanitizePublicText(
-      `minimal editorial ${style.label} illustration of a cozy late-night developer study desk with laptop, notebook, warm lamp light, clean composition, no text, no watermark`
+      `minimal editorial ${style.label} illustration of a young South Asian man in his early 20s with short dark hair, neat light beard, glasses, headphones, and a dark hoodie focused on his laptop at a tidy desk, warm lamp light, modest professional composition, no text, no watermark`
     ),
     provider: "template-fallback",
   };
