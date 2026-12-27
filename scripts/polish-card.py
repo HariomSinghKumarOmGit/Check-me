@@ -18,7 +18,7 @@ import random
 import textwrap
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 
 FONT_CANDIDATES_BOLD = [
@@ -137,6 +137,10 @@ def polish_card(args: argparse.Namespace) -> None:
 
     src = Image.open(args.input).convert("RGB")
     art = ImageOps.fit(src, (art_w, art_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
+    # Gentle sharpening + crispness polish (keeps lines razor clean without halos)
+    art = art.filter(ImageFilter.UnsharpMask(radius=1.2, percent=85, threshold=3))
+    art = ImageEnhance.Sharpness(art).enhance(1.12)
+    art = ImageEnhance.Contrast(art).enhance(1.04)
 
     shadow = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow)
@@ -166,6 +170,7 @@ def polish_card(args: argparse.Namespace) -> None:
         sub = (args.subtext or "").strip()
         if sub:
             sub_line = textwrap.shorten(sub, width=88, placeholder="…")
+            sub_line = sub_line.replace(".…", "…").replace("..", ".")
             draw.text((text_x, meta_y + 42), sub_line, font=font_sub, fill=(166, 172, 186, 255))
 
         right_x = art_x + art_w

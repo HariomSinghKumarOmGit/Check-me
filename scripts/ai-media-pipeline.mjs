@@ -127,7 +127,7 @@ export async function generateCopyAndPrompt({
     `Return JSON with exactly:`,
     `- "caption": 1 short authentic build-in-public post (2-4 short lines, max 240 chars so it fits LinkedIn & Bluesky cleanly, max 2 subtle hashtags like #buildinpublic).`,
     `- "headline": crisp 4-7 word poster headline (no quotes, no hashtags).`,
-    `- "imagePrompt": vivid English prompt for Pollinations.ai (single cohesive visual style, crisp sharp editorial composition, NO blurry bokeh, NO text, NO badges, NO watermarks). Depict a small, cute stylized cartoon/chibi/storybook boy mascot character (adorable tiny illustrated mascot with round glasses, short dark hair, oversized headphones, and cozy hoodie at a laptop desk — clearly NOT a real person, NOT photorealistic, NOT the creator himself, NOT a girl), matching "${style.label}" — wholesome, clean, and professional.`,
+    `- "imagePrompt": vivid English prompt for Pollinations.ai (razor-sharp modern digital illustration, ultra-crisp clean linework, vibrant balanced lighting, modern aesthetic — NO blur, NO depth-of-field fuzz, NO vintage/grainy/old vibe, NO text, NO badges, NO watermarks). Depict a small, cute modern stylized cartoon boy character / mascot (expressive modern anime/chibi boy figure with short messy dark hair, round glasses, sleek headphones, and cozy hoodie working energetically at a modern laptop desk — clearly a boy, NOT a girl, NOT photorealistic, NOT an adult man), matching "${style.label}". Wholesome, clean, and professional.`,
   ].join("\n");
 
   let result = null;
@@ -147,7 +147,7 @@ export async function generateCopyAndPrompt({
     caption: sanitizePublicText(safeCtx),
     headline: `Build Log — ${dateStr}`,
     imagePrompt: sanitizePublicText(
-      `minimal editorial ${style.label} illustration of a small cute cartoon chibi boy mascot character (storybook mascot style, NOT a real person) with round glasses, short dark hair, oversized headphones, and a cozy hoodie focused on a tiny laptop at a tidy desk, warm lamp light, wholesome professional composition, no text, no watermark`
+      `razor-sharp modern 2D digital illustration of a small cute cartoon chibi boy character with short dark hair, round glasses, sleek headphones, and a dark hoodie working energetically at a clean modern laptop desk, crisp clean linework, vibrant balanced lighting, zero blur, no vintage grain, not a girl, not photorealistic, no text, no watermark`
     ),
     provider: "template-fallback",
   };
