@@ -13,8 +13,10 @@
  */
 
 import crypto from "node:crypto";
+import fs from "node:fs";
+import { buildCloudPostMedia } from "./ai-media-pipeline.mjs";
 import { publishLinkedInApi } from "./linkedin-api.mjs";
-import { ERROR_CODES, MAX_DAILY_GEMINI_API_CALLS, PAUSED_PLATFORMS, getUTCNow, sanitizePublicText } from "./social-config.mjs";
+import { ERROR_CODES, MAX_DAILY_GEMINI_API_CALLS, PAUSED_PLATFORMS, getStyleForDay, getUTCNow, sanitizePublicText } from "./social-config.mjs";
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -236,7 +238,7 @@ async function polishCaptionWithGemini(rawText, automation, dateStr) {
   }
 }
 
-async function publishToBluesky(text) {
+async function publishToBluesky(text, imagePath = null, imageAlt = "Daily build log visual") {
   if (!BSKY_HANDLE || !BSKY_APP_PASSWORD) {
     return { skipped: true, reason: "BSKY_HANDLE or BSKY_APP_PASSWORD not configured" };
   }
@@ -246,18 +248,56 @@ async function publishToBluesky(text) {
     body: JSON.stringify({ identifier: BSKY_HANDLE, password: BSKY_APP_PASSWORD }),
   }).then((r) => r.json());
   if (!session?.accessJwt || !session?.did) throw new Error("Bluesky auth failed");
+
+  let embed = null;
+  let mediaFallback = false;
+  if (imagePath && fs.existsSync(imagePath)) {
+    try {
+      const bytes = fs.readFileSync(imagePath);
+      const mime = imagePath.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
+      const upRes = await fetch("https://bsky.social/xrpc/com.atproto.repo.uploadBlob", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.accessJwt}`,
+          "Content-Type": mime,
+        },
+        body: bytes,
+      });
+      if (upRes.ok) {
+        const upData = await upRes.json();
+        if (upData?.blob) {
+          embed = {
+            $type: "app.bsky.embed.images",
+            images: [{ alt: sanitizePublicText(imageAlt).slice(0, 200), image: upData.blob }],
+          };
+        }
+      } else {
+        mediaFallback = true;
+        console.warn(`Bluesky uploadBlob failed (${upRes.status}) — posting text-only.`);
+      }
+    } catch (err) {
+      mediaFallback = true;
+      console.warn(`Bluesky uploadBlob error (${err.message}) — posting text-only.`);
+    }
+  }
+
+  const record = {
+    text: sanitizePublicText(text).slice(0, 300),
+    createdAt: new Date().toISOString(),
+    ...(embed ? { embed } : {}),
+  };
   const res = await fetch("https://bsky.social/xrpc/com.atproto.repo.createRecord", {
     method: "POST",
     headers: { Authorization: `Bearer ${session.accessJwt}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       repo: session.did,
       collection: "app.bsky.feed.post",
-      record: { text: sanitizePublicText(text).slice(0, 300), createdAt: new Date().toISOString() },
+      record,
     }),
   });
   const body = await res.text();
   if (!res.ok) throw new Error(`Bluesky API (${res.status}): ${body.slice(0, 200)}`);
-  return { id: JSON.parse(body)?.uri || null };
+  return { id: JSON.parse(body)?.uri || null, hasImage: Boolean(embed), ...(mediaFallback ? { mediaFallback: true } : {}) };
 }
 
 async function publishToDevTo(text, dateStr) {
@@ -297,11 +337,13 @@ async function publishToX(text) {
   return { id: data?.data?.id || null };
 }
 
-async function publishToLinkedIn(text) {
+async function publishToLinkedIn(text, imagePath = null, imageAlt = "Daily build log visual") {
   return publishLinkedInApi(text, {
     accessToken: LINKEDIN_ACCESS_TOKEN,
     authorUrn: LINKEDIN_AUTHOR_URN,
     apiVersion: LINKEDIN_API_VERSION,
+    imagePath,
+    imageAlt,
   });
 }
 
@@ -384,23 +426,47 @@ async function main() {
     return;
   }
 
-  // 2. Build daily post (deterministic + capped Gemini API polish + privacy scrubber)
+  // 2. Build daily post + Pollinations.ai artwork framed with Python Pillow
+  //    (Groq API primary -> Gemini API fallback -> deterministic template)
   const built = buildDeterministicPost(rec, dateStr, automation.alwaysOnFallback !== false);
-  const finalText = sanitizePublicText(
-    automation.hybridGeminiCaptions && GEMINI_API_KEY
-      ? await polishCaptionWithGemini(built.text, automation, dateStr)
-      : built.text
-  );
+  const style = getStyleForDay(utc.dayOfYear);
+  let media = null;
+  let finalText = sanitizePublicText(built.text);
+  if (MODE !== "dry_run") {
+    try {
+      media = await buildCloudPostMedia({
+        contextText: built.text,
+        style,
+        dateStr,
+        tone: "professional",
+      });
+      finalText = sanitizePublicText(media.caption || built.text);
+      console.log(
+        `Media ready via ${media.provider} + pollinations(${media.pollinationsModel}) + python=${media.polished} (${Math.round(media.imageBytes / 1024)} KB)`
+      );
+    } catch (err) {
+      console.warn(`Cloud AI media skipped (${err.message}) — falling back to text-only.`);
+      finalText = sanitizePublicText(
+        automation.hybridGeminiCaptions && GEMINI_API_KEY
+          ? await polishCaptionWithGemini(built.text, automation, dateStr)
+          : built.text
+      );
+    }
+  } else if (automation.hybridGeminiCaptions && GEMINI_API_KEY) {
+    finalText = sanitizePublicText(await polishCaptionWithGemini(built.text, automation, dateStr));
+  }
 
   const alreadyPostedDevToToday = (automation.posts || []).some(
     (p) => p.platform === "devto" && p.date === dateStr && p.status === "published"
   );
 
   // 3. Publish to enabled cloud API platforms (X paused while temporary bot label clears)
+  const imagePath = media?.polishedImagePath || null;
+  const imageAlt = media?.headline || `Daily build log — ${dateStr}`;
   const targets = [
     { platform: "x", enabled: !PAUSED_PLATFORMS.has("x") && Boolean(automation.platforms?.x), fn: publishToX },
-    { platform: "linkedin", enabled: !PAUSED_PLATFORMS.has("linkedin") && Boolean(automation.platforms?.linkedin), fn: publishToLinkedIn },
-    { platform: "bluesky", enabled: !PAUSED_PLATFORMS.has("bluesky") && automation.platforms?.bluesky !== false && Boolean(BSKY_HANDLE && BSKY_APP_PASSWORD), fn: publishToBluesky },
+    { platform: "linkedin", enabled: !PAUSED_PLATFORMS.has("linkedin") && Boolean(automation.platforms?.linkedin), fn: (t) => publishToLinkedIn(t, imagePath, imageAlt) },
+    { platform: "bluesky", enabled: !PAUSED_PLATFORMS.has("bluesky") && automation.platforms?.bluesky !== false && Boolean(BSKY_HANDLE && BSKY_APP_PASSWORD), fn: (t) => publishToBluesky(t, imagePath, imageAlt) },
     { platform: "devto", enabled: !PAUSED_PLATFORMS.has("devto") && Boolean(DEVTO_API_KEY && new Date().getUTCDay() === 0 && !alreadyPostedDevToToday), fn: (t) => publishToDevTo(t, dateStr) },
   ];
 
