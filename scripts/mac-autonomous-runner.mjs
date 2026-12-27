@@ -20,12 +20,14 @@ import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { publishLinkedInApi } from "./linkedin-api.mjs";
 import { buildRecapVideos, cleanupMediaDir, renderFramedCardPng } from "./media-pipeline.mjs";
 import { CHROME_PUBLISHERS, runGeminiWebPrompt } from "./publish-chrome-social.mjs";
 import {
   CHROME_PROFILES,
   DAILY_SLOTS,
   ERROR_CODES,
+  PAUSED_PLATFORMS,
   RETENTION_HOURS,
   YOUTUBE_CHANNEL_ID,
   getISTDateStrOffset,
@@ -35,7 +37,22 @@ import {
 } from "./social-config.mjs";
 
 const STATE_FILE = path.resolve(process.cwd(), ".tmp-clips/runner-state.json");
+const SCHEDULER_STOP_LOCK = path.resolve(process.cwd(), ".tmp-clips/scheduler.stopped");
 const LOCAL_STORE = path.resolve(process.cwd(), "data/sync-store.json");
+
+function readSchedulerStopLock() {
+  try {
+    if (!fs.existsSync(SCHEDULER_STOP_LOCK)) return null;
+    const raw = fs.readFileSync(SCHEDULER_STOP_LOCK, "utf8").trim();
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return { stopped: true, reason: raw || "Hard lock file present" };
+    }
+  } catch {
+    return null;
+  }
+}
 const ON_TIME_WINDOW_MS = 35 * 60 * 1000;
 const CATCH_UP_MAX_LAG_MS = 6 * 60 * 60 * 1000;
 const PLATFORM_COOLDOWN_MS = 45 * 60 * 1000;
@@ -166,7 +183,7 @@ async function isChromePortAlive(profileId) {
   }
 }
 
-const VISIBLE_PREFERRED_PROFILES = new Set(["x", "reddit"]);
+const VISIBLE_PREFERRED_PROFILES = new Set(["reddit"]);
 const EPHEMERAL_CHROME_MODE = process.env.KEEP_CHROME_OPEN !== "true";
 
 async function stopChromeProfile(platform) {
@@ -208,6 +225,10 @@ async function stopChromeProfile(platform) {
 
 async function ensureChromeProfileRunning(platform, dryRun = false) {
   if (!CHROME_PROFILES[platform]) return { ok: true };
+  if (readSchedulerStopLock()) {
+    console.log(`[STOPPED] Refusing to launch "${platform}" Chrome — scheduler hard-stop lock is active.`);
+    return { ok: false, error: "SCHEDULER_STOPPED" };
+  }
   if (await isChromePortAlive(platform)) return { ok: true, alreadyRunning: true };
   if (dryRun) return { ok: false, reason: "port_down_dry_run" };
   const action = VISIBLE_PREFERRED_PROFILES.has(platform) ? "show" : "start_hidden";
@@ -371,7 +392,7 @@ function appendLocalAutomationAlert(alert) {
       youtubeChannelHandle: "@Daiylogs",
       xHandle: "",
       linkedinHandle: "",
-      platforms: { x: true, linkedin: true, youtube: true },
+      platforms: { x: false, linkedin: true, youtube: true, reddit: true, substack: true },
       defaultClipSpeed: 12,
       defaultClipDurationSec: 45,
       posts: [],
@@ -414,7 +435,7 @@ async function checkChromeHealthAndAlert(tracker, now, runnerState, dryRun) {
   // 0. Auto-heal stopped enabled Chrome boxes ONLY when KEEP_CHROME_OPEN=true.
   // In default ephemeral mode (Mac health), Chrome boxes stay OFF until a slot is actually due.
   if (!EPHEMERAL_CHROME_MODE) {
-    const activeBoxIds = new Set(["x", "linkedin", "reddit", "substack", "bluesky", "gemini"]);
+    const activeBoxIds = new Set(["linkedin", "reddit", "substack", "bluesky", "gemini"]);
     for (const p of profiles) {
       if (p.boxEnabled && activeBoxIds.has(p.id) && p.status === "stopped") {
         if (dryRun) {
@@ -779,6 +800,7 @@ async function publishBlueskyApi(text) {
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
+  const textOnlyMode = args.includes("--text-only");
   const forceSlotIdx = args.indexOf("--slot");
   const forcedSlot = forceSlotIdx >= 0 ? args[forceSlotIdx + 1] : null;
   const forcePlatformIdx = args.indexOf("--platform");
@@ -790,6 +812,16 @@ async function main() {
   }
 
   const now = getUTCNow();
+
+  // HARD KILL SWITCH: If stopped from the dashboard or CLI, exit immediately without touching Chrome or network.
+  const stopLock = readSchedulerStopLock();
+  if (stopLock) {
+    console.log(
+      `[${formatClock(now)}] [STOPPED] Hard lock active (${stopLock.stoppedAt || "manual stop"}) — exiting immediately. No Chrome launched, no posts run.`
+    );
+    return;
+  }
+
   const runnerState = readRunnerState();
   runnerState.completedSlots[now.istDateStr] = runnerState.completedSlots[now.istDateStr] || [];
 
@@ -829,6 +861,12 @@ async function main() {
     for (const platform of targets) {
       if (forcedPlatform && platform !== forcedPlatform) continue;
       if (platform === "youtube_shorts") continue;
+      if (platform !== "system" && (PAUSED_PLATFORMS.has(platform) || tracker?.automation?.platforms?.[platform] === false)) {
+        if (forcedSlot || forcedPlatform) {
+          console.log(`[PAUSED] Skipping ${slot.id} -> ${platform} (paused/disabled).`);
+        }
+        continue;
+      }
 
       const st = getEntryState(runnerState, now, slot.id, platform);
       if (!forcedSlot) {
@@ -890,9 +928,16 @@ async function main() {
   }
   selected.sort((a, b) => a.targetMs - b.targetMs);
 
+  const isActiveSlot = (slot) =>
+    slot.kind === "checkin_push" ||
+    slot.platforms.some(
+      (p) => p !== "youtube_shorts" && !PAUSED_PLATFORMS.has(p) && tracker?.automation?.platforms?.[p] !== false
+    );
+
   if (selected.length === 0) {
     if (!dryRun) writeRunnerState(runnerState);
     let nextSlots = DAILY_SLOTS
+      .filter(isActiveSlot)
       .map((slot) => ({ slot, targetMs: getJitteredSlotUtcMs(slot, now.dateStr) }))
       .filter((x) => x.targetMs > now.epochMs)
       .sort((a, b) => a.targetMs - b.targetMs)
@@ -900,6 +945,7 @@ async function main() {
     if (nextSlots.length === 0) {
       const tomorrowUtc = new Date(now.epochMs + 86400000).toISOString().slice(0, 10);
       nextSlots = DAILY_SLOTS
+        .filter(isActiveSlot)
         .map((slot) => ({ slot, targetMs: getJitteredSlotUtcMs(slot, tomorrowUtc) }))
         .sort((a, b) => a.targetMs - b.targetMs)
         .slice(0, 3);
@@ -941,13 +987,17 @@ async function main() {
       continue;
     }
 
-    const needsMedia = slot.kind === "recap_media" || slot.kind === "night_recap" || slot.kind === "shorts_reel";
+    const needsMedia =
+      !textOnlyMode &&
+      (slot.kind === "recap_media" || slot.kind === "night_recap" || slot.kind === "shorts_reel");
     if (needsMedia && !cachedMedia) {
       cachedMedia = await prepareDailyRecapMedia(latestVideo, copy, now.dayOfYear, dryRun);
     }
 
     let result;
-    const useChrome = !(platform === "bluesky" && process.env.BSKY_APP_PASSWORD);
+    const useBlueskyApi = platform === "bluesky" && Boolean(process.env.BSKY_APP_PASSWORD);
+    const useLinkedInApi = platform === "linkedin" && Boolean(process.env.LINKEDIN_ACCESS_TOKEN);
+    const useChrome = !(useBlueskyApi || useLinkedInApi);
     let chromeStarted = false;
     try {
       if (useChrome && CHROME_PROFILES[platform]) {
@@ -963,9 +1013,16 @@ async function main() {
       }
 
       if (!result) {
-        if (platform === "bluesky" && process.env.BSKY_APP_PASSWORD) {
+        if (useBlueskyApi) {
           await publishBlueskyApi(copy);
           result = { ok: true, platform: "bluesky", via: "api" };
+        } else if (useLinkedInApi) {
+          const apiRes = await publishLinkedInApi(copy);
+          if (apiRes?.skipped) {
+            result = { ok: false, platform: "linkedin", code: "MEDIA_UPLOAD_FAILED", error: apiRes.reason };
+          } else {
+            result = { ok: true, platform: "linkedin", via: "api", id: apiRes?.id || null };
+          }
         } else if (CHROME_PUBLISHERS[platform]) {
           const mediaFiles = needsMedia
             ? platform === "x"
@@ -1032,7 +1089,9 @@ async function main() {
         lastError: null,
       });
       runnerState.lastPublishedByPlatform[platform] = attemptIso;
-      console.log(`[PUBLISHED] ${slot.id} -> ${platform} (${attemptIso}${isCatchUp ? ", catch-up" : ""})`);
+      console.log(
+        `[PUBLISHED] ${slot.id} -> ${platform} (${attemptIso}${isCatchUp ? ", catch-up" : ""}${result.mediaFallback ? ", text-only fallback" : ""})`
+      );
     }
     writeRunnerState(runnerState);
   }

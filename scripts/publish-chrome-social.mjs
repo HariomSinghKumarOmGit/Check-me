@@ -9,7 +9,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { CHROME_PROFILES, sanitizePublicText } from "./social-config.mjs";
+import { CHROME_PROFILES, PAUSED_PLATFORMS, sanitizePublicText } from "./social-config.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -175,6 +175,9 @@ async function openProfileSession(profileId) {
  * X (Twitter) — supports text + mixed 1 video + up to 3 images in [role="dialog"]
  */
 export async function publishXChrome({ text, mediaFiles = [] }) {
+  if (PAUSED_PLATFORMS.has("x")) {
+    return { ok: false, platform: "x", code: "PLATFORM_PAUSED", error: "X is paused while temporary bot label clears." };
+  }
   const cleanText = sanitizePublicText(text).slice(0, 280);
   const s = await openProfileSession("x");
   try {
@@ -235,27 +238,28 @@ export async function publishXChrome({ text, mediaFiles = [] }) {
 }
 
 /**
- * LinkedIn — professional tone, supports text + 1 video OR images
+ * LinkedIn — professional tone, supports text + 1 video OR images.
+ * Text-first fallback: if media attach fails, publishes text-only instead of aborting.
  */
 export async function publishLinkedInChrome({ text, mediaFiles = [] }) {
   const cleanText = sanitizePublicText(text);
   const s = await openProfileSession("linkedin");
   try {
     await s.send("Page.navigate", { url: "https://www.linkedin.com/feed/" });
-    await sleep(4000);
+    await sleep(4500);
     const gate = await s.checkAuth();
     if (gate) return { ok: false, platform: "linkedin", code: gate };
 
     const clickStartPost = async () => {
       const startBtn = await s.waitFor(`(() => {
-        const direct = Array.from(document.querySelectorAll('button, [role="button"]')).find(e => {
+        const direct = Array.from(document.querySelectorAll('button, [role="button"], .share-box-feed-entry__trigger')).find(e => {
           const txt = (e.innerText || "").trim();
           const aria = (e.getAttribute("aria-label") || "").trim();
           const r = e.getBoundingClientRect();
-          return r.width > 40 && r.height > 20 && (/^start a post/i.test(txt) || /start a post/i.test(aria));
+          return r.width > 40 && r.height > 20 && (/^(start|create|share) a post/i.test(txt) || /(start|create|share) a post/i.test(aria));
         });
         const fallback = direct || (() => {
-          const inner = Array.from(document.querySelectorAll('span, p, strong')).find(e => /^start a post/i.test((e.innerText || "").trim()) && e.getBoundingClientRect().width > 40);
+          const inner = Array.from(document.querySelectorAll('span, p, strong')).find(e => /^(start|create|share) a post/i.test((e.innerText || "").trim()) && e.getBoundingClientRect().width > 40);
           return inner ? (inner.closest('button, [role="button"]') || inner) : null;
         })();
         if (!fallback) return null;
@@ -270,84 +274,138 @@ export async function publishLinkedInChrome({ text, mediaFiles = [] }) {
       return false;
     };
 
-    await clickStartPost();
     const findEditor = () => s.waitFor(`(() => {
       const el =
         document.querySelector('[role="dialog"] div[contenteditable="true"][role="textbox"]') ||
+        document.querySelector('.share-creation-state__text-editor div[contenteditable="true"]') ||
         document.querySelector('div[contenteditable="true"][role="textbox"]') ||
-        document.querySelector('.ql-editor[contenteditable="true"]');
+        document.querySelector('.ql-editor[contenteditable="true"]') ||
+        document.querySelector('[role="dialog"] div[contenteditable="true"]');
       if (!el) return null;
       const r = el.getBoundingClientRect();
-      return r.width > 100 ? { x: r.left + 60, y: r.top + 25 } : null;
-    })()`, 10000);
+      return r.width > 80 ? { x: r.left + Math.min(60, r.width / 2), y: r.top + Math.min(25, r.height / 2) } : null;
+    })()`, 12000);
 
+    await clickStartPost();
     let editor = await findEditor();
     if (!editor) {
-      // Retry once: click Start a post again or fall back to direct /feed/?shareActive=true
+      // Retry once via direct shareActive composer URL
       await s.send("Page.navigate", { url: "https://www.linkedin.com/feed/?shareActive=true" });
-      await sleep(3500);
+      await sleep(4500);
+      editor = await findEditor();
+    }
+    if (!editor) {
+      // Last retry: click Start a post again after full feed settle
+      await clickStartPost();
       editor = await findEditor();
     }
     if (!editor) return { ok: false, platform: "linkedin", code: "COMPOSER_NOT_FOUND" };
 
     await s.click(editor.x, editor.y);
-    await sleep(250);
+    await sleep(300);
     await s.insertText(cleanText);
+    await sleep(500);
+
+    // Verify LinkedIn's contenteditable actually received the text so the Post button enables
+    const textLen = await s.eval(`(() => {
+      const el =
+        document.querySelector('[role="dialog"] div[contenteditable="true"][role="textbox"]') ||
+        document.querySelector('.share-creation-state__text-editor div[contenteditable="true"]') ||
+        document.querySelector('div[contenteditable="true"][role="textbox"]') ||
+        document.querySelector('.ql-editor[contenteditable="true"]') ||
+        document.querySelector('[role="dialog"] div[contenteditable="true"]');
+      if (!el) return 0;
+      const cur = (el.innerText || "").trim();
+      if (cur.length > 0) return cur.length;
+      el.focus();
+      document.execCommand("insertText", false, ${JSON.stringify(cleanText)});
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: ${JSON.stringify(cleanText)} }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return (el.innerText || "").trim().length;
+    })()`);
+    if (!textLen) {
+      return { ok: false, platform: "linkedin", code: "COMPOSER_NOT_FOUND", error: "LinkedIn editor did not accept text" };
+    }
     await sleep(600);
 
-    // LinkedIn does not allow mixing video + images in one post; prefer images if multiple provided, else 1 video
+    // LinkedIn does not allow mixing video + images in one post; prefer images if multiple provided, else 1 video.
+    // On any media-attach error, fall back cleanly to posting text-only instead of aborting!
     const existing = mediaFiles.filter((f) => fs.existsSync(f));
     const images = existing.filter((f) => /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, 4);
     const videos = existing.filter((f) => /\.(mp4|mov)$/i.test(f)).slice(0, 1);
     const chosenMedia = images.length > 0 ? images : videos;
     let uploadedCount = 0;
+    let mediaFallback = false;
+    let mediaWarning = null;
     if (chosenMedia.length > 0) {
-      const findDialogInput = async () => {
-        const inputs = await s.findFileInputs();
-        return (
-          inputs.find((i) => i.inDialog && /image|video/i.test(i.accept)) ||
-          inputs.find((i) => i.inDialog) ||
-          inputs.find((i) => /image|video/i.test(i.accept)) ||
-          inputs[0] ||
-          null
-        );
-      };
-      let target = await findDialogInput();
-      if (!target) {
-        await s.eval(`(() => {
-          const scope = document.querySelector('[role="dialog"]') || document;
-          const btn =
-            scope.querySelector('button[aria-label="Media"]') ||
-            scope.querySelector('button[aria-label*="Add media" i]') ||
-            scope.querySelector('button[aria-label*="Add a photo" i]') ||
-            scope.querySelector('button[aria-label*="media" i]') ||
-            Array.from(scope.querySelectorAll('button')).find(b => /media|photo|image|video/i.test(b.getAttribute("aria-label") || ""));
-          if (btn) btn.click();
-          return !!btn;
-        })()`);
-        await sleep(2000);
-        target = await findDialogInput();
+      try {
+        const findDialogInput = async () => {
+          const inputs = await s.findFileInputs();
+          return (
+            inputs.find((i) => i.inDialog && /image|video/i.test(i.accept)) ||
+            inputs.find((i) => i.inDialog) ||
+            inputs.find((i) => /image|video/i.test(i.accept)) ||
+            inputs[0] ||
+            null
+          );
+        };
+        let target = await findDialogInput();
+        if (!target) {
+          await s.eval(`(() => {
+            const scope = document.querySelector('[role="dialog"]') || document;
+            const btn =
+              scope.querySelector('button[aria-label="Media"]') ||
+              scope.querySelector('button[aria-label*="Add media" i]') ||
+              scope.querySelector('button[aria-label*="Add a photo" i]') ||
+              scope.querySelector('button[aria-label*="Add a video" i]') ||
+              scope.querySelector('button[aria-label*="media" i]') ||
+              Array.from(scope.querySelectorAll('button')).find(b => /media|photo|image|video/i.test(b.getAttribute("aria-label") || ""));
+            if (btn) btn.click();
+            return !!btn;
+          })()`);
+          await sleep(2500);
+          target = await findDialogInput();
+        }
+        if (!target) {
+          mediaFallback = true;
+          mediaWarning = "No LinkedIn media file input found — posted text-only";
+          console.warn(`[LINKEDIN] ${mediaWarning}`);
+          // Dismiss any empty media sub-dialog if one opened so the Post button stays visible
+          await s.eval(`(() => {
+            const back = Array.from(document.querySelectorAll('[role="dialog"] button')).find(b => /^(back|cancel)$/i.test((b.innerText || "").trim()) || /back|dismiss/i.test(b.getAttribute("aria-label") || ""));
+            if (back && !document.querySelector('[role="dialog"] div[contenteditable="true"]')) back.click();
+          })()`);
+          await sleep(1000);
+        } else {
+          await s.uploadFiles(target.nodeId, chosenMedia);
+          uploadedCount = chosenMedia.length;
+          await sleep(chosenMedia.some((f) => /\.(mp4|mov)$/i.test(f)) ? 8000 : 5000);
+          const nxt = await s.waitFor(`(() => {
+            const b = Array.from(document.querySelectorAll('button')).find(el => /^next$/i.test((el.innerText || "").trim()) && !el.disabled && el.getBoundingClientRect().width > 30);
+            if (!b) return null;
+            b.click();
+            return true;
+          })()`, 25000, 1000);
+          if (nxt) await sleep(2500);
+        }
+      } catch (mediaErr) {
+        mediaFallback = true;
+        mediaWarning = `LinkedIn media upload skipped (${mediaErr.message}) — posted text-only`;
+        console.warn(`[LINKEDIN] ${mediaWarning}`);
       }
-      if (!target) {
-        return { ok: false, platform: "linkedin", code: "MEDIA_UPLOAD_FAILED", error: "No LinkedIn media file input found" };
-      }
-      await s.uploadFiles(target.nodeId, chosenMedia);
-      uploadedCount = chosenMedia.length;
-      await sleep(chosenMedia.some((f) => /\.(mp4|mov)$/i.test(f)) ? 8000 : 5000);
-      const nxt = await s.waitFor(`(() => {
-        const b = Array.from(document.querySelectorAll('button')).find(el => /^next$/i.test((el.innerText || "").trim()) && !el.disabled && el.getBoundingClientRect().width > 30);
-        if (!b) return null;
-        b.click();
-        return true;
-      })()`, 25000, 1000);
-      if (nxt) await sleep(2500);
     }
 
     const postBtn = await s.waitFor(`(() => {
       const scope = document.querySelector('[role="dialog"]') || document;
-      const btn =
-        Array.from(scope.querySelectorAll('button')).find(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled && b.getBoundingClientRect().width > 30) ||
-        Array.from(document.querySelectorAll('button')).find(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled && b.getBoundingClientRect().width > 30);
+      const findEnabledPost = (root) =>
+        root.querySelector('button.share-actions__primary-action:not([disabled])') ||
+        Array.from(root.querySelectorAll('button')).find(b => {
+          const txt = (b.innerText || "").trim();
+          const aria = (b.getAttribute("aria-label") || "").trim();
+          const disabled = b.disabled || b.getAttribute("aria-disabled") === "true";
+          return !disabled && b.getBoundingClientRect().width > 30 && (/^post$/i.test(txt) || /^post$/i.test(aria));
+        });
+      const btn = findEnabledPost(scope) || findEnabledPost(document);
       if (!btn) return null;
       btn.scrollIntoView({ block: 'center' });
       const r = btn.getBoundingClientRect();
@@ -362,75 +420,131 @@ export async function publishLinkedInChrome({ text, mediaFiles = [] }) {
     if (stillOpen) {
       await s.eval(`(() => {
         const scope = document.querySelector('[role="dialog"]') || document;
-        const btn = Array.from(scope.querySelectorAll('button')).find(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled);
+        const btn =
+          scope.querySelector('button.share-actions__primary-action:not([disabled])') ||
+          Array.from(scope.querySelectorAll('button')).find(b => /^post$/i.test((b.innerText || "").trim()) && !b.disabled);
         if (btn) btn.click();
       })()`);
       await sleep(3000);
     }
     // Keep page open until LinkedIn's upload bar clears and modal closes
-    if (existing.length > 0) {
+    if (uploadedCount > 0) {
       await s.waitFor(`!/uploading/i.test(document.body.innerText.slice(0, 700))`, 45000, 2000);
     }
     const closed = await s.waitFor(`!document.querySelector('[role="dialog"] div[contenteditable="true"], .ql-editor[contenteditable="true"]')`, 12000, 1000);
     if (!closed) {
       return { ok: false, platform: "linkedin", code: "POST_SUBMIT_UNCONFIRMED" };
     }
-    return { ok: true, platform: "linkedin", mediaCount: uploadedCount };
+    return {
+      ok: true,
+      platform: "linkedin",
+      mediaCount: uploadedCount,
+      ...(mediaFallback ? { mediaFallback: true, warning: mediaWarning } : {}),
+    };
   } finally {
     s.close();
   }
 }
 
 /**
- * Substack Notes — supports text + up to 4 images
+ * Substack Notes — supports text + up to 4 images.
+ * Retries composer discovery on cold wakes and falls back to text-only if media attach fails.
  */
 export async function publishSubstackChrome({ text, mediaFiles = [] }) {
   const cleanText = sanitizePublicText(text);
   const s = await openProfileSession("substack");
   try {
-    await s.send("Page.navigate", { url: "https://substack.com/home" });
-    await sleep(3500);
-    const gate = await s.checkAuth();
-    if (gate) return { ok: false, platform: "substack", code: gate };
+    const openComposer = async (url) => {
+      await s.send("Page.navigate", { url });
+      await sleep(4000);
+      const gate = await s.checkAuth();
+      if (gate) return { gate };
 
-    const trig = await s.waitFor(`(() => {
-      const b =
-        document.querySelector('button[aria-label="New post"]') ||
-        document.querySelector('button[aria-label="New note" i]') ||
-        document.querySelector('button[aria-label*="Create" i]') ||
-        Array.from(document.querySelectorAll('button, a')).find(el => {
+      const existingEditor = await s.eval(`(() => {
+        const els = Array.from(document.querySelectorAll('[contenteditable="true"]')).filter(e => e.getBoundingClientRect().width > 100);
+        if (!els.length) return null;
+        const r = els[0].getBoundingClientRect();
+        return { x: r.left + 40, y: r.top + 20 };
+      })()`);
+      if (existingEditor) return { editor: existingEditor };
+
+      const trig = await s.waitFor(`(() => {
+        const b =
+          document.querySelector('button[aria-label="New post"]') ||
+          document.querySelector('button[aria-label="New note" i]') ||
+          document.querySelector('button[aria-label*="Create" i]') ||
+          Array.from(document.querySelectorAll('button, a, div[role="button"]')).find(el => {
+            const t = (el.innerText || "").trim();
+            const r = el.getBoundingClientRect();
+            return r.width > 40 && r.height > 20 && /^(create|new post|new note|write a note|what'?s on your mind\\??)$/i.test(t);
+          });
+        if (!b) return null;
+        b.scrollIntoView({ block: "center" });
+        const r = b.getBoundingClientRect();
+        return r.width > 30 ? { x: r.left + r.width/2, y: r.top + r.height/2 } : null;
+      })()`, 18000, 600);
+      if (!trig) return { editor: null };
+
+      await sleep(900);
+      await s.click(trig.x, trig.y);
+      await sleep(1000);
+
+      // If clicking "Create" opened a menu, click the "Note" item
+      const noteMenuItem = await s.eval(`(() => {
+        const item = Array.from(document.querySelectorAll('[role="menuitem"], button, a')).find(el => {
           const t = (el.innerText || "").trim();
           const r = el.getBoundingClientRect();
-          return r.width > 40 && r.height > 20 && /^(create|new post|new note|write a note)$/i.test(t);
+          return r.width > 30 && r.height > 18 && /^note$/i.test(t);
         });
-      if (!b) return null;
-      const r = b.getBoundingClientRect();
-      return r.width > 40 ? { x: r.left + r.width/2, y: r.top + r.height/2 } : null;
-    })()`, 15000);
-    if (!trig) return { ok: false, platform: "substack", code: "COMPOSER_NOT_FOUND" };
-    await sleep(1200);
-    await s.click(trig.x, trig.y);
+        if (!item) return null;
+        const r = item.getBoundingClientRect();
+        return { x: r.left + r.width/2, y: r.top + r.height/2 };
+      })()`);
+      if (noteMenuItem) {
+        await s.click(noteMenuItem.x, noteMenuItem.y);
+        await sleep(800);
+      }
 
-    const editor = await s.waitFor(`(() => {
-      const els = Array.from(document.querySelectorAll('[contenteditable="true"]')).filter(e => e.getBoundingClientRect().width > 100);
-      if (!els.length) return null;
-      const r = els[0].getBoundingClientRect();
-      return { x: r.left + 40, y: r.top + 20 };
-    })()`, 10000);
-    if (!editor) return { ok: false, platform: "substack", code: "COMPOSER_NOT_FOUND" };
+      const editor = await s.waitFor(`(() => {
+        const els = Array.from(document.querySelectorAll('[contenteditable="true"]')).filter(e => e.getBoundingClientRect().width > 100);
+        if (!els.length) return null;
+        const r = els[0].getBoundingClientRect();
+        return { x: r.left + 40, y: r.top + 20 };
+      })()`, 12000, 500);
+      return { editor };
+    };
 
-    await s.click(editor.x, editor.y);
-    await sleep(250);
+    let res = await openComposer("https://substack.com/home");
+    if (res.gate) return { ok: false, platform: "substack", code: res.gate };
+    if (!res.editor) {
+      res = await openComposer("https://substack.com/notes");
+      if (res.gate) return { ok: false, platform: "substack", code: res.gate };
+    }
+    if (!res.editor) return { ok: false, platform: "substack", code: "COMPOSER_NOT_FOUND" };
+
+    await s.click(res.editor.x, res.editor.y);
+    await sleep(300);
     await s.insertText(cleanText);
     await sleep(500);
 
     const images = mediaFiles.filter((f) => fs.existsSync(f) && /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, 4);
+    let uploadedCount = 0;
+    let mediaFallback = false;
     if (images.length > 0) {
-      const inputs = await s.findFileInputs();
-      const imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
-      if (imgInput) {
-        await s.uploadFiles(imgInput.nodeId, images);
-        await sleep(7000);
+      try {
+        const inputs = await s.findFileInputs();
+        const imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
+        if (imgInput) {
+          await s.uploadFiles(imgInput.nodeId, images);
+          uploadedCount = images.length;
+          await sleep(7000);
+        } else {
+          mediaFallback = true;
+          console.warn("[SUBSTACK] No image file input found — posting text-only.");
+        }
+      } catch (err) {
+        mediaFallback = true;
+        console.warn(`[SUBSTACK] Image upload skipped (${err.message}) — posting text-only.`);
       }
     }
 
@@ -440,12 +554,17 @@ export async function publishSubstackChrome({ text, mediaFiles = [] }) {
       const b = btns[btns.length - 1];
       const r = b.getBoundingClientRect();
       return { x: r.left + r.width/2, y: r.top + r.height/2 };
-    })()`, 20000, 800);
+    })()`, 22000, 800);
     if (!postBtn) return { ok: false, platform: "substack", code: "POST_BUTTON_DISABLED" };
 
     await s.click(postBtn.x, postBtn.y);
     await sleep(5000);
-    return { ok: true, platform: "substack", mediaCount: images.length };
+    return {
+      ok: true,
+      platform: "substack",
+      mediaCount: uploadedCount,
+      ...(mediaFallback ? { mediaFallback: true } : {}),
+    };
   } finally {
     s.close();
   }
@@ -478,8 +597,8 @@ export async function publishRedditChrome({ title, body = "", subreddit = "", me
         const app = document.querySelector("shreddit-app");
         const attrUser = app?.getAttribute("user-id") ? (app?.getAttribute("username") || "") : "";
         if (attrUser) return attrUser;
-        const link = Array.from(document.querySelectorAll('a[href^="/user/"]')).find(a => /\/user\/[A-Za-z0-9_-]+\/?$/.test(a.getAttribute("href") || ""));
-        const m = (link?.getAttribute("href") || "").match(/\/user\/([A-Za-z0-9_-]+)/);
+        const link = Array.from(document.querySelectorAll('a[href^="/user/"]')).find(a => /\\/user\\/[A-Za-z0-9_-]+\\/?$/.test(a.getAttribute("href") || ""));
+        const m = (link?.getAttribute("href") || "").match(/\\/user\\/([A-Za-z0-9_-]+)/);
         if (m) return m[1];
       } catch {}
       return "";
@@ -575,27 +694,36 @@ export async function publishRedditChrome({ title, body = "", subreddit = "", me
       }
     }
 
-    // Upload images to Reddit's main r-post-media-input (retry briefly while shadow DOM mounts)
+    // Upload images to Reddit's main r-post-media-input (retry briefly while shadow DOM mounts).
+    // If media input is missing or upload fails, fall back cleanly to posting text-only.
     let uploadedImages = 0;
+    let mediaFallback = false;
     if (images.length > 0) {
-      let galleryInput = null;
-      const start = Date.now();
-      while (Date.now() - start < 10000 && !galleryInput) {
-        const inputs = await s.findFileInputs();
-        galleryInput =
-          inputs.find((i) => i.multiple && /image\/jpeg/i.test(i.accept) && /video\/mp4/i.test(i.accept)) ||
-          inputs.find((i) => i.multiple && /image\//i.test(i.accept)) ||
-          inputs.find((i) => /image\//i.test(i.accept)) ||
-          inputs[0] ||
-          null;
-        if (!galleryInput) await sleep(800);
+      try {
+        let galleryInput = null;
+        const start = Date.now();
+        while (Date.now() - start < 10000 && !galleryInput) {
+          const inputs = await s.findFileInputs();
+          galleryInput =
+            inputs.find((i) => i.multiple && /image\/jpeg/i.test(i.accept) && /video\/mp4/i.test(i.accept)) ||
+            inputs.find((i) => i.multiple && /image\//i.test(i.accept)) ||
+            inputs.find((i) => /image\//i.test(i.accept)) ||
+            inputs[0] ||
+            null;
+          if (!galleryInput) await sleep(800);
+        }
+        if (!galleryInput) {
+          mediaFallback = true;
+          console.warn("[REDDIT] Image file input not found — continuing with text-only post.");
+        } else {
+          await s.uploadFiles(galleryInput.nodeId, images);
+          uploadedImages = images.length;
+          await sleep(8000);
+        }
+      } catch (err) {
+        mediaFallback = true;
+        console.warn(`[REDDIT] Image upload skipped (${err.message}) — continuing with text-only post.`);
       }
-      if (!galleryInput) {
-        return { ok: false, platform: "reddit", code: "MEDIA_UPLOAD_FAILED", error: "Reddit image file input not found" };
-      }
-      await s.uploadFiles(galleryInput.nodeId, images);
-      uploadedImages = images.length;
-      await sleep(8000);
     }
 
     const postBtn = await s.waitFor(`(() => {
@@ -642,7 +770,14 @@ export async function publishRedditChrome({ title, body = "", subreddit = "", me
     if (check?.removedBy) {
       return { ok: false, platform: "reddit", code: "REDDIT_FLAGGED", url: check.url, removedBy: check.removedBy };
     }
-    return { ok: true, platform: "reddit", user: me || "unknown", mediaCount: uploadedImages, verified: check };
+    return {
+      ok: true,
+      platform: "reddit",
+      user: me || "unknown",
+      mediaCount: uploadedImages,
+      ...(mediaFallback ? { mediaFallback: true } : {}),
+      verified: check,
+    };
   } finally {
     s.close();
   }
@@ -683,32 +818,40 @@ export async function publishBlueskyChrome({ text, mediaFiles = [] }) {
 
     const images = mediaFiles.filter((f) => fs.existsSync(f) && /\.(jpg|jpeg|png|webp)$/i.test(f)).slice(0, 4);
     let uploadedCount = 0;
+    let mediaFallback = false;
     if (images.length > 0) {
-      let inputs = await s.findFileInputs();
-      let imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
-      if (!imgInput) {
-        await s.eval(`(() => {
-          const btn =
-            document.querySelector('[data-testid="openGalleryBtn"]') ||
-            document.querySelector('button[aria-label*="Add image" i]') ||
-            document.querySelector('button[aria-label*="image" i]') ||
-            document.querySelector('button[aria-label*="media" i]') ||
-            document.querySelector('button[aria-label*="photo" i]');
-          if (btn) btn.click();
-          return !!btn;
-        })()`);
-        await sleep(1500);
-        inputs = await s.findFileInputs();
-        imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
+      try {
+        let inputs = await s.findFileInputs();
+        let imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
+        if (!imgInput) {
+          await s.eval(`(() => {
+            const btn =
+              document.querySelector('[data-testid="openGalleryBtn"]') ||
+              document.querySelector('button[aria-label*="Add image" i]') ||
+              document.querySelector('button[aria-label*="image" i]') ||
+              document.querySelector('button[aria-label*="media" i]') ||
+              document.querySelector('button[aria-label*="photo" i]');
+            if (btn) btn.click();
+            return !!btn;
+          })()`);
+          await sleep(1500);
+          inputs = await s.findFileInputs();
+          imgInput = inputs.find((i) => /image/i.test(i.accept)) || inputs[0];
+        }
+        if (!imgInput) {
+          mediaFallback = true;
+          console.warn("[BLUESKY] Image file input not found — posting text-only.");
+        } else {
+          await s.uploadFiles(imgInput.nodeId, images);
+          uploadedCount = images.length;
+          // Wait for thumbnail preview(s) to render in the composer
+          await s.waitFor(`document.querySelectorAll('img[src^="blob:"], img[src^="data:"], button[aria-label*="Remove image" i]').length > 0`, 10000, 500);
+          await sleep(2500);
+        }
+      } catch (err) {
+        mediaFallback = true;
+        console.warn(`[BLUESKY] Image upload skipped (${err.message}) — posting text-only.`);
       }
-      if (!imgInput) {
-        return { ok: false, platform: "bluesky", code: "MEDIA_UPLOAD_FAILED" };
-      }
-      await s.uploadFiles(imgInput.nodeId, images);
-      uploadedCount = images.length;
-      // Wait for thumbnail preview(s) to render in the composer
-      await s.waitFor(`document.querySelectorAll('img[src^="blob:"], img[src^="data:"], button[aria-label*="Remove image" i]').length > 0`, 10000, 500);
-      await sleep(2500);
     }
 
     const postBtn = await s.waitFor(`(() => {
@@ -720,7 +863,12 @@ export async function publishBlueskyChrome({ text, mediaFiles = [] }) {
     if (!postBtn) return { ok: false, platform: "bluesky", code: "POST_BUTTON_DISABLED" };
     await s.click(postBtn.x, postBtn.y);
     await sleep(4000);
-    return { ok: true, platform: "bluesky", mediaCount: uploadedCount };
+    return {
+      ok: true,
+      platform: "bluesky",
+      mediaCount: uploadedCount,
+      ...(mediaFallback ? { mediaFallback: true } : {}),
+    };
   } finally {
     s.close();
   }

@@ -45,10 +45,10 @@ const DEFAULT_PROFILES: StoredProfile[] = [
     startUrl: "https://x.com/home",
     currentUrl: "https://x.com/home",
     port: 9321,
-    boxEnabled: true,
+    boxEnabled: false,
     isVisible: false,
     status: "stopped",
-    statusMessage: "Ready — click Show Window to sign in to X.",
+    statusMessage: "Paused — X flagged a temporary bot label. Leaving X alone to cool down.",
     lastUpdated: new Date().toISOString(),
   },
   {

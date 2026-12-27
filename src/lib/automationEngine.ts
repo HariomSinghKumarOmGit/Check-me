@@ -82,7 +82,7 @@ export function createDefaultAutomationConfig(): AutomationConfig {
     redditHandle: "",
     substackHandle: "",
     platforms: {
-      x: true,
+      x: false,
       linkedin: true,
       youtube: true,
       reddit: true,

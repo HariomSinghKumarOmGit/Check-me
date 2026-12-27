@@ -14,6 +14,9 @@ export const MAX_DAILY_GEMINI_API_CALLS = Number(process.env.MAX_DAILY_GEMINI_AP
 export const MUSIC_VOLUME = 0.1; // 10% subtle background level (8-12% target)
 export const RETENTION_HOURS = 24;
 
+// Platforms intentionally paused from all automated posting (e.g., X temporary bot label cooldown).
+export const PAUSED_PLATFORMS = new Set(["x"]);
+
 export const CHROME_PROFILES = {
   x: { port: 9321, url: "https://x.com/home" },
   linkedin: { port: 9322, url: "https://www.linkedin.com/feed/" },

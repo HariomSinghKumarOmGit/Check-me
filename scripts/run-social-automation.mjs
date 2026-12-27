@@ -13,7 +13,8 @@
  */
 
 import crypto from "node:crypto";
-import { ERROR_CODES, MAX_DAILY_GEMINI_API_CALLS, getUTCNow, sanitizePublicText } from "./social-config.mjs";
+import { publishLinkedInApi } from "./linkedin-api.mjs";
+import { ERROR_CODES, MAX_DAILY_GEMINI_API_CALLS, PAUSED_PLATFORMS, getUTCNow, sanitizePublicText } from "./social-config.mjs";
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -21,7 +22,8 @@ const FIREBASE_SA_RAW = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "";
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const X_ACCESS_TOKEN = process.env.X_USER_ACCESS_TOKEN || "";
 const LINKEDIN_ACCESS_TOKEN = process.env.LINKEDIN_ACCESS_TOKEN || "";
-const LINKEDIN_AUTHOR_URN = process.env.LINKEDIN_AUTHOR_URN || ""; // e.g. urn:li:person:XXXX
+const LINKEDIN_AUTHOR_URN = process.env.LINKEDIN_AUTHOR_URN || ""; // optional — auto-resolved via /v2/userinfo if omitted
+const LINKEDIN_API_VERSION = process.env.LINKEDIN_API_VERSION || ""; // optional YYYYMM override
 const BSKY_HANDLE = process.env.BSKY_HANDLE || "";
 const BSKY_APP_PASSWORD = process.env.BSKY_APP_PASSWORD || "";
 const DEVTO_API_KEY = process.env.DEVTO_API_KEY || "";
@@ -296,33 +298,11 @@ async function publishToX(text) {
 }
 
 async function publishToLinkedIn(text) {
-  if (!LINKEDIN_ACCESS_TOKEN || !LINKEDIN_AUTHOR_URN) {
-    return { skipped: true, reason: "LINKEDIN_ACCESS_TOKEN or LINKEDIN_AUTHOR_URN not configured" };
-  }
-  const res = await fetch("https://api.linkedin.com/v2/ugcPosts", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${LINKEDIN_ACCESS_TOKEN}`,
-      "Content-Type": "application/json",
-      "X-Restli-Protocol-Version": "2.0.0",
-    },
-    body: JSON.stringify({
-      author: LINKEDIN_AUTHOR_URN,
-      lifecycleState: "PUBLISHED",
-      specificContent: {
-        "com.linkedin.ugc.ShareContent": {
-          shareCommentary: { text },
-          shareMediaCategory: "NONE",
-        },
-      },
-      visibility: {
-        "com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC",
-      },
-    }),
+  return publishLinkedInApi(text, {
+    accessToken: LINKEDIN_ACCESS_TOKEN,
+    authorUrn: LINKEDIN_AUTHOR_URN,
+    apiVersion: LINKEDIN_API_VERSION,
   });
-  const body = await res.text();
-  if (!res.ok) throw new Error(`LinkedIn API (${res.status}): ${body.slice(0, 240)}`);
-  return { id: res.headers.get("x-restli-id") || null };
 }
 
 async function main() {
@@ -337,7 +317,7 @@ async function main() {
   const rows = await supabaseGet("tracker_state?id=eq.primary&select=state,passcode&limit=1");
   const state = rows?.[0]?.state || {};
   const passcode = rows?.[0]?.passcode || "TRACKER-2026";
-  const automation = state.automation || { enabled: true, alwaysOnFallback: true, hybridGeminiCaptions: true, platforms: { x: true, linkedin: true, youtube: true }, posts: [], alerts: [], streams: [] };
+  const automation = state.automation || { enabled: true, alwaysOnFallback: true, hybridGeminiCaptions: true, platforms: { x: false, linkedin: true, youtube: true, reddit: true, substack: true }, posts: [], alerts: [], streams: [] };
   const rec = state?.dailyRecords?.[dateStr] || {};
 
   // 1. Watch YouTube Channel RSS for new live streams / VODs
@@ -412,12 +392,16 @@ async function main() {
       : built.text
   );
 
-  // 3. Publish to enabled cloud API platforms (X, LinkedIn, Bluesky, Dev.to)
+  const alreadyPostedDevToToday = (automation.posts || []).some(
+    (p) => p.platform === "devto" && p.date === dateStr && p.status === "published"
+  );
+
+  // 3. Publish to enabled cloud API platforms (X paused while temporary bot label clears)
   const targets = [
-    { platform: "x", enabled: Boolean(automation.platforms?.x), fn: publishToX },
-    { platform: "linkedin", enabled: Boolean(automation.platforms?.linkedin), fn: publishToLinkedIn },
-    { platform: "bluesky", enabled: Boolean(BSKY_HANDLE && BSKY_APP_PASSWORD), fn: publishToBluesky },
-    { platform: "devto", enabled: Boolean(DEVTO_API_KEY && new Date().getUTCDay() === 0), fn: (t) => publishToDevTo(t, dateStr) },
+    { platform: "x", enabled: !PAUSED_PLATFORMS.has("x") && Boolean(automation.platforms?.x), fn: publishToX },
+    { platform: "linkedin", enabled: !PAUSED_PLATFORMS.has("linkedin") && Boolean(automation.platforms?.linkedin), fn: publishToLinkedIn },
+    { platform: "bluesky", enabled: !PAUSED_PLATFORMS.has("bluesky") && automation.platforms?.bluesky !== false && Boolean(BSKY_HANDLE && BSKY_APP_PASSWORD), fn: publishToBluesky },
+    { platform: "devto", enabled: !PAUSED_PLATFORMS.has("devto") && Boolean(DEVTO_API_KEY && new Date().getUTCDay() === 0 && !alreadyPostedDevToToday), fn: (t) => publishToDevTo(t, dateStr) },
   ];
 
   for (const target of targets) {

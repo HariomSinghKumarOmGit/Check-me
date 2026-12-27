@@ -47,15 +47,31 @@ Already wired in [social-automation.yml](./.github/workflows/social-automation.y
 | **X (Twitter)** | `X_USER_ACCESS_TOKEN` | Requires X API write access |
 | **Gemini caption polish** (optional) | `GEMINI_API_KEY` | Free tier (capped daily) |
 
-### Option B — Always-On Cloud VM for Chrome-Based Posting (X, LinkedIn, Reddit, Substack, Gemini Web)
-Sites without free/easy APIs currently rely on your Mac's signed-in Chrome profiles. To stop keeping your Mac on:
-1. Rent a free/cheap Linux VM (e.g., **Oracle Cloud Always Free ARM**, or a \$4–\$6/mo VPS).
+### Option B — Always-On Cloud VM for Chrome-Based Posting (LinkedIn, Reddit, Substack, Gemini Web)
+Sites without free/easy APIs currently rely on signed-in Chrome profiles. To stop keeping your Mac on (100% cloud-only):
+1. Use a free/cheap Linux VM:
+   - **\$0 / month (Free forever):** **Oracle Cloud Always Free ARM VM** (up to 4 OCPU / 24 GB RAM — best free option that can actually run Chromium without sleeping; requires a card check at signup and regional capacity can vary).
+   - **Note on other free tiers:** Render, Fly.io, and Railway free tiers sleep, have tight RAM limits, or ephemeral disks, so they aren't reliable for persistent Chromium sessions.
+   - **Low-cost backup:** Any \$4–\$6/mo VPS (Hetzner, DigitalOcean, Linode) with 2 GB+ RAM + swap.
 2. Install Node 22, Chromium, and `ffmpeg`.
 3. Clone this repo, copy your `.env.local`, and sign into the Chrome profiles once over VNC/X11 forwarding.
 4. Run `node scripts/mac-autonomous-runner.mjs` via `cron` every 15 minutes (`*/15 * * * *`) or a `systemd` timer.
-5. Because `mac-autonomous-runner.mjs` already syncs through Supabase, your phone/web app and FCM error alerts work identically — with your Mac completely powered off.
+5. Pass `--text-only` if you want ultra-low bandwidth/memory usage (skips media rendering & attaches text only).
+6. Because `mac-autonomous-runner.mjs` already syncs through Supabase, your phone/web app and FCM error alerts work identically — with your Mac completely powered off.
+
+> **X (Twitter) status:** Currently **paused** in `PAUSED_PLATFORMS` (`scripts/social-config.mjs`) and disabled by default so the temporary bot label can clear naturally. Do not run Chrome automation on X while flagged.
 
 *(Keep Reddit/Substack/X cookies off GitHub Actions public/ephemeral runners — use a persistent VM or official APIs instead.)*
+
+### Option C — Recommended \$0 Cloud-Only Stack (Zero Mac, Zero VM Maintenance)
+If you want **zero server to babysit** right now at **\$0/mo**:
+- **GitHub Actions** (2,000 free min/mo on private repos, unlimited on public) — runs [social-automation.yml](./.github/workflows/social-automation.yml) + [supabase-fcm-cron.yml](./.github/workflows/supabase-fcm-cron.yml) + [stream-clipper.yml](./.github/workflows/stream-clipper.yml)
+- **Supabase Free Tier** — stores all daily logs, post history, alerts & FCM tokens
+- **Firebase Cloud Messaging** — free push notifications to Android/web
+- **Vercel Hobby (free)** — hosts your dashboard & API routes
+- **Official free posting APIs:** **Bluesky** (`BSKY_HANDLE` + `BSKY_APP_PASSWORD`), **Dev.to** (`DEVTO_API_KEY`), **LinkedIn** (`LINKEDIN_ACCESS_TOKEN` + `LINKEDIN_AUTHOR_URN` via free LinkedIn Developer App, refresh token ~every 60 days), and **YouTube RSS** (`YOUTUBE_CHANNEL_ID`).
+
+*(For Reddit & Substack without running your Mac, you need Option B above since neither provides a simple free personal-posting API without app approval/restrictions.)*
 
 ---
 
