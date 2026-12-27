@@ -105,27 +105,52 @@ export async function publishLinkedInApi(text, opts = {}) {
   );
   const commentary = sanitizePublicText(text).slice(0, 3000);
   const versions = uniqueVersions(opts.apiVersion ?? process.env.LINKEDIN_API_VERSION ?? "");
-  const imagePath = opts.imagePath && fs.existsSync(opts.imagePath) ? opts.imagePath : null;
-  const imageAlt = sanitizePublicText(opts.imageAlt || "Daily build log visual").slice(0, 200);
+
+  // Normalize image list (supports either `images: [{ path, alt }]` or legacy `imagePath`)
+  const rawImages = Array.isArray(opts.images) && opts.images.length > 0
+    ? opts.images.map((item) =>
+        typeof item === "string"
+          ? { path: item, alt: opts.imageAlt || "Daily build log visual" }
+          : { path: item?.path, alt: item?.alt || opts.imageAlt || "Daily build log visual" }
+      )
+    : opts.imagePath
+      ? [{ path: opts.imagePath, alt: opts.imageAlt || "Daily build log visual" }]
+      : [];
+  const validImages = rawImages.filter((i) => i.path && fs.existsSync(i.path)).slice(0, 20);
 
   let lastErr = null;
   for (const version of versions) {
-    let mediaBlock = null;
+    const uploaded = [];
     let mediaFallback = false;
-    if (imagePath) {
+    for (const img of validImages) {
       try {
-        const imageUrn = await uploadLinkedInImage(accessToken, authorUrn, imagePath, version);
-        mediaBlock = { media: { id: imageUrn, altText: imageAlt } };
+        const imageUrn = await uploadLinkedInImage(accessToken, authorUrn, img.path, version);
+        uploaded.push({
+          id: imageUrn,
+          altText: sanitizePublicText(img.alt).slice(0, 200),
+        });
       } catch (err) {
         const isVer = /NONEXISTENT_VERSION|INVALID_VERSION|version.*sunset|\(426/i.test(err.message);
         if (isVer) {
           lastErr = err;
-          continue;
+          uploaded.length = 0;
+          break;
         }
         mediaFallback = true;
-        console.warn(`LinkedIn image upload failed (${err.message}) — posting text-only.`);
+        console.warn(`LinkedIn image upload skipped (${err.message})`);
       }
     }
+    if (lastErr && validImages.length > 0 && uploaded.length === 0 && /NONEXISTENT_VERSION|INVALID_VERSION|version.*sunset|\(426/i.test(lastErr.message)) {
+      lastErr = null;
+      continue;
+    }
+
+    const contentBlock =
+      uploaded.length >= 2
+        ? { multiImage: { images: uploaded } }
+        : uploaded.length === 1
+          ? { media: uploaded[0] }
+          : null;
 
     const payload = {
       author: authorUrn,
@@ -138,7 +163,7 @@ export async function publishLinkedInApi(text, opts = {}) {
       },
       lifecycleState: "PUBLISHED",
       isReshareDisabledByAuthor: false,
-      ...(mediaBlock ? { content: mediaBlock } : {}),
+      ...(contentBlock ? { content: contentBlock } : {}),
     };
 
     const res = await fetch("https://api.linkedin.com/rest/posts", {
@@ -157,7 +182,8 @@ export async function publishLinkedInApi(text, opts = {}) {
         id: res.headers.get("x-restli-id") || null,
         authorUrn,
         version,
-        hasImage: Boolean(mediaBlock),
+        imageCount: uploaded.length,
+        hasImage: uploaded.length > 0,
         ...(mediaFallback ? { mediaFallback: true } : {}),
       };
     }

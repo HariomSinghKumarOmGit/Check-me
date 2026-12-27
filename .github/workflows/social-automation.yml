@@ -27,8 +27,10 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Setup Python Pillow for Editorial Card Framing
-        run: python3 -c "import PIL" 2>/dev/null || (sudo apt-get update && sudo apt-get install -y python3-pil fonts-dejavu-core)
+      - name: Setup Python Pillow & ffmpeg for Clean Card Framing and Clip Stills
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil fonts-dejavu-core ffmpeg
 
       - name: Run Cloud Social Automation Worker
         env:

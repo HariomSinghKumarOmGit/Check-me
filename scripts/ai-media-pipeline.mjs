@@ -1,9 +1,8 @@
 /**
- * Free Cloud AI + Media Pipeline (Groq -> Gemini fallback -> Pollinations.ai -> Python Pillow frame).
- *
- * - Text & image-prompt writer: Groq API (primary, ultra-fast) -> Gemini API (fallback) -> deterministic template
- * - Image generator: ONLY Pollinations.ai (100% free, zero API key)
- * - Card polisher: Python Pillow editorial framing (`scripts/polish-card.py`)
+ * Free Cloud AI + Multi-Media Pipeline:
+ *   Groq API (primary) -> Gemini API (fallback) -> Pollinations.ai (image generation ONLY)
+ *   + Real YouTube live stream thumbnails + Cloud timelapse clip keyframes (ffmpeg)
+ *   + Clean Python Pillow gallery framing (ZERO pill badges / tags)
  */
 
 import { execFileSync } from "node:child_process";
@@ -17,6 +16,10 @@ const GROQ_MODELS = [
   "openai/gpt-oss-120b",
   "openai/gpt-oss-20b",
 ].filter(Boolean);
+
+const DEFAULT_CLOUD_CLIP_URL =
+  process.env.CLOUD_CLIP_URL ||
+  "https://github.com/HariomSinghKumarOmGit/Check-me/releases/download/daily-clip/recap-clip.mp4";
 
 function extractJsonObject(raw = "") {
   const s = String(raw || "").trim();
@@ -33,9 +36,7 @@ function extractJsonObject(raw = "") {
 }
 
 async function callGroq(promptText, apiKey) {
-  const tried = [];
   for (const model of [...new Set(GROQ_MODELS)]) {
-    tried.push(model);
     try {
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
@@ -123,18 +124,14 @@ export async function generateCopyAndPrompt({
     `Tone: ${tone === "professional" ? "authentic, crisp, job-safe builder tone" : "casual, concise builder tone"}`,
     `Visual art style: ${style.label} — ${style.prompt}`,
     `Return JSON with exactly:`,
-    `- "caption": 1 short authentic build-in-public post (2-4 short lines, max 250 chars so it works on both LinkedIn & Bluesky, max 2 subtle hashtags like #buildinpublic).`,
+    `- "caption": 1 short authentic build-in-public post (2-4 short lines, max 240 chars so it fits LinkedIn & Bluesky cleanly, max 2 subtle hashtags like #buildinpublic).`,
     `- "headline": crisp 4-7 word poster headline (no quotes, no hashtags).`,
-    `- "imagePrompt": vivid English prompt for Pollinations.ai (single cohesive visual style, NO conflicting styles, NO blurry bokeh, crisp sharp editorial composition) matching "${style.label}", with NO text/watermarks baked into the image.`,
+    `- "imagePrompt": vivid English prompt for Pollinations.ai (single cohesive visual style, crisp sharp editorial composition, NO blurry bokeh, NO text, NO badges, NO watermarks).`,
   ].join("\n");
 
   let result = null;
-  if (groqApiKey) {
-    result = await callGroq(instruction, groqApiKey);
-  }
-  if (!result && geminiApiKey) {
-    result = await callGemini(instruction, geminiApiKey);
-  }
+  if (groqApiKey) result = await callGroq(instruction, groqApiKey);
+  if (!result && geminiApiKey) result = await callGemini(instruction, geminiApiKey);
 
   if (result) {
     return {
@@ -185,7 +182,6 @@ export async function generatePollinationsImage({
     const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
     try {
       let res = await fetch(url, { headers, signal: AbortSignal.timeout(45000) });
-      // Respect Pollinations free-tier cooldown (1 image / 45s per IP) once automatically
       if (res.status === 402 || res.status === 429) {
         const retrySec = Math.min(50, Math.max(3, Number(res.headers.get("retry-after") || "15")));
         console.log(`Pollinations cooldown (${res.status}) — waiting ${retrySec}s then retrying once...`);
@@ -216,39 +212,96 @@ export async function generatePollinationsImage({
 export function polishCardWithPython({
   inputPath,
   outputPath,
-  eyebrow,
   headline,
   subtext,
-  badge,
   dateStr,
   accent,
   bgTop,
   bgBottom,
   footerLeft = "@Daiylogs",
+  clean = false,
 }) {
   const scriptPath = path.resolve(process.cwd(), "scripts/polish-card.py");
   if (!fs.existsSync(scriptPath)) {
     throw new Error(`Missing ${scriptPath}`);
   }
-  execFileSync(
-    "python3",
-    [
-      scriptPath,
-      "--input", inputPath,
-      "--output", outputPath,
-      "--eyebrow", eyebrow || "DAILYLOGS",
-      "--headline", headline || "Daily Build Log",
-      "--subtext", subtext || "",
-      "--badge", badge || "POLLINATIONS.AI",
-      "--date", dateStr || "",
-      "--footer-left", footerLeft,
-      "--accent", accent || "#d97706",
-      "--bg-top", bgTop || "#0f172a",
-      "--bg-bot", bgBottom || "#1e293b",
-    ],
-    { stdio: "pipe", timeout: 30000 }
-  );
+  const args = [
+    scriptPath,
+    "--input", inputPath,
+    "--output", outputPath,
+    "--headline", headline || "Daily Build Log",
+    "--subtext", subtext || "",
+    "--date", dateStr || "",
+    "--footer-left", footerLeft,
+    "--accent", accent || "#d97706",
+    "--bg-top", bgTop || "#0f172a",
+    "--bg-bot", bgBottom || "#1e293b",
+  ];
+  if (clean) args.push("--clean");
+  execFileSync("python3", args, { stdio: "pipe", timeout: 30000 });
   return outputPath;
+}
+
+async function fetchYouTubeThumb(videoId, outPath) {
+  for (const variant of ["maxresdefault.jpg", "sddefault.jpg", "hqdefault.jpg"]) {
+    try {
+      const res = await fetch(`https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/${variant}`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length < 8000) continue; // skip YouTube placeholder 120x90 images
+      fs.mkdirSync(path.dirname(outPath), { recursive: true });
+      fs.writeFileSync(outPath, buf);
+      return outPath;
+    } catch {}
+  }
+  return null;
+}
+
+async function extractCloudClipFrames(outDir, maxFrames = 2) {
+  try {
+    const head = await fetch(DEFAULT_CLOUD_CLIP_URL, { method: "HEAD", signal: AbortSignal.timeout(8000) });
+    if (!head.ok) return { frames: [], clipUrl: null };
+    const len = Number(head.headers.get("content-length") || "0");
+    if (len > 15 * 1024 * 1024) return { frames: [], clipUrl: null };
+
+    const clipPath = path.join(outDir, "cloud-recap-clip.mp4");
+    const res = await fetch(DEFAULT_CLOUD_CLIP_URL, { signal: AbortSignal.timeout(25000) });
+    if (!res.ok) return { frames: [], clipUrl: null };
+    fs.writeFileSync(clipPath, Buffer.from(await res.arrayBuffer()));
+
+    // Read duration with ffprobe if available, else sample fixed timestamps
+    let duration = 30;
+    try {
+      const d = execFileSync(
+        "ffprobe",
+        ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", clipPath],
+        { stdio: "pipe", timeout: 10000 }
+      ).toString().trim();
+      if (Number(d) > 2) duration = Number(d);
+    } catch {}
+
+    const fracs = maxFrames === 1 ? [0.4] : [0.25, 0.7];
+    const frames = [];
+    for (let i = 0; i < fracs.length; i++) {
+      const ts = Math.max(1, Math.floor(duration * fracs[i]));
+      const outFrame = path.join(outDir, `clip-frame-${i + 1}.jpg`);
+      try {
+        execFileSync(
+          "ffmpeg",
+          ["-y", "-ss", String(ts), "-i", clipPath, "-frames:v", "1", "-q:v", "2", outFrame],
+          { stdio: "ignore", timeout: 15000 }
+        );
+        if (fs.existsSync(outFrame) && fs.statSync(outFrame).size > 5000) {
+          frames.push(outFrame);
+        }
+      } catch {}
+    }
+    return { frames, clipUrl: DEFAULT_CLOUD_CLIP_URL };
+  } catch {
+    return { frames: [], clipUrl: null };
+  }
 }
 
 export async function buildCloudPostMedia({
@@ -258,52 +311,105 @@ export async function buildCloudPostMedia({
   outDir = path.resolve(process.cwd(), ".tmp-clips/cloud"),
   tone = "professional",
   seed,
+  recentVideos = [],
+  existingPollinationsPath = null,
 }) {
   fs.mkdirSync(outDir, { recursive: true });
   const copy = await generateCopyAndPrompt({ contextText, style, dateStr, tone });
 
-  const rawImagePath = path.join(outDir, `pollinations-${dateStr}-${style.id}.jpg`);
-  const polishedImagePath = path.join(outDir, `framed-${dateStr}-${style.id}.jpg`);
+  const rawImagePath = existingPollinationsPath && fs.existsSync(existingPollinationsPath)
+    ? existingPollinationsPath
+    : path.join(outDir, `pollinations-${dateStr}-${style.id}.jpg`);
+  const heroOutPath = path.join(outDir, `framed-${dateStr}-${style.id}.jpg`);
 
-  const imgRes = await generatePollinationsImage({
-    prompt: copy.imagePrompt,
-    outPath: rawImagePath,
-    width: 1200,
-    height: 675,
-    seed,
-  });
+  let pollinationsModel = "cached";
+  if (!(existingPollinationsPath && fs.existsSync(existingPollinationsPath))) {
+    const imgRes = await generatePollinationsImage({
+      prompt: copy.imagePrompt,
+      outPath: rawImagePath,
+      width: 1200,
+      height: 675,
+      seed,
+    });
+    pollinationsModel = imgRes.model;
+  }
 
-  let finalImagePath = rawImagePath;
+  const images = [];
+  // 1. Clean hero Pollinations.ai artwork (ZERO badges)
+  let heroFinal = rawImagePath;
   let polished = false;
   try {
     polishCardWithPython({
       inputPath: rawImagePath,
-      outputPath: polishedImagePath,
-      eyebrow: `DAILYLOGS · ${style.label}`,
+      outputPath: heroOutPath,
       headline: copy.headline,
       subtext: copy.caption.split("\n")[0].slice(0, 160),
-      badge: "POLLINATIONS.AI",
       dateStr,
       accent: style.accent,
       bgTop: style.bgTop,
       bgBottom: style.bgBottom,
       footerLeft: "@Daiylogs",
+      clean: false,
     });
-    if (fs.existsSync(polishedImagePath)) {
-      finalImagePath = polishedImagePath;
+    if (fs.existsSync(heroOutPath)) {
+      heroFinal = heroOutPath;
       polished = true;
     }
   } catch (err) {
     console.warn(`Python polish skipped (${err.message}) — using raw Pollinations image.`);
   }
+  images.push({ path: heroFinal, alt: copy.headline || `Daily build log — ${dateStr}` });
+
+  // 2. Real YouTube live stream / VOD thumbnails (clean framed, zero text/badges)
+  for (const v of (recentVideos || []).slice(0, 2)) {
+    if (!v?.videoId) continue;
+    const rawThumb = path.join(outDir, `yt-${v.videoId}.jpg`);
+    const got = await fetchYouTubeThumb(v.videoId, rawThumb);
+    if (!got) continue;
+    const cleanThumb = path.join(outDir, `yt-${v.videoId}-framed.jpg`);
+    try {
+      polishCardWithPython({
+        inputPath: got,
+        outputPath: cleanThumb,
+        accent: style.accent,
+        bgTop: style.bgTop,
+        bgBottom: style.bgBottom,
+        clean: true,
+      });
+      images.push({ path: cleanThumb, alt: v.title || "Live stream snapshot" });
+    } catch {
+      images.push({ path: got, alt: v.title || "Live stream snapshot" });
+    }
+  }
+
+  // 3. Keyframe stills extracted from the daily cloud timelapse clip (if fresh & ffmpeg installed)
+  const clip = await extractCloudClipFrames(outDir, Math.max(0, 4 - images.length));
+  for (let i = 0; i < clip.frames.length && images.length < 4; i++) {
+    const cleanFrame = path.join(outDir, `clip-frame-${i + 1}-framed.jpg`);
+    try {
+      polishCardWithPython({
+        inputPath: clip.frames[i],
+        outputPath: cleanFrame,
+        accent: style.accent,
+        bgTop: style.bgTop,
+        bgBottom: style.bgBottom,
+        clean: true,
+      });
+      images.push({ path: cleanFrame, alt: `Live stream timelapse frame ${i + 1}` });
+    } catch {
+      images.push({ path: clip.frames[i], alt: `Live stream timelapse frame ${i + 1}` });
+    }
+  }
 
   return {
     ...copy,
     rawImagePath,
-    polishedImagePath: finalImagePath,
+    polishedImagePath: heroFinal,
+    images,
+    clipUrl: clip.clipUrl,
     polished,
-    imageBytes: fs.statSync(finalImagePath).size,
-    pollinationsModel: imgRes.model,
+    imageBytes: fs.statSync(heroFinal).size,
+    pollinationsModel,
     style,
   };
 }
