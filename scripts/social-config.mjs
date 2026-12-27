@@ -118,22 +118,38 @@ export const MUSIC_MOODS = [
  * X / Reddit / Bluesky allow casual Gen-Z / internet builder slang.
  */
 export const DAILY_SLOTS = [
+  // Morning (08:30–10:30 IST)
   { id: "morning-x", timeUTC: "03:00", platforms: ["x"], kind: "morning", tone: "casual_genz" }, // 08:30 IST
   { id: "morning-bsky", timeUTC: "03:15", platforms: ["bluesky"], kind: "morning", tone: "casual_genz" }, // 08:45 IST
   { id: "morning-reddit", timeUTC: "03:30", platforms: ["reddit"], kind: "morning", tone: "casual_genz" }, // 09:00 IST
   { id: "morning-substack", timeUTC: "03:45", platforms: ["substack"], kind: "morning", tone: "chill_reflection" }, // 09:15 IST
   { id: "morning-linkedin", timeUTC: "05:00", platforms: ["linkedin"], kind: "morning", tone: "professional" }, // 10:30 IST
+
+  // Midday (12:15–13:00 IST)
+  { id: "midday-bsky", timeUTC: "06:45", platforms: ["bluesky"], kind: "midday_goal", tone: "casual_genz" }, // 12:15 IST
   { id: "midday-x", timeUTC: "07:00", platforms: ["x"], kind: "midday_goal", tone: "casual_genz" }, // 12:30 IST
+  { id: "midday-reddit", timeUTC: "07:15", platforms: ["reddit"], kind: "midday_goal", tone: "casual_genz" }, // 12:45 IST
+  { id: "midday-substack", timeUTC: "07:30", platforms: ["substack"], kind: "midday_goal", tone: "chill_reflection" }, // 13:00 IST
+
+  // Afternoon (15:30–16:45 IST)
+  { id: "afternoon-linkedin", timeUTC: "10:00", platforms: ["linkedin"], kind: "afternoon", tone: "professional" }, // 15:30 IST
   { id: "afternoon-x", timeUTC: "10:30", platforms: ["x"], kind: "afternoon", tone: "casual_genz" }, // 16:00 IST
   { id: "afternoon-bsky", timeUTC: "10:45", platforms: ["bluesky"], kind: "afternoon", tone: "casual_genz" }, // 16:15 IST
   { id: "afternoon-reddit", timeUTC: "11:00", platforms: ["reddit"], kind: "afternoon", tone: "casual_genz" }, // 16:30 IST
+  { id: "afternoon-substack", timeUTC: "11:15", platforms: ["substack"], kind: "afternoon", tone: "chill_reflection" }, // 16:45 IST
+
+  // Evening check-in & recaps (18:00–20:45 IST)
   { id: "checkin-alert", timeUTC: "12:30", platforms: [], kind: "checkin_push", tone: "prompt" }, // 18:00 IST
   { id: "evening-recap-substack", timeUTC: "14:15", platforms: ["substack"], kind: "recap_media", tone: "chill_reflection" }, // 19:45 IST
   { id: "evening-recap-x", timeUTC: "14:30", platforms: ["x"], kind: "recap_media", tone: "casual_genz" }, // 20:00 IST
   { id: "evening-recap-linkedin", timeUTC: "14:45", platforms: ["linkedin"], kind: "recap_media", tone: "professional" }, // 20:15 IST
   { id: "evening-shorts", timeUTC: "14:50", platforms: ["youtube_shorts"], kind: "shorts_reel", tone: "casual_genz" }, // 20:20 IST
   { id: "evening-recap-bsky", timeUTC: "15:00", platforms: ["bluesky"], kind: "recap_media", tone: "casual_genz" }, // 20:30 IST
+  { id: "evening-recap-reddit", timeUTC: "15:15", platforms: ["reddit"], kind: "recap_media", tone: "casual_genz" }, // 20:45 IST
+
+  // Night (22:45–23:10 IST)
   { id: "night-reddit", timeUTC: "17:15", platforms: ["reddit"], kind: "night_recap", tone: "casual_genz" }, // 22:45 IST
+  { id: "night-bsky", timeUTC: "17:20", platforms: ["bluesky"], kind: "night", tone: "casual_genz" }, // 22:50 IST
   { id: "night-x", timeUTC: "17:30", platforms: ["x"], kind: "night", tone: "casual_genz" }, // 23:00 IST
   { id: "night-substack", timeUTC: "17:40", platforms: ["substack"], kind: "night", tone: "chill_reflection" }, // 23:10 IST
 ];
