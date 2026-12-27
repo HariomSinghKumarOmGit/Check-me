@@ -475,19 +475,52 @@ async function main() {
     finalText = sanitizePublicText(await polishCaptionWithGemini(built.text, automation, dateStr));
   }
 
-  const alreadyPostedDevToToday = (automation.posts || []).some(
-    (p) => p.platform === "devto" && p.date === dateStr && p.status === "published"
-  );
+  const utcHour = Number(utc.hhmm.slice(0, 2));
+  const publishedTodayCount = (platform) =>
+    (automation.posts || []).filter(
+      (p) => p.platform === platform && p.date === dateStr && p.status === "published"
+    ).length;
+
+  const isLinkedInSlot = [3, 10, 16].includes(utcHour);
+  const linkedInCount = publishedTodayCount("linkedin");
+  const blueskyCount = publishedTodayCount("bluesky");
+  const alreadyPostedDevToToday = publishedTodayCount("devto") > 0;
+  const forceAll = process.env.FORCE_POST === "true";
 
   // 3. Publish to enabled cloud API platforms (X paused while temporary bot label clears)
+  //    Daily targets: LinkedIn 3x/day, Bluesky 5x/day, Dev.to 1x/Sunday.
   const mediaImages = media?.images || [];
   const imageAlt = media?.headline || `Daily build log — ${dateStr}`;
   const targets = [
     { platform: "x", enabled: !PAUSED_PLATFORMS.has("x") && Boolean(automation.platforms?.x), fn: publishToX },
-    { platform: "linkedin", enabled: !PAUSED_PLATFORMS.has("linkedin") && Boolean(automation.platforms?.linkedin), fn: (t) => publishToLinkedIn(t, mediaImages, imageAlt) },
-    { platform: "bluesky", enabled: !PAUSED_PLATFORMS.has("bluesky") && automation.platforms?.bluesky !== false && Boolean(BSKY_HANDLE && BSKY_APP_PASSWORD), fn: (t) => publishToBluesky(t, mediaImages, imageAlt) },
-    { platform: "devto", enabled: !PAUSED_PLATFORMS.has("devto") && Boolean(DEVTO_API_KEY && new Date().getUTCDay() === 0 && !alreadyPostedDevToToday), fn: (t) => publishToDevTo(t, dateStr) },
+    {
+      platform: "linkedin",
+      enabled:
+        !PAUSED_PLATFORMS.has("linkedin") &&
+        Boolean(automation.platforms?.linkedin) &&
+        (forceAll || (isLinkedInSlot && linkedInCount < 3)),
+      fn: (t) => publishToLinkedIn(t, mediaImages, imageAlt),
+    },
+    {
+      platform: "bluesky",
+      enabled:
+        !PAUSED_PLATFORMS.has("bluesky") &&
+        automation.platforms?.bluesky !== false &&
+        Boolean(BSKY_HANDLE && BSKY_APP_PASSWORD) &&
+        (forceAll || blueskyCount < 5),
+      fn: (t) => publishToBluesky(t, mediaImages, imageAlt),
+    },
+    {
+      platform: "devto",
+      enabled:
+        !PAUSED_PLATFORMS.has("devto") &&
+        Boolean(DEVTO_API_KEY && new Date().getUTCDay() === 0 && !alreadyPostedDevToToday && (forceAll || utcHour === 16)),
+      fn: (t) => publishToDevTo(t, dateStr),
+    },
   ];
+  console.log(
+    `Schedule check (UTC hour=${utcHour}): linkedin=${linkedInCount}/3 (slot=${isLinkedInSlot}), bluesky=${blueskyCount}/5, devto=${alreadyPostedDevToToday ? 1 : 0}/1`
+  );
 
   for (const target of targets) {
     if (!target.enabled) continue;

@@ -2,9 +2,14 @@ name: Cloud Social Automation & YouTube Watcher
 
 on:
   schedule:
-    # Bluesky/cloud auto-posts: 8:30 AM, 4:00 PM & 9:30 PM IST (03:00, 10:30, 16:00 UTC)
+    # Free cloud API daily schedule (IST -> UTC):
+    #   LinkedIn: 3x/day -> 08:30 (03:00 UTC), 16:00 (10:30 UTC), 21:30 (16:00 UTC)
+    #   Bluesky:  5x/day -> 08:30, 12:00 (06:30 UTC), 16:00, 19:30 (14:00 UTC), 21:30 IST
+    #   Dev.to:   1x/week (Sunday 21:30 IST)
     - cron: '0 3 * * *'
+    - cron: '30 6 * * *'
     - cron: '30 10 * * *'
+    - cron: '0 14 * * *'
     - cron: '0 16 * * *'
     # Watch YouTube channel RSS for new lives/VODs every 4 hours
     - cron: '15 */4 * * *'
