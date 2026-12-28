@@ -122,10 +122,10 @@ export async function generateCopyAndPrompt({
   const instruction = [
     `Date: ${dateStr}`,
     `Daily log context: ${safeCtx}`,
-    `Tone: ${tone === "professional" ? "authentic, crisp, job-safe builder tone" : "casual, concise builder tone"}`,
+    `Tone: ${tone === "professional" ? "casual, slightly vague, confident humble-brag builder tone (job-safe, intriguing, never boastful cringe)" : "casual, slightly vague, effortless builder tone"}`,
     `Visual art style: ${style.label} — ${style.prompt}`,
     `Return JSON with exactly:`,
-    `- "caption": 1 short authentic build-in-public post (2-4 short lines, max 240 chars so it fits LinkedIn & Bluesky cleanly, max 2 subtle hashtags like #buildinpublic).`,
+    `- "caption": 1 short casual, slightly vague humble-brag post about building cool systems (ML, Rust, live coding, custom automation tooling) in 2-4 short lines, max 240 chars so it fits LinkedIn & Bluesky cleanly, max 2 subtle hashtags like #buildinpublic.`,
     `- "headline": crisp 4-7 word poster headline (no quotes, no hashtags).`,
     `- "imagePrompt": vivid English prompt for Pollinations.ai (razor-sharp modern digital illustration, ultra-crisp clean linework, vibrant balanced lighting, modern aesthetic — NO blur, NO depth-of-field fuzz, NO vintage/grainy/old vibe, NO text, NO badges, NO watermarks). Depict a small, cute modern stylized cartoon boy character / mascot (expressive modern anime/chibi boy figure with short messy dark hair, round glasses, sleek headphones, and cozy hoodie working energetically at a modern laptop desk — clearly a boy, NOT a girl, NOT photorealistic, NOT an adult man), matching "${style.label}". Wholesome, clean, and professional.`,
   ].join("\n");

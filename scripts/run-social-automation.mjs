@@ -33,9 +33,12 @@ const YOUTUBE_CHANNEL_ID_ENV = process.env.YOUTUBE_CHANNEL_ID || "UCHdJYclIMwOqT
 const MODE = (process.env.AUTOMATION_MODE || "full").toLowerCase(); // full | streams | dry_run
 
 const EVERGREEN_POSTS = [
-  "Quiet day on the log, loud on execution. Staying locked into deep work, ML, Rust, and showing up live.\n\nConsistency beats intensity every single week.",
-  "Building in public means posting the blueprint even on reset days.\n\nCurrent stack: daily two-half tracking + live coding streams + automated recap cards.",
-  "Systems > mood. Tracking 1st half output, 2nd half focus, and live stream hours automatically keeps me honest.",
+  "Low-key built my own little ecosystem that tracks my days, clips my live coding streams, and ships updates while I stay heads-down.\n\nMost people talk about systems. I just wire them up and keep moving.\n\n#buildinpublic",
+  "Quietly stacking ML, Rust, and weird automation experiments every single week.\n\nNo hype threads — just live sessions, custom tooling, and letting the output speak for itself.\n\n#buildinpublic",
+  "Funny how much smoother life gets when you stop relying on motivation and start building your own infrastructure.\n\nTracking deep work, streaming the process, automating the boring parts. Rinse and repeat.\n\n#buildinpublic",
+  "Somewhere between Rust compilers, ML experiments, and my own autonomous posting pipeline, I realized I prefer building the machine over explaining it.\n\nAnother quiet day of shipping.\n\n#buildinpublic",
+  "People ask what I’m actually working on. Short answer: a bunch of interconnected tools that run my workflow, capture my live sessions, and keep me weirdly consistent.\n\nLong answer: still building it.\n\n#buildinpublic",
+  "Not broadcasting every tiny move — just showing up, writing code, going live, and letting my custom systems handle the recap.\n\nConsistency hits different when you automate the friction out.\n\n#buildinpublic",
 ];
 
 
@@ -175,7 +178,8 @@ function buildDeterministicPost(rec, dateStr, alwaysOn) {
   const hasLog = Boolean(firstHalf || secondHalf || streamMins > 0 || rec.mlCompleted || rec.rustCompleted);
 
   if (!hasLog && alwaysOn) {
-    const idx = Math.floor(Date.now() / 86400000) % EVERGREEN_POSTS.length;
+    const slotBucket = Math.floor(Date.now() / (3 * 3600 * 1000));
+    const idx = Math.abs(slotBucket) % EVERGREEN_POSTS.length;
     return { text: EVERGREEN_POSTS[idx], isEvergreen: true };
   }
 
@@ -481,14 +485,20 @@ async function main() {
       (p) => p.platform === platform && p.date === dateStr && p.status === "published"
     ).length;
 
-  const isLinkedInSlot = [3, 10, 16].includes(utcHour);
   const linkedInCount = publishedTodayCount("linkedin");
   const blueskyCount = publishedTodayCount("bluesky");
   const alreadyPostedDevToToday = publishedTodayCount("devto") > 0;
   const forceAll = process.env.FORCE_POST === "true";
 
+  // Catch-up windows so GitHub Actions cron delays (1-4h late) never silently skip LinkedIn or Dev.to:
+  //   LinkedIn target: 1 after 03:00 UTC (08:30 IST), 2 after 09:00 UTC (14:30 IST), 3 after 14:00 UTC (19:30 IST)
+  const linkedInTarget = utcHour >= 14 ? 3 : utcHour >= 9 ? 2 : utcHour >= 3 ? 1 : 0;
+  const isLinkedInDue = linkedInCount < Math.min(3, linkedInTarget);
+  const isBlueskyDue = blueskyCount < 5;
+  const isDevToDue = Boolean(DEVTO_API_KEY && new Date().getUTCDay() === 0 && !alreadyPostedDevToToday);
+
   // 3. Publish to enabled cloud API platforms (X paused while temporary bot label clears)
-  //    Daily targets: LinkedIn 3x/day, Bluesky 5x/day, Dev.to 1x/Sunday.
+  //    Daily targets: LinkedIn 3x/day, Bluesky 5x/day, Dev.to 1x/Sunday (catch-up any hour).
   const mediaImages = media?.images || [];
   const imageAlt = media?.headline || `Daily build log — ${dateStr}`;
   const targets = [
@@ -498,7 +508,7 @@ async function main() {
       enabled:
         !PAUSED_PLATFORMS.has("linkedin") &&
         Boolean(automation.platforms?.linkedin) &&
-        (forceAll || (isLinkedInSlot && linkedInCount < 3)),
+        (forceAll || isLinkedInDue),
       fn: (t) => publishToLinkedIn(t, mediaImages, imageAlt),
     },
     {
@@ -507,19 +517,19 @@ async function main() {
         !PAUSED_PLATFORMS.has("bluesky") &&
         automation.platforms?.bluesky !== false &&
         Boolean(BSKY_HANDLE && BSKY_APP_PASSWORD) &&
-        (forceAll || blueskyCount < 5),
+        (forceAll || isBlueskyDue),
       fn: (t) => publishToBluesky(t, mediaImages, imageAlt),
     },
     {
       platform: "devto",
       enabled:
         !PAUSED_PLATFORMS.has("devto") &&
-        Boolean(DEVTO_API_KEY && new Date().getUTCDay() === 0 && !alreadyPostedDevToToday && (forceAll || utcHour === 16)),
+        (forceAll ? Boolean(DEVTO_API_KEY && !alreadyPostedDevToToday) : isDevToDue),
       fn: (t) => publishToDevTo(t, dateStr),
     },
   ];
   console.log(
-    `Schedule check (UTC hour=${utcHour}): linkedin=${linkedInCount}/3 (slot=${isLinkedInSlot}), bluesky=${blueskyCount}/5, devto=${alreadyPostedDevToToday ? 1 : 0}/1`
+    `Schedule check (UTC hour=${utcHour}): linkedin=${linkedInCount}/3 (target=${linkedInTarget}, due=${isLinkedInDue}), bluesky=${blueskyCount}/5 (due=${isBlueskyDue}), devto=${alreadyPostedDevToToday ? 1 : 0}/1 (due=${isDevToDue})`
   );
 
   for (const target of targets) {
@@ -566,6 +576,27 @@ async function main() {
         updated_at: iso,
       });
       console.log(`${target.platform}: ${status}${result?.reason ? ` (${result.reason})` : ""}`);
+      if (result?.skipped && result?.reason) {
+        const alert = {
+          id: `alert-skip-${target.platform}-${Date.now()}`,
+          platform: target.platform,
+          title: `${target.platform.toUpperCase()} Skipped (Missing Secret)`,
+          message: result.reason,
+          postId,
+          createdAt: iso,
+          read: false,
+        };
+        automation.alerts = [alert, ...(automation.alerts || [])].slice(0, 40);
+        await supabaseUpsert("automation_alerts", {
+          id: alert.id,
+          platform: alert.platform,
+          title: alert.title,
+          message: alert.message,
+          post_id: postId,
+          read: false,
+          created_at: iso,
+        });
+      }
     } catch (err) {
       const errMsg = err.message || String(err);
       const prev = (automation.posts || []).find((p) => p.id === postId);
