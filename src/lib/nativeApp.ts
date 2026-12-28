@@ -332,6 +332,13 @@ export async function initNativePushAndAlarms(callbacks: {
     );
     cleanups.push(() => pushActionSub.remove());
 
+    // Re-sync any previously cached FCM token on startup in case prior sync was offline
+    const cachedToken = getSavedFcmToken();
+    if (cachedToken) {
+      saveFcmTokenToSupabase(cachedToken).catch(() => {});
+      callbacks.onFcmToken?.(cachedToken);
+    }
+
     // Call register safely; won't crash if Firebase isn't configured yet
     await PushNotifications.register().catch((err) => {
       console.warn("[Check me] PushNotifications.register skipped:", err);
@@ -373,7 +380,143 @@ function getNextScheduledDate(
   return null;
 }
 
-export async function cancelAllManagedNativeAlarms(): Promise<void> {
+export interface NativePushDiagnostics {
+  isNative: boolean;
+  notificationPermission: string;
+  hasFcmToken: boolean;
+  pendingCount: number;
+  pendingWorkCheckinCount: number;
+}
+
+export async function getNativePushDiagnostics(): Promise<NativePushDiagnostics> {
+  if (!isNativeApp()) {
+    return {
+      isNative: false,
+      notificationPermission: "web",
+      hasFcmToken: false,
+      pendingCount: 0,
+      pendingWorkCheckinCount: 0,
+    };
+  }
+  try {
+    const [perm, pending] = await Promise.all([
+      LocalNotifications.checkPermissions().catch(() => ({ display: "unknown" })),
+      LocalNotifications.getPending().catch(() => ({ notifications: [] })),
+    ]);
+    const list = pending.notifications || [];
+    const workCount = list.filter((n) => n.id >= 30001 && n.id <= 30999).length;
+    return {
+      isNative: true,
+      notificationPermission: perm.display || "unknown",
+      hasFcmToken: Boolean(getSavedFcmToken()),
+      pendingCount: list.length,
+      pendingWorkCheckinCount: workCount,
+    };
+  } catch {
+    return {
+      isNative: true,
+      notificationPermission: "unknown",
+      hasFcmToken: Boolean(getSavedFcmToken()),
+      pendingCount: 0,
+      pendingWorkCheckinCount: 0,
+    };
+  }
+}
+
+export async function sendNativeWorkCheckinTest(
+  intervalMinutes = 5,
+  snoozeMinutes = 15,
+  quickActionsEnabled = true
+): Promise<{ success: boolean; message: string }> {
+  if (!isNativeApp()) {
+    return {
+      success: false,
+      message: "Open the Android app to test native phone push check-ins.",
+    };
+  }
+  try {
+    await ensureNativeNotificationChannel();
+    await ensureNativeActionTypes();
+    const granted = await requestNativeNotificationPermissions();
+    if (!granted) {
+      return {
+        success: false,
+        message: "Notifications blocked in Android Settings. Enable them first.",
+      };
+    }
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: 9998,
+          title: "Are you working?",
+          body: `Test (${intervalMinutes}m mode) — tap Working, Not working, or Snooze ${snoozeMinutes}m.`,
+          schedule: { at: new Date(Date.now() + 1200), allowWhileIdle: true },
+          channelId: ALARM_CHANNEL_ID,
+          sound: ALARM_SOUND,
+          actionTypeId: quickActionsEnabled ? "CHECKIN_ACTIONS" : undefined,
+          extra: {
+            alarmKind: "work_checkin",
+            alarmId: "half1-check1",
+            source: "manual_test",
+          },
+        },
+      ],
+    });
+    return {
+      success: true,
+      message: "Sent! Check your phone notification shade in ~1 second.",
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: `Test failed: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+export async function forceSyncFcmTokenToSupabase(
+  passcode = "TRACKER-2026"
+): Promise<{ success: boolean; message: string; hasFcmToken: boolean }> {
+  if (!isNativeApp()) {
+    return {
+      success: false,
+      message: "FCM registration only runs inside the installed Android/iOS app.",
+      hasFcmToken: false,
+    };
+  }
+  try {
+    await requestNativeNotificationPermissions();
+    let token = getSavedFcmToken();
+    if (!token) {
+      await PushNotifications.register().catch(() => {});
+      await new Promise((r) => setTimeout(r, 1500));
+      token = getSavedFcmToken();
+    }
+    if (!token) {
+      return {
+        success: false,
+        message: "No FCM token from Firebase yet. Check internet & Google Play Services.",
+        hasFcmToken: false,
+      };
+    }
+    const ok = await saveFcmTokenToSupabase(token, passcode);
+    return {
+      success: ok,
+      message: ok
+        ? "FCM token synced to Supabase! GitHub Actions can now reach this phone."
+        : "Got FCM token, but Supabase sync failed. Check internet connection.",
+      hasFcmToken: true,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: `FCM sync error: ${err instanceof Error ? err.message : String(err)}`,
+      hasFcmToken: Boolean(getSavedFcmToken()),
+    };
+  }
+}
+
+export async function cancelAllManagedNativeAlarms(preserveSnooze = false): Promise<void> {
   if (!isNativeApp()) return;
   try {
     const pending = await LocalNotifications.getPending().catch(() => ({ notifications: [] }));
@@ -382,9 +525,9 @@ export async function cancelAllManagedNativeAlarms(): Promise<void> {
       ...loadPreviousScheduledIds(),
       ...(pending.notifications || []).map((n) => n.id),
     ]);
-    // Preserve one-off test alarm id 9999 only if needed; safe to clear all managed ids
+    // Preserve one-off test alarm ids (9998, 9999) and optionally active snooze (30999)
     const idsToCancel = Array.from(idSet)
-      .filter((id) => id !== 9999)
+      .filter((id) => id !== 9999 && id !== 9998 && (!preserveSnooze || id !== 30999))
       .map((id) => ({ id }));
     if (idsToCancel.length > 0) {
       await LocalNotifications.cancel({ notifications: idsToCancel }).catch(() => {});
@@ -449,8 +592,8 @@ export async function scheduleNativeDailyAlarms(
     await ensureNativeNotificationChannel();
     await ensureNativeActionTypes();
 
-    // Always cancel ALL previously scheduled IDs (fixes lingering deleted/disabled timers)
-    await cancelAllManagedNativeAlarms();
+    // Always cancel previously scheduled IDs, preserving any active snooze (30999)
+    await cancelAllManagedNativeAlarms(true);
 
     const prefs = mergeAlarmPreferences(alarmPreferencesInput);
     const phonePush = prefs.phonePush;

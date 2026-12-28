@@ -184,19 +184,78 @@ export function useNativeAlarms(
     };
   }, [Boolean(state)]);
 
-  // Keep native local alarms synced whenever sleep schedule, timers, or alarmPreferences change
+  const lastScheduleSigRef = useRef<string>("");
+
+  // Keep native local alarms synced ONLY when actual schedule inputs change
+  // (never wipe/reschedule on every daily log edit, water tap, or work check-in response!)
   useEffect(() => {
     if (!state || !isNativeApp()) return;
     const prefs = mergeAlarmPreferences(state.settings?.alarmPreferences);
-    if (state.activeSleep?.isSleeping && prefs.quietDuringSleep) {
-      cancelAllManagedNativeAlarms();
-      return;
-    }
-
     const today = getTodayDateString();
     const rec =
       state.dailyRecords[today] ||
       createDefaultRecord(today, state.settings?.startDate);
+
+    // Exclude volatile timestamps so cloud push status updates don't churn local alarms
+    const phonePushSig = prefs.phonePush
+      ? {
+          enabled: prefs.phonePush.enabled,
+          workCheckinEnabled: prefs.phonePush.workCheckinEnabled,
+          workCheckinIntervalMinutes: prefs.phonePush.workCheckinIntervalMinutes,
+          workCheckinStartHHMM: prefs.phonePush.workCheckinStartHHMM,
+          workCheckinEndHHMM: prefs.phonePush.workCheckinEndHHMM,
+          quietHoursEnabled: prefs.phonePush.quietHoursEnabled,
+          quietHoursStartHHMM: prefs.phonePush.quietHoursStartHHMM,
+          quietHoursEndHHMM: prefs.phonePush.quietHoursEndHHMM,
+          quickActionsEnabled: prefs.phonePush.quickActionsEnabled,
+          snoozeMinutes: prefs.phonePush.snoozeMinutes,
+        }
+      : null;
+
+    const sig = JSON.stringify({
+      today,
+      isSleeping: Boolean(state.activeSleep?.isSleeping),
+      quietDuringSleep: prefs.quietDuringSleep,
+      sleepStartTime: rec.sleepStartTime || "",
+      sleepEndTime: rec.sleepEndTime || "",
+      customTimers: (state.settings?.customTimers || []).map((t) => ({
+        id: t.id,
+        label: t.label,
+        timeHHMM: t.timeHHMM,
+        mode: t.mode,
+        enabled: t.enabled,
+        repeatDaily: t.repeatDaily,
+        daysOfWeek: t.daysOfWeek,
+      })),
+      uploadReminders: (prefs.uploadReminders || []).map((r) => ({
+        id: r.id,
+        label: r.label,
+        timeHHMM: r.timeHHMM,
+        daysOfWeek: r.daysOfWeek,
+        enabled: r.enabled,
+        kind: r.kind,
+      })),
+      categoriesEnabled: Object.fromEntries(
+        Object.entries(prefs.categories).map(([k, v]) => [k, v.enabled])
+      ),
+      startCheck: {
+        enabled: prefs.automationAlerts.enabled,
+        alertOnNeedsStart: prefs.automationAlerts.alertOnNeedsStart,
+        dailyStartCheckTimeHHMM: prefs.automationAlerts.dailyStartCheckTimeHHMM,
+      },
+      phonePush: phonePushSig,
+    });
+
+    if (sig === lastScheduleSigRef.current) {
+      return;
+    }
+    lastScheduleSigRef.current = sig;
+
+    if (state.activeSleep?.isSleeping && prefs.quietDuringSleep) {
+      cancelAllManagedNativeAlarms(false);
+      return;
+    }
+
     const alarms = calculateSixDailyAlarms(
       rec.sleepStartTime,
       rec.sleepEndTime,

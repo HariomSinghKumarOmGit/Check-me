@@ -69,6 +69,24 @@ async function supabaseGet(path) {
   return res.json();
 }
 
+async function supabaseDeleteToken(token) {
+  const res = await fetch(
+    `${ENV.supabaseUrl}/rest/v1/fcm_tokens?token=eq.${encodeURIComponent(token)}`,
+    {
+      method: "DELETE",
+      headers: {
+        apikey: ENV.supabaseKey,
+        Authorization: `Bearer ${ENV.supabaseKey}`,
+      },
+    }
+  );
+  if (!res.ok) {
+    console.warn(`[notifier] Failed to prune stale token (${res.status})`);
+  } else {
+    console.log(`[notifier] Pruned unregistered FCM token (${token.slice(0, 12)}...).`);
+  }
+}
+
 async function supabasePatchState(passcode, state) {
   const res = await fetch(`${ENV.supabaseUrl}/rest/v1/tracker_state`, {
     method: "POST",
@@ -535,6 +553,14 @@ async function main() {
         msgFailed++;
         totalFailed++;
         console.warn(`[notifier] FCM send failed (${result.status}): ${result.text}`);
+        // Auto-remove permanently invalid/uninstalled device tokens from Supabase
+        if (
+          result.status === 404 ||
+          result.text.includes("UNREGISTERED") ||
+          result.text.includes("Requested entity was not found")
+        ) {
+          await supabaseDeleteToken(token).catch(() => {});
+        }
       }
     }
     if (msgSent > 0 && ENV.slot !== "test") {

@@ -1,9 +1,15 @@
 "use client";
 
-import React from "react";
-import { BellRing, Cloud, Moon, Smartphone, Zap } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { BellRing, Cloud, Moon, RefreshCw, Send, Smartphone, Zap } from "lucide-react";
 import { AlarmPreferences, PhonePushControlPreferences } from "@/types/tracker";
 import { createDefaultPhonePushPreferences } from "@/lib/alarmDefaults";
+import {
+  forceSyncFcmTokenToSupabase,
+  getNativePushDiagnostics,
+  NativePushDiagnostics,
+  sendNativeWorkCheckinTest,
+} from "@/lib/nativeApp";
 
 interface PhonePushControlPanelProps {
   preferences: AlarmPreferences;
@@ -20,6 +26,46 @@ export const PhonePushControlPanel: React.FC<PhonePushControlPanelProps> = ({
   const pp: PhonePushControlPreferences = {
     ...createDefaultPhonePushPreferences(),
     ...(preferences.phonePush || {}),
+  };
+
+  const [diag, setDiag] = useState<NativePushDiagnostics | null>(null);
+  const [actionMsg, setActionMsg] = useState<string>("");
+  const [busy, setBusy] = useState<"test" | "sync" | null>(null);
+
+  const refreshDiag = () => {
+    getNativePushDiagnostics().then(setDiag).catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshDiag();
+  }, [pp.enabled, pp.workCheckinEnabled, pp.workCheckinIntervalMinutes]);
+
+  const handleTestCheckin = async () => {
+    setBusy("test");
+    setActionMsg("");
+    try {
+      const res = await sendNativeWorkCheckinTest(
+        pp.workCheckinIntervalMinutes,
+        pp.snoozeMinutes || 15,
+        pp.quickActionsEnabled
+      );
+      setActionMsg(res.message);
+      refreshDiag();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSyncToken = async () => {
+    setBusy("sync");
+    setActionMsg("");
+    try {
+      const res = await forceSyncFcmTokenToSupabase();
+      setActionMsg(res.message);
+      refreshDiag();
+    } finally {
+      setBusy(null);
+    }
   };
 
   const patchPhonePush = (patch: Partial<PhonePushControlPreferences>) => {
@@ -234,6 +280,64 @@ export const PhonePushControlPanel: React.FC<PhonePushControlPanelProps> = ({
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Live Diagnostics + Test / Sync Controls */}
+        <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white/70 dark:bg-gray-900/40 p-2.5 space-y-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+            <span
+              className={`px-2 py-0.5 rounded-full font-medium ${
+                diag?.notificationPermission === "granted"
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  : diag?.isNative
+                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : "bg-gray-500/15 text-gray-600 dark:text-gray-300"
+              }`}
+            >
+              Perm: {diag ? diag.notificationPermission : "..."}
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full font-medium ${
+                diag?.hasFcmToken
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+              }`}
+            >
+              FCM: {diag?.hasFcmToken ? "Ready" : "Not synced"}
+            </span>
+            {diag?.isNative && (
+              <span className="px-2 py-0.5 rounded-full font-medium bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                Queued: {diag.pendingWorkCheckinCount} check-in / {diag.pendingCount} total
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={handleTestCheckin}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-semibold transition-colors"
+            >
+              <Send className="w-3 h-3" />
+              {busy === "test" ? "Sending..." : "Test 5m Phone Push"}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={handleSyncToken}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 text-gray-800 dark:text-gray-200 text-[11px] font-semibold transition-colors"
+            >
+              <RefreshCw className={`w-3 h-3 ${busy === "sync" ? "animate-spin" : ""}`} />
+              {busy === "sync" ? "Syncing..." : "Sync FCM Token"}
+            </button>
+          </div>
+
+          {actionMsg && (
+            <p className="text-[10px] text-indigo-700 dark:text-indigo-300 font-medium">
+              {actionMsg}
+            </p>
+          )}
         </div>
 
         {(pp.lastSentAt || pp.lastStatusMessage) && (
